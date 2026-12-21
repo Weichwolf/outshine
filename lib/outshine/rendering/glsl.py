@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import re
+import struct
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from itertools import chain, compress
@@ -771,7 +772,7 @@ def world_caster_bounds(vertices, placements):
     return centre, half_axes
 
 
-def shadow_caster_mask(projection, centres, half_axes):
+def shadow_caster_mask(projection, centres, half_axes, *, extent=None):
     """Project oriented bounds into the orthographic shadow clip volume."""
     transform = projection[:3, :3].T
     # Allow for float32 differences between CPU bounds and the vertex shader.
@@ -784,7 +785,9 @@ def shadow_caster_mask(projection, centres, half_axes):
     # Each projected half axis is bounded by its largest component times
     # the plane normal's L1 norm. Sum three such bounds with rounding slack.
     # Only boxes centred outside but within reach need all nine dot products.
-    reach = 3.001 * np.abs(half_axes).max() * np.abs(transform).sum(axis=0).max()
+    if extent is None:
+        extent = np.abs(half_axes).max()
+    reach = 3.001 * extent * np.abs(transform).sum(axis=0).max()
     x, y, z = centre.T
     farthest = np.maximum(np.maximum(x, y), z)
     keep = farthest <= limit
@@ -915,6 +918,13 @@ def _clip_fixed_meshes(draws, matrix, *, shadow=False):
     """Reject a fixed mesh only when a whole box lies outside one clip plane."""
     if not isinstance(draws, (list, tuple)):
         draws = list(draws)
+    fixed = _fixed_bounds(draws)
+    if fixed is None:
+        return draws
+    return compress(draws, _fixed_visibility(len(draws), fixed, matrix, shadow))
+
+
+def _fixed_bounds(draws):
     rows = []
     boxes = []
     for i, batch in enumerate(draws):
@@ -922,22 +932,27 @@ def _clip_fixed_meshes(draws, matrix, *, shadow=False):
             rows.append(i)
             boxes.append(box)
     if not rows:
-        return draws
+        return None
+    lo, hi = np.asarray(boxes, dtype=float).transpose(2, 0, 1)
+    return np.asarray(rows), lo, hi, np.maximum(abs(lo), abs(hi))
+
+
+def _fixed_visibility(count, fixed, matrix, shadow):
+    rows, lo, hi, extent = fixed
     # Use the matrix rounded for GL, then evaluate the extreme corners in
     # double precision. The colour pass uses logarithmic depth.
     projection = np.asarray(matrix, dtype="f4").astype(float)
     planes = clip_planes(projection)
     if not shadow:
         planes = planes[[0, 1, 3, 4]]
-    lo, hi = np.asarray(boxes, dtype=float).transpose(2, 0, 1)
     normal = planes[:, :3].T
     maximum = hi @ np.maximum(normal, 0) + lo @ np.minimum(normal, 0) + planes[:, 3]
     # Bound shader rounding even when the translation cancels the position.
     scale = np.abs(projection).sum(axis=0)
-    error = 32 * np.finfo("f4").eps * (1 + scale[3] + np.maximum(abs(lo), abs(hi)) @ scale[:3])
-    visible = np.ones(len(draws), dtype=bool)
+    error = 32 * np.finfo("f4").eps * (1 + scale[3] + extent @ scale[:3])
+    visible = np.ones(count, dtype=bool)
     visible[rows] = ~np.any(maximum < -error[:, None], axis=1)
-    return compress(draws, visible)
+    return visible
 
 
 def casts_opaque_shadow(batch):
@@ -965,16 +980,20 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
             keep = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
         else:
             keep = shadow_caster_mask(projection, *batch.bounds)
-        count = np.count_nonzero(keep)
-        if not count:
-            continue
-        vao = batch.vao
-        if count != len(batch.placements):
-            instances = ctx.buffer(batch.placements[keep])
-            vao = shadow_vao(ctx, prog, batch, instances)
-            filtered.extend((vao, instances))
-        casters.append((count, vao))
+        _append_shadow_instances(ctx, prog, batch, keep, casters, filtered)
     return casters, filtered
+
+
+def _append_shadow_instances(ctx, prog, batch, keep, casters, filtered):
+    count = np.count_nonzero(keep)
+    if not count:
+        return
+    vao = batch.vao
+    if count != len(batch.placements):
+        instances = ctx.buffer(batch.placements[keep])
+        vao = shadow_vao(ctx, prog, batch, instances)
+        filtered.extend((vao, instances))
+    casters.append((count, vao))
 
 
 def draw_shadow_depth(ctx, prog, casters, projection, tile):
@@ -1214,6 +1233,55 @@ def skylight_batches(ctx, prog, draws, centre, span, resources):
         )
 
 
+class SkylightCasters:
+    """Pack the same casters once for all sky directions, in transmission order."""
+
+    def __init__(self, groups):
+        self.draws = list(chain.from_iterable(groups.values()))
+        self.fixed = _fixed_bounds(self.draws)
+        self.groups = []
+        pieces = []
+        offset = 0
+        index = 0
+        for transmission, batches in groups.items():
+            entries = []
+            for batch in batches:
+                section = None
+                if batch.bounds is not None:
+                    pieces.append(batch.bounds)
+                    end = offset + len(batch.placements)
+                    section = slice(offset, end)
+                    offset = end
+                entries.append((index, batch, section))
+                index += 1
+            if entries:
+                self.groups.append((transmission, entries))
+        self.instances = None
+        if pieces:
+            centres, axes = (np.concatenate(parts) for parts in zip(*pieces, strict=True))
+            # One large canopy must not inflate the edge band for every grass blade.
+            self.instances = centres, axes, np.abs(axes).max(axis=(1, 2))
+
+    def project(self, ctx, prog, matrix):
+        visible = None
+        if self.fixed is not None:
+            visible = _fixed_visibility(len(self.draws), self.fixed, matrix, True)
+        if self.instances is not None:
+            centres, axes, extent = self.instances
+            mask = shadow_caster_mask(matrix, centres, axes, extent=extent)
+        for transmission, entries in self.groups:
+            casters, filtered = [], []
+            for index, batch, section in entries:
+                if visible is not None and not visible[index]:
+                    continue
+                if section is None:
+                    casters.append((len(batch.placements), batch.vao))
+                else:
+                    _append_shadow_instances(ctx, prog, batch, mask[section], casters, filtered)
+            if casters:
+                yield transmission, casters, filtered
+
+
 def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
@@ -1247,6 +1315,7 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
         centre = volume.centre + volume.forward_offset * world.look
         for transmission, batches in by_transmission.items():
             by_transmission[transmission] = list(skylight_batches(ctx, prog, batches, centre, volume.span, shared))
+        packed = SkylightCasters(by_transmission)
         prog["shadowPass"].value = True
         query = ctx.query(time=True)
         with query:
@@ -1259,8 +1328,7 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
                 translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
                 prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
                 prog["skylightSampleDirection"].value = tuple(direction)
-                for transmission, batches in by_transmission.items():
-                    casters, resources = shadow_casters(ctx, prog, batches, matrix)
+                for transmission, casters, resources in packed.project(ctx, prog, matrix):
                     prog["skylightShadowTransmission"].value = transmission
                     draw_shadow_depth(ctx, prog, casters, matrix, tile)
                     for resource in resources:
@@ -1353,184 +1421,218 @@ def view_batches(ctx, prog, draws, matrix):
         yield view
 
 
-def draw_surfaces(
-    ctx,
-    prog,
-    draws,
-    textures,
-    terrain,
-    frame,
-    *,
-    capture=False,
-    bed_map=None,
-    snow_depth_m=0.0,
-    exterior_entrance_light_level=1.0,
+def _surface_parameters(
+    ctx, textures, terrain, frame, bed_map, snow_depth_m, exterior_entrance_light_level, batch,
 ):
-    cover_mode = None
-    warped = None
+    """Resolve one material variant without changing the current draw state."""
+    values = {}
+    bindings = {}
+    name = batch.name
+    water = name in WATER_MATERIALS
     transition = terrain.get(GROUND_TRANSITION)
     habitat = terrain.get(HABITAT_COVER)
     understory = terrain.get(UNDERSTORY_COVER)
     dampness = terrain.get(SHORE_DAMPNESS)
     vegetation = terrain.get(DISTANT_VEGETATION)
-    for batch in draws:
-        name = batch.name
-        if name == WINDOW_GLAZING:
-            continue
-        water = name in WATER_MATERIALS
-        if capture and water:
-            continue
-        prog["hasSupportNormals"].value = batch.has_support_normals
-        prog["worldDetail"].value = batch.world_detail
-        base, rgb, rough = surface_properties(name)
-        prog["hasGroundTransition"].value = transition is not None and base in transition[2]
-        prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
-        prog["hasUnderstoryCover"].value = understory is not None and base in understory[2]
-        prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
-        prog["hasDistantVegetation"].value = vegetation is not None and base in vegetation[2]
-        prog["surface"].value = (*rgb, rough)
-        prog["surfaceEmission"].value = surface_emission(
-            name, exterior_entrance_light_level
+    values["hasSupportNormals"] = batch.has_support_normals
+    values["worldDetail"] = batch.world_detail
+    base, rgb, rough = surface_properties(name)
+    values["hasGroundTransition"] = transition is not None and base in transition[2]
+    values["hasHabitatCover"] = habitat is not None and base in habitat[2]
+    values["hasUnderstoryCover"] = understory is not None and base in understory[2]
+    values["hasShoreDampness"] = dampness is not None and base in dampness[2]
+    values["hasDistantVegetation"] = vegetation is not None and base in vegetation[2]
+    values["surface"] = (*rgb, rough)
+    values["surfaceEmission"] = surface_emission(
+        name, exterior_entrance_light_level
+    )
+    values["surfaceMoisture"] = (
+        (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
+        if name == CHANNEL_BANK
+        else (*batch.pavement_response, wet_pavement_roughness(name), 0)
+    )
+    values["backfaceReflectance"] = BACKFACE_REFLECTANCE.get(base, rgb)
+    values["metalness"] = METALLIC.get(name, 0.0)
+    values["specularWeight"] = SPECULAR_WEIGHT.get(base, 1.0)
+    values["diffuseTransmission"] = DIFFUSE_TRANSMISSION.get(name, 0.0)
+    values["waterSurface"] = water
+    values["snowCover"] = ground_snow(base, snow_depth_m)
+    if base == "distant terrain":
+        mode = HORIZON_COVER
+    elif LANDSCAPE_COVER in terrain and base in terrain[LANDSCAPE_COVER][2]:
+        mode = LANDSCAPE_COVER
+    else:
+        mode = 0
+    values["terrainCoverMode"] = mode
+    if mode:
+        values["terrainTransform"] = terrain[mode][1]
+    values["landscapeBlend"] = LANDSCAPE_BLEND.get(base, (0, 1))
+    values["landscapeSubstrate"] = base in LANDSCAPE_SUBSTRATES
+    values["glassIor"] = GLASS_IOR if base == "glass" else 1.0
+    detail = SURFACE_DETAIL.get(base)
+    use_warp = detail not in UNWARPED_DETAILS
+    values["waveMetres"] = tuple(WARP_METRES) if use_warp else (0, 0, 0)
+    target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
+    overlay = SURFACE_DETAIL.get(target)
+    values["detailRegionalVariation"] = regional_variation(detail)
+    values["overlayRegionalVariation"] = regional_variation(overlay)
+    secondary = SECONDARY_GROUND_BLENDS.get(name)
+    secondary_detail = None
+    values["secondaryGroundMode"] = secondary[1] if secondary else 0
+    if secondary:
+        material, _ = secondary
+        secondary_detail = SURFACE_DETAIL[material]
+        fine, broad, height = surface_detail_scale(secondary_detail, material)
+        values["secondaryGroundScale"] = fine, broad, height
+        values["secondaryGroundColour"] = SURFACES[material][0]
+        values["secondaryGroundTint"] = (
+            surface_detail_tint(secondary_detail, material) or (1.0, 1.0, 1.0)
         )
-        prog["surfaceMoisture"].value = (
-            (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
-            if name == CHANNEL_BANK
-            else (*batch.pavement_response, wet_pavement_roughness(name), 0)
+        values["secondaryFineOffset"] = tuple(frame.offset(fine))
+        values["secondaryBroadOffset"] = tuple(frame.offset(broad))
+        # Secondary blends and shore substrate use separate draws.
+        bindings[SHORE_TEXTURE_UNIT] = detail_texture(ctx, textures, secondary_detail)
+    values["beddedDetail"] = detail in BEDDED_SANDSTONE_DETAILS
+    values["beddedOverlay"] = overlay in BEDDED_SANDSTONE_DETAILS
+    for layer, material in (("detail", detail), ("overlay", overlay)):
+        if material not in BEDDED_SANDSTONE_DETAILS:
+            continue
+        gradient, datum = bedding_projection(material, frame.origin, frame.scale)
+        fine, broad, _ = detail_scale(material)
+        values[f"{layer}Bedding"] = tuple(gradient)
+        values[f"{layer}BeddingPhase"] = (
+            datum % fine, datum % broad, *bedding_phase(datum)
         )
-        prog["backfaceReflectance"].value = BACKFACE_REFLECTANCE.get(base, rgb)
-        prog["metalness"].value = METALLIC.get(name, 0.0)
-        prog["specularWeight"].value = SPECULAR_WEIGHT.get(base, 1.0)
-        prog["diffuseTransmission"].value = DIFFUSE_TRANSMISSION.get(name, 0.0)
-        prog["waterSurface"].value = water
-        prog["snowCover"].value = ground_snow(base, snow_depth_m)
-        if base == "distant terrain":
-            mode = HORIZON_COVER
-        elif LANDSCAPE_COVER in terrain and base in terrain[LANDSCAPE_COVER][2]:
-            mode = LANDSCAPE_COVER
-        else:
-            mode = 0
-        if mode != cover_mode:
-            cover_mode = mode
-            prog["terrainCoverMode"].value = mode
-            if mode:
-                prog["terrainTransform"].value = terrain[mode][1]
-        prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
-        prog["landscapeSubstrate"].value = base in LANDSCAPE_SUBSTRATES
-        prog["glassIor"].value = GLASS_IOR if base == "glass" else 1.0
-        detail = SURFACE_DETAIL.get(base)
-        use_warp = detail not in UNWARPED_DETAILS
-        if use_warp != warped:
-            prog["waveMetres"].value = tuple(WARP_METRES) if use_warp else (0, 0, 0)
-            warped = use_warp
-        target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
-        overlay = SURFACE_DETAIL.get(target)
-        prog["detailRegionalVariation"].value = regional_variation(detail)
-        prog["overlayRegionalVariation"].value = regional_variation(overlay)
-        secondary = SECONDARY_GROUND_BLENDS.get(name)
-        secondary_detail = None
-        prog["secondaryGroundMode"].value = secondary[1] if secondary else 0
-        if secondary:
-            material, _ = secondary
-            secondary_detail = SURFACE_DETAIL[material]
-            fine, broad, height = surface_detail_scale(secondary_detail, material)
-            prog["secondaryGroundScale"].value = fine, broad, height
-            prog["secondaryGroundColour"].value = SURFACES[material][0]
-            prog["secondaryGroundTint"].value = (
-                surface_detail_tint(secondary_detail, material) or (1.0, 1.0, 1.0)
-            )
-            prog["secondaryFineOffset"].value = tuple(frame.offset(fine))
-            prog["secondaryBroadOffset"].value = tuple(frame.offset(broad))
-            # Secondary blends and shore substrate use separate draws.
-            detail_texture(ctx, textures, secondary_detail).use(SHORE_TEXTURE_UNIT)
-        prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
-        prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
-        for layer, material in (("detail", detail), ("overlay", overlay)):
-            if material not in BEDDED_SANDSTONE_DETAILS:
+    runoff = name == RETAINING_RUNOFF_SURFACE
+    litter = name == SUBSTRATE_SURFACES["ground"]
+    shore = (
+        not runoff
+        and secondary is None
+        and SHORE_SUBSTRATE in terrain
+        and base in terrain[SHORE_SUBSTRATE][2]
+    )
+    values["hasShoreSubstrate"] = shore
+    values["hasGroundBlend"] = target is not None
+    values["asphaltPolish"] = ASPHALT_POLISH if detail == "asphalt" else (0, 0)
+    values["concreteJoint"] = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
+    values["surfaceColonization"] = target in COLONIZATION_MATERIALS
+    values["hasWallRunoff"] = runoff
+    values["hasWoodlandLitter"] = litter
+    if runoff:
+        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = detail_texture(ctx, textures, WALL_RUNOFF)
+    if litter:
+        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = detail_texture(ctx, textures, LEAF_LITTER_DETAIL)
+    woodland_relief = (
+        float(litter or detail == LEAF_LITTER_DETAIL),
+        float(overlay == LEAF_LITTER_DETAIL),
+        float(secondary_detail == LEAF_LITTER_DETAIL),
+    )
+    if any(woodland_relief):
+        bindings[WOODLAND_RELIEF_TEXTURE_UNIT] = detail_texture(ctx, textures, WOODLAND_RELIEF)
+    values["woodlandReliefLayers"] = woodland_relief
+    values["hasDetail"] = detail is not None
+    values["smoothBedRelief"] = (
+        detail in SMOOTH_HEIGHT_DETAILS, overlay in SMOOTH_HEIGHT_DETAILS,
+    )
+    values["detailFadeM"] = FINE_DETAIL_FADE_M.get(detail, 0.0)
+    values["detailVaried"] = detail in VARIED_DETAILS
+    values["blendDetailAxes"] = base.endswith(" bark") or detail in (
+        "granodiorite",
+        BEDROCK_DETAIL,
+        "summit granite",
+        WADI_FRACTURE_DETAIL,
+        KORBOUS_FRACTURE_DETAIL,
+    )
+    values["planarDetail"] = 2 if detail == CANOPY_DETAIL else int(detail in PLANAR_DETAILS)
+    values["detailTint"] = surface_detail_tint(detail, base) or (1, 1, 1)
+    if water:
+        bindings[2] = bed_map
+    elif detail is not None:
+        values["detailScale"] = surface_detail_scale(detail, base)
+        values["detailResponse"] = detail_response(detail, rough)
+        values["detailAggregate"] = aggregate_tint_slope(detail)
+        bindings[2] = detail_texture(ctx, textures, detail)
+        if detail in VARIED_DETAILS:
+            fine, broad, _ = detail_scale(detail)
+            values["detailFineOffset"] = tuple(frame.offset(fine))
+            values["detailBroadOffset"] = tuple(frame.offset(broad))
+    if target is not None:
+        values["overlayFadeM"] = FINE_DETAIL_FADE_M.get(overlay, 0.0)
+        values["overlayScale"] = surface_detail_scale(overlay, target)
+        overlay_colour, overlay_roughness = SURFACES[target]
+        values["overlayResponse"] = detail_response(overlay, overlay_roughness)
+        values["overlayAggregate"] = aggregate_tint_slope(overlay)
+        values["overlayColour"] = overlay_colour
+        values["overlayRoughness"] = overlay_roughness
+        values["overlayTint"] = (
+            STONE_MOSS_RGB
+            if target in COLONIZATION_MATERIALS
+            else surface_detail_tint(overlay, target) or (1, 1, 1)
+        )
+        values["overlayVaried"] = overlay in VARIED_DETAILS
+        values["overlayBlendAxes"] = target.endswith(" bark") or overlay == BEDROCK_DETAIL
+        if overlay in VARIED_DETAILS:
+            fine, broad, _ = detail_scale(overlay)
+            values["overlayFineOffset"] = tuple(frame.offset(fine))
+            values["overlayBroadOffset"] = tuple(frame.offset(broad))
+        bindings[12] = detail_texture(ctx, textures, overlay)
+    if shore:
+        texture, transform, _ = terrain[SHORE_SUBSTRATE]
+        bindings[SHORE_TEXTURE_UNIT] = texture
+        values["shoreTransform"] = transform
+    return values, bindings
+
+
+class SurfaceMaterials:
+    """Own packed material parameters for a single fitted scene and shader."""
+
+    def __init__(self, ctx, prog, textures, terrain, world, bed_map):
+        self.prog = prog
+        self.inputs = (
+            ctx, textures, terrain, world.detail_frame, bed_map,
+            world.weather_state.snow_depth_m if world.weather_state else 0.0,
+            world.exterior_entrance_light_level,
+        )
+        self.variants = {}
+        self.writes = 0
+
+    def _prepare(self, batch):
+        values, bindings = _surface_parameters(*self.inputs, batch)
+        packed = []
+        for name, value in values.items():
+            uniform = self.prog[name]
+            # All surface fields are scalars or single vectors. Compare the
+            # actual GPU bytes, including signed zero and float32 rounding.
+            data = struct.pack(uniform.fmt, value) if uniform.dimension == 1 else struct.pack(uniform.fmt, *value)
+            packed.append((uniform, data))
+        return tuple(packed), tuple(bindings.items())
+
+    def draw(self, draws, *, capture=False):
+        # Other passes can change both textures and uniforms. Start each
+        # pass with unknown bindings and preserve the original depth order.
+        active = {}
+        bound = {}
+        previous = None
+        for batch in draws:
+            if batch.name == WINDOW_GLAZING or (capture and batch.name in WATER_MATERIALS):
                 continue
-            gradient, datum = bedding_projection(material, frame.origin, frame.scale)
-            fine, broad, _ = detail_scale(material)
-            prog[f"{layer}Bedding"].value = tuple(gradient)
-            prog[f"{layer}BeddingPhase"].value = (
-                datum % fine, datum % broad, *bedding_phase(datum)
-            )
-        runoff = name == RETAINING_RUNOFF_SURFACE
-        litter = name == SUBSTRATE_SURFACES["ground"]
-        shore = (
-            not runoff
-            and secondary is None
-            and SHORE_SUBSTRATE in terrain
-            and base in terrain[SHORE_SUBSTRATE][2]
-        )
-        prog["hasShoreSubstrate"].value = shore
-        prog["hasGroundBlend"].value = target is not None
-        prog["asphaltPolish"].value = ASPHALT_POLISH if detail == "asphalt" else (0, 0)
-        prog["concreteJoint"].value = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
-        prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
-        prog["hasWallRunoff"].value = runoff
-        prog["hasWoodlandLitter"].value = litter
-        if runoff:
-            detail_texture(ctx, textures, WALL_RUNOFF).use(SURFACE_DEPOSIT_TEXTURE_UNIT)
-        if litter:
-            detail_texture(ctx, textures, LEAF_LITTER_DETAIL).use(SURFACE_DEPOSIT_TEXTURE_UNIT)
-        woodland_relief = (
-            float(litter or detail == LEAF_LITTER_DETAIL),
-            float(overlay == LEAF_LITTER_DETAIL),
-            float(secondary_detail == LEAF_LITTER_DETAIL),
-        )
-        if any(woodland_relief):
-            detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_TEXTURE_UNIT)
-        prog["woodlandReliefLayers"].value = woodland_relief
-        prog["hasDetail"].value = detail is not None
-        prog["smoothBedRelief"].value = (
-            detail in SMOOTH_HEIGHT_DETAILS, overlay in SMOOTH_HEIGHT_DETAILS,
-        )
-        prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
-        prog["detailVaried"].value = detail in VARIED_DETAILS
-        prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (
-            "granodiorite",
-            BEDROCK_DETAIL,
-            "summit granite",
-            WADI_FRACTURE_DETAIL,
-            KORBOUS_FRACTURE_DETAIL,
-        )
-        prog["planarDetail"].value = 2 if detail == CANOPY_DETAIL else int(detail in PLANAR_DETAILS)
-        prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)
-        if water:
-            bed_map.use(2)
-        elif detail is not None:
-            prog["detailScale"].value = surface_detail_scale(detail, base)
-            prog["detailResponse"].value = detail_response(detail, rough)
-            prog["detailAggregate"].value = aggregate_tint_slope(detail)
-            detail_texture(ctx, textures, detail).use(2)
-            if detail in VARIED_DETAILS:
-                fine, broad, _ = detail_scale(detail)
-                prog["detailFineOffset"].value = tuple(frame.offset(fine))
-                prog["detailBroadOffset"].value = tuple(frame.offset(broad))
-        if target is not None:
-            prog["overlayFadeM"].value = FINE_DETAIL_FADE_M.get(overlay, 0.0)
-            prog["overlayScale"].value = surface_detail_scale(overlay, target)
-            overlay_colour, overlay_roughness = SURFACES[target]
-            prog["overlayResponse"].value = detail_response(overlay, overlay_roughness)
-            prog["overlayAggregate"].value = aggregate_tint_slope(overlay)
-            prog["overlayColour"].value = overlay_colour
-            prog["overlayRoughness"].value = overlay_roughness
-            prog["overlayTint"].value = (
-                STONE_MOSS_RGB
-                if target in COLONIZATION_MATERIALS
-                else surface_detail_tint(overlay, target) or (1, 1, 1)
-            )
-            prog["overlayVaried"].value = overlay in VARIED_DETAILS
-            prog["overlayBlendAxes"].value = target.endswith(" bark") or overlay == BEDROCK_DETAIL
-            if overlay in VARIED_DETAILS:
-                fine, broad, _ = detail_scale(overlay)
-                prog["overlayFineOffset"].value = tuple(frame.offset(fine))
-                prog["overlayBroadOffset"].value = tuple(frame.offset(broad))
-            detail_texture(ctx, textures, overlay).use(12)
-        if shore:
-            texture, transform, _ = terrain[SHORE_SUBSTRATE]
-            texture.use(SHORE_TEXTURE_UNIT)
-            prog["shoreTransform"].value = transform
-        batch.vao.render(instances=len(batch.placements))
+            key = batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
+            if key != previous:
+                variant = self.variants.get(key)
+                if variant is None:
+                    variant = self.variants[key] = self._prepare(batch)
+                uniforms, bindings = variant
+                for uniform, data in uniforms:
+                    if active.get(uniform) != data:
+                        uniform.write(data)
+                        active[uniform] = data
+                        self.writes += 1
+                for unit, texture in bindings:
+                    if bound.get(unit) is not texture:
+                        texture.use(unit)
+                        bound[unit] = texture
+                previous = key
+            batch.vao.render(instances=len(batch.placements))
 
 
 def draw_glazing(ctx, target, prog, draws):
@@ -1792,7 +1894,7 @@ def reflection_clip(plane, pane):
 
 
 def capture_reflections(
-    ctx, prog, draws, textures, terrain, world, projection_matrix, planes, pane, buffers
+    ctx, prog, draws, materials, world, projection_matrix, planes, pane, buffers
 ):
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
@@ -1830,19 +1932,7 @@ def capture_reflections(
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = reflection_clip(plane, pane)
-            draw_surfaces(
-                ctx,
-                prog,
-                view_batches(ctx, prog, draws, matrix),
-                textures,
-                terrain,
-                world.detail_frame,
-                capture=True,
-                snow_depth_m=world.weather_state.snow_depth_m
-                if world.weather_state
-                else 0.0,
-                exterior_entrance_light_level=world.exterior_entrance_light_level,
-            )
+            materials.draw(view_batches(ctx, prog, draws, matrix), capture=True)
             draw_glazing(ctx, capture, prog, draws)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
@@ -2866,6 +2956,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         empty = ctx.framebuffer([fields[0]])
         geometry = ctx.framebuffer([scene_colour, *fields], scene_depth)
+    materials = SurfaceMaterials(ctx, prog, textures, terrain_maps, world, bed_map)
     transmission_plants = TransmissionPlants() if rotating else None
     buffers = resources.enter_context(FrameBuffers(ctx))
     attachments = fields
@@ -2918,6 +3009,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
+        materials.writes = 0
         queries = {}
 
         @contextmanager
@@ -2988,7 +3080,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if not water_visible and pane is None:
             planes = ()
         reflection, reflection_time = capture_reflections(
-            ctx, prog, colour_draws, textures, terrain_maps, world, m, planes, pane, buffers
+            ctx, prog, colour_draws, materials, world, m, planes, pane, buffers
         )
         if reflection is not None:
             reflection.use(REFLECTION_TEXTURE_UNIT)
@@ -3015,17 +3107,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def draw_opaque(matrix, eye=None):
             prog["eye"].value = tuple(world.eye if eye is None else eye)
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            draw_surfaces(
-                ctx,
-                prog,
-                view_batches(ctx, prog, colour_draws, matrix),
-                textures,
-                terrain_maps,
-                frame,
-                bed_map=bed_map,
-                snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
-                exterior_entrance_light_level=world.exterior_entrance_light_level,
-            )
+            materials.draw(view_batches(ctx, prog, colour_draws, matrix))
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3085,6 +3167,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "submit_ms": (submitted - start) * 1000,
             "drain_ms": (finished - submitted) * 1000,
             **{f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()},
+            "surface_uniform_writes": materials.writes,
+            "surface_variants": len(materials.variants),
             "static_mesh_bytes": mesh_bytes,
             "view_instance_bytes": view_bytes,
             "new_details": len(textures) - before,
