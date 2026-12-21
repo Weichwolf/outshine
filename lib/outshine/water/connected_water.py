@@ -9,6 +9,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.geodesy import local_metric
+from outshine.sources.tiles import AnyTag
 
 WATER_CONTROL_LAYERS = ("landuse", "poi")
 WATER_CONTROLS = frozenset(
@@ -21,11 +22,10 @@ CONTACT_GRID_M = 1e-6
 BACKWATER_GRADE = 0.001
 
 
-def is_water_control(tags):
-    return tags.get("lock") in (True, 1, "1", "yes") or any(
-        tags.get(key) in WATER_CONTROLS
-        for key in ("class", "subclass", "waterway", "man_made", "barrier")
-    )
+is_water_control = AnyTag((
+    ("lock", frozenset((1, "1", "yes"))),
+    *((key, WATER_CONTROLS) for key in ("class", "subclass", "waterway", "man_made", "barrier")),
+))
 
 
 def is_water_feature(name, tags):
