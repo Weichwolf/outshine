@@ -12,7 +12,13 @@ from outshine.rendering.sky_environment import (
     apply_sky_brightness_floor,
     sky_brightness_radiance,
 )
-from outshine.rendering.stars import _flux, _pixel_solid_angle, _splat, visible_stars
+from outshine.rendering.stars import (
+    _flux,
+    _pixel_solid_angle,
+    _splat,
+    star_samples,
+    visible_stars,
+)
 from outshine.world.celestial import celestial_bodies
 from outshine.world.stars import hipparcos_catalog, stellar_directions
 from outshine.world.view import direction
@@ -85,6 +91,18 @@ class HipparcosTest(unittest.TestCase):
             aerosol_extinction=0,
             clouds=None,
         )
+
+    def test_star_projection_keeps_kernel_fringe_and_rejects_rear_rays(self):
+        world = self._night_world()
+        world.look = direction(0., 0.)
+        world.focal = 500.
+        # A star two pixels outside the right edge still contributes to the frame.
+        rays = np.array([[642., 500., 20.], [644., 500., 20.], [0., -500., 20.],
+                         [0., 500., 362.], [0., 500., 364.]])
+        rays /= np.linalg.norm(rays, axis=1, keepdims=True)
+        points, flux = star_samples(world, None, rays)
+        np.testing.assert_allclose(points, [[1282., 380.], [640., 722.]])
+        self.assertTrue(np.all(flux > 0))
 
     def test_instanced_stars_follow_the_camera_and_preserve_attenuated_flux(self):
         from outshine.rendering.glsl_stars import StarLayer

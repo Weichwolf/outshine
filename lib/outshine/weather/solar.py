@@ -5,7 +5,7 @@ from math import asin, cos, pi, sin, sqrt
 
 import numpy as np
 
-from outshine.weather.air_profile import EARTH_RADIUS_KM, direct_sun_transmission
+from outshine.weather.air_profile import EARTH_RADIUS_KM, column_transmission
 
 PROFILE_SIZE = 33
 DISK_NODES, DISK_WEIGHTS = np.polynomial.legendre.leggauss(16)
@@ -35,13 +35,9 @@ def solar_disk_transport(direction, radius, eye_m, aerosol):
 
     verticals = np.linspace(sin(lower), sin(upper), PROFILE_SIZE)
     # Sample the clear side of the tangent ray. The camera mask clips its other side.
-    profile = np.array(
-        [
-            direct_sun_transmission(eye_m, max(vertical, horizon + 1e-12), aerosol)
-            for vertical in verticals
-        ],
-        dtype="f4",
-    )
+    profile = column_transmission(
+        eye_m, np.maximum(verticals, horizon + 1e-12), aerosol,
+    ).astype("f4")
     texture_coordinate = (
         float(verticals[0]),
         float((PROFILE_SIZE - 1) / (PROFILE_SIZE * (verticals[-1] - verticals[0]))),
