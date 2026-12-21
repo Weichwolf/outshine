@@ -83,7 +83,10 @@ def _crossings(query, a, b, scale, terrain_count, search):
     magnitude = np.hypot(*u.T) * np.hypot(*v.T)
     near = abs(det) <= 1e-7 * magnitude
     limit = abs(det) + 1e-12 * np.maximum(1., magnitude)
-    uncertain = near & (abs(t) <= limit) & (abs(s) <= limit)
+    # Parallel axis-aligned edges can overlap only along a run or at
+    # an existing endpoint. Both ends already supply their snap squares.
+    parallel = ((u[:, 0] == 0) & (v[:, 0] == 0)) | ((u[:, 1] == 0) & (v[:, 1] == 0))
+    uncertain = near & ~parallel & (abs(t) <= limit) & (abs(s) <= limit)
     rows = np.flatnonzero(inside & ~near)
     xy = a[i[rows]] + u[rows] * (t[rows] / det[rows])[:, None]
     boundary = np.any(abs(np.remainder(xy * scale, 1) - 0.5) < 1e-5, axis=1)
