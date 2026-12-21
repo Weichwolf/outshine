@@ -3459,10 +3459,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog[uniform].value = tuple(axis)
         prog["maxTransmissionShift"].value = MAX_WARP_UV
 
-        def draw_opaque(matrix, eye=None, *, batches=light_draws):
+        def draw_opaque(matrix, eye=None, *, primary=False):
             prog["eye"].value = tuple(world.eye if eye is None else eye)
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
-            materials.draw_view(ctx, batches, matrix)
+            if rotating and allow_skylight:
+                prog["skylightStride"].value = 2 if primary else 4
+            materials.draw_view(ctx, colour_draws if primary else light_draws, matrix)
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3481,7 +3483,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 geometry.use()
             else:
                 target.use()
-            draw_opaque(m, batches=colour_draws)
+            draw_opaque(m, primary=True)
+            if rotating and allow_skylight:
+                # The next mirror capture does not have four samples per pixel.
+                prog["skylightStride"].value = 1
         if fields:
             with measure("diffuse"):
                 fields += surroundings

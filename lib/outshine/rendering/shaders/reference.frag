@@ -214,6 +214,7 @@ uniform sampler2DArray waterSky;
 uniform sampler2D skySpecularMap;
 uniform sampler2D skyBrdf;
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
+uniform int skylightStride = 1;
 #include "local_skylight.glsl"
 #endif
 #ifdef OUTSHINE_SPOTLIGHTS
@@ -1049,7 +1050,10 @@ void main(){
     vec3 reflection = reflect(-view, n);
     vec3 specular = filteredSky(reflection, roughness);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
-    SkylightVisibility sky = skylightVisibility(n, reflection, roughness, geometricNormal, diffuseTransmission > 0.);
+    // Keep narrow reflections and glazing at full angular resolution.
+    int stride = metalness > 0. || glassIor > 1. || roughness < .5 ? 1 : skylightStride;
+    SkylightVisibility sky = skylightVisibility(n, reflection, roughness, geometricNormal,
+                                                diffuseTransmission > 0., stride);
     backVisibility = sky.transmission;
     front *= sky.diffuse;
     specular *= sky.specular;
