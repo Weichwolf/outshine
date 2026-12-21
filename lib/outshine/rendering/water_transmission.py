@@ -525,9 +525,16 @@ def _bed_mesh(vertices, close, sun_inside, material, blend):
     return material, vertices, faces, np.maximum(0, normals @ sun_inside), blend
 
 
+@dataclass(frozen=True, slots=True)
+class PlantDraw:
+    mesh: tuple
+    placements: np.ndarray
+    uniforms: dict
+
+
 def capture_meshes(
     world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M, plant_faces=None, plants=None,
-    include_bed=True, patch=None,
+    include_bed=True, patch=None, instance=None,
 ):
     if include_bed and patch is not None:
         mesh = patch.mesh(world.eye, reach, sun_inside, level, clip_matrix)
@@ -589,6 +596,11 @@ def capture_meshes(
             anchors, yaw, scale = visible[:, :3], visible[:, 3], visible[:, 4]
             turns, light = group.turns[keep], group.light[keep]
             for name, mesh in group.meshes.items():
+                if instance is not None:
+                    draw = instance(name, mesh, anchors, scale, turns, light)
+                    if draw is not None:
+                        yield draw
+                        continue
                 selected = None
                 if plant_faces is not None:
                     selected = plant_faces(mesh, anchors, turns, scale, world.eye, level, clip_matrix)
@@ -824,7 +836,7 @@ class TransmissionGeometry:
         return self.beds[key]
 
 
-def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, prepared=None):
+def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, prepared=None, instanced=False):
     if world.submerged is not None:
         return
     right, up = camera_axes(world.look)
@@ -840,6 +852,25 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
         {id(swash.body): swash for swash in world.swashes}
         if film is not None and film.has_film else {}
     )
+    started = False
+
+    def instance(name, mesh, anchors, scale, turns, light, *, level, optics, decay, bed_weight, reach, full_reach):
+        # An empty map has different optical semantics. Until a batch
+        # survives CPU clipping, retain the exact visibility test.
+        if not started or bed_appearance(name, level, False) is not None:
+            return None
+        ambient, beam, scatter = _water_lighting(world.sun[2], direct_sun, optics)
+        placements = np.column_stack((anchors - world.eye, scale, turns, light)).astype("f4", order="C")
+        return PlantDraw(mesh, placements, {
+            "air": world.eye[2] - level, "indexSquared": WATER_IOR**2,
+            "right": basis[0], "up": basis[1], "forward": basis[2],
+            "rangeFade": (full_reach, reach), "depthFade": SHALLOW_STILL_WATER_DEPTH_M,
+            "weight": -1. if bed_weight is None else bed_weight,
+            "extinction": optics.extinction, "diffuse": optics.diffuse_extinction,
+            "ambient": ambient, "beam": beam, "scatter": scatter,
+            "albedo": surface_properties(name)[1], "causticDecay": decay,
+        })
+
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
             continue
@@ -877,12 +908,13 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
             )
             if film_batch is not None:
                 yield film_batch
+                started = True
         coverage = partial(
             _coverage, world=world, lagoon=lagoon, level=level, reach=reach, full_reach=full_reach,
         )
         surroundings = ()
+        bed_weight = None if configured else weight
         if bed is not None and (weight > 0 or local_shingle or local_cover):
-            bed_weight = None if configured else weight
             fixed = None
             if prepared is not None:
                 fixed = prepared.bed(world, body, bed, level, sun_inside, reach, bed_weight, coverage, pack)
@@ -890,20 +922,30 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
                     projected = fixed.project(basis)
                     if projected is not None:
                         yield projected
-            surroundings = (
-                (*mesh, bed_weight)
-                for mesh in capture_meshes(
-                    world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
-                    plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
-                    patch=prepared.patch(body, world.eye) if prepared is not None and fixed is None else None,
+                        started = True
+
+            instance_draw = None
+            if instanced and lagoon is None:
+                instance_draw = partial(
+                    instance, level=level, optics=optics, decay=decay, bed_weight=bed_weight,
+                    reach=reach, full_reach=full_reach,
                 )
+            surroundings = capture_meshes(
+                world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
+                plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
+                patch=prepared.patch(body, world.eye) if prepared is not None and fixed is None else None,
+                instance=instance_draw,
             )
-        for name, vertices, faces, cosine, blend, shallow_weight in chain(
-            surroundings,
+        for batch in chain(
+            (mesh if isinstance(mesh, PlantDraw) else (*mesh, bed_weight) for mesh in surroundings),
             chain.from_iterable(
                 _transmission_meshes(world, level, ford) for ford in fords
             ),
         ):
+            if isinstance(batch, PlantDraw):
+                yield batch
+                continue
+            name, vertices, faces, cosine, blend, shallow_weight = batch
             screen, radius, distance = _project_aperture(world.eye, level, vertices, basis)
             screen_x, screen_y, forward = screen.T
             opacity = coverage(name, vertices, blend, radius, shallow_weight)
@@ -938,11 +980,10 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
             index[rows] = np.arange(len(rows), dtype=np.int32)
             faces = index[selected]
             yield pack(name, screen, vertices, faces, cosine, blend, opacity, distance, rows=rows)
+            started = True
 
 
-def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):
-    """Return substrate diffuse and direct terms and the independent water veil."""
-    through, incident, veil = water_path_terms(distance, 0, depth, optics)
+def _water_lighting(sun_up, direct_sun, optics):
     ambient = 0.25 * daylight(sun_up)
     cosine_air = max(0.0, sun_up)
     cosine_water = np.sqrt(1 - (1 - cosine_air**2) / WATER_IOR**2)
@@ -953,5 +994,12 @@ def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):
     throughput = (1 - 0.5 * (s**2 + p**2)) * cosine_air / cosine_water
     beam = np.asarray(direct_sun) * (throughput / np.pi)
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
+    return ambient, beam, scatter
+
+
+def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):
+    """Return substrate diffuse and direct terms and the independent water veil."""
+    through, incident, veil = water_path_terms(distance, 0, depth, optics)
+    ambient, beam, scatter = _water_lighting(sun_up, direct_sun, optics)
     substrate = reflectance * incident * through
     return substrate * ambient, substrate * beam, scatter * veil

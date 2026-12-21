@@ -623,7 +623,8 @@ void main() {
 
         from outshine.rendering import glsl
 
-        def batches(world, sun, *, visible_faces, plant_faces, prepared):
+        def batches(world, sun, *, visible_faces, plant_faces, prepared, instanced):
+            self.assertTrue(instanced)
             self.assertIsNone(plant_faces())
             yield "bed"
             self.assertEqual(plant_faces(), "filtered")
@@ -635,6 +636,52 @@ void main() {
             self.assertEqual(list(glsl._transmission_geometry(None, None, None)), ["bed"])
         with glsl.plant_face_filter(SimpleNamespace(version_code=410)) as select:
             self.assertIsNone(select)
+
+    def test_instanced_shoots_match_refracted_capture_and_reuse_template(self):
+        from outshine.rendering import glsl
+        from outshine.vegetation.periphyton import ALGAL_FILAMENTS
+
+        try:
+            ctx = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        self.addCleanup(ctx.release)
+        ctx.enable(glsl.moderngl.DEPTH_TEST)
+        body = WaterBody(box(-10, -10, 10, 10), 0, water_class="lake", source_id="plants")
+        triangle = np.array([[0, 1, 2]])
+        bed = np.array([[-2., 2., -2.], [-1., 2., -2.], [-1., 3., -2.]]), triangle
+        shoot = np.array([[-.3, 0., 0.], [.3, 0., 0.], [0., .1, .7]], order="F"), triangle
+        sites = np.array([[-.4, 2., -.9, .3, .9], [.4, 2., -1., -.5, 1.2]])
+        aquatic = SimpleNamespace(
+            water_beds=((body, bed),), mapped_lagoons={}, bed_rock_geometry={}, waterline_geometry={},
+            coastal_survey=SimpleNamespace(key=("lake", "plants")),
+            bed_material=lambda _: (ALGAL_FILAMENTS, None),
+            bed_plants=lambda *_: [("shoots", {ALGAL_FILAMENTS: shoot}, sites)], floating_roots=lambda _: (),
+        )
+        world = SimpleNamespace(
+            eye=np.array([0., 0., 1.]), frame=SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0),
+            sun=np.array([.6, 0., .8]), focal=700, submerged=None, caustics=None, look=direction(0, -35),
+            water_optics={}, rocky_habitats={}, aquatic=aquatic,
+        )
+
+        def capture(session):
+            texture = glsl.capture_transmission(ctx, world, (1., .8, .7), {}, session=session)
+            try:
+                return np.frombuffer(texture.read(), dtype="f2").reshape(720, 1280, 4).astype(float)
+            finally:
+                texture.release()
+
+        with glsl.TransmissionPass(ctx, rotating=True) as session:
+            for x in (0., .2, 0.):
+                world.eye[0] = x
+                cpu = aperture_geometry(world, (1., .8, .7))
+                with patch.object(glsl, "aperture_geometry", return_value=cpu):
+                    reference = capture(None)
+                actual = capture(session)
+                np.testing.assert_array_equal(capture(None), actual)
+                self.assertEqual(len(session.templates), 1)
+                self.assertGreater(np.count_nonzero(actual[:, 500:800, 3]), 1000)
+                self.assertLess(np.count_nonzero(abs(actual - reference) > .002), 80)
 
     def test_turn_reuses_plant_sites_and_reselects_each_heading(self):
         mesh = np.array([[0., 0., 0.], [.1, 0., 0.], [0., 0., .2]]), np.array([[0, 1, 2]])
