@@ -249,6 +249,39 @@ void main() {
                 self.assertEqual((materials.binds, materials.writes), (2, 0))
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_probe_water_reuses_depth_geometry_and_erases_diffuse_light(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, glsl.FrameBuffers(ctx, readable_depth=True) as buffers:
+            materials = glsl.SurfaceMaterials(ctx, {}, {}, {}, Mock(), None)
+            program = buffers.own(ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nvoid main() {}",
+            ))
+            water = glsl.upload(
+                ctx, program, "water", [(-1, -1, 0), (3, -1, 0), (-1, 3, 0)],
+                [(0, 1, 2)], [(0, 0, 0, 0, 1)],
+            )
+            buffers.callback(water.release)
+            materials.prepare_depth(ctx, [water], buffers)
+            ctx.enable(glsl.moderngl.DEPTH_TEST)
+
+            def paint(matrix, eye):
+                ctx.clear(1, 1, 1, 1, depth=1.)
+                materials.draw_view(ctx, [water], matrix, probe=True)
+
+            light = buffers.surroundings("wide", (4, 4), np.eye(4), paint)[0]
+            np.testing.assert_array_equal(np.frombuffer(light.read(), "f4"), 0.)
+            depth = buffers.targets["wide"].depth_attachment
+            np.testing.assert_allclose(np.frombuffer(depth.read(), "f4"), 1 / np.log2(240001.), atol=1e-6)
+            self.assertFalse(materials.variants)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_reused_targets_clear_old_light_and_restore_display_bindings(self):
         try:
             from outshine.rendering.glsl import FrameBuffers, display_pass

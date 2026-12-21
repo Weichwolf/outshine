@@ -1749,18 +1749,18 @@ class SurfaceMaterials:
         else:
             (depth_array or batch.vao).render(instances=len(batch.placements))
 
-    def draw_view(self, ctx, draws, matrix, *, capture=False, prepass=None):
+    def draw_view(self, ctx, draws, matrix, *, capture=False, prepass=None, probe=False):
         indirect = self.indirect
         target = ctx.fbo
         depth = (prepass or target).depth_attachment if indirect is not None else None
         visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
+        if self.camera_depth is not None and (probe or prepass is not None):
+            self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
         if prepass is not None:
             # Stream fixed surfaces first so indirect selection sees their depth.
             # Replay the same batches and compacted instance ranges for colour.
             prepass.use()
             prepass.clear(depth=1.)
-            if self.camera_depth is not None:
-                self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
             # CPU-compacted views own temporary arrays. Their colour program
             # retains the depth-only branch for the lifetime of that view.
             self.pane.bind_to_uniform_block(MATERIAL_BINDING)
@@ -1775,14 +1775,14 @@ class SurfaceMaterials:
             target.use()
             prepass.depth_attachment.use(OPAQUE_DEPTH_UNIT)
             self.prog["rejectHidden"].value = True
-        glazing = self.draw(visible, capture=capture, indirect=indirect)
+        glazing = self.draw(visible, capture=capture, indirect=indirect, probe=probe)
         if prepass is not None:
             self.prog["rejectHidden"].value = False
         if indirect is not None:
             indirect.finish()
         return glazing
 
-    def draw(self, draws, *, capture=False, indirect=None):
+    def draw(self, draws, *, capture=False, indirect=None, probe=False):
         # Other passes can change both textures and uniforms. Start each
         # pass with unknown bindings and preserve the original depth order.
         active = {}
@@ -1793,8 +1793,13 @@ class SurfaceMaterials:
             if batch.name == WINDOW_GLAZING:
                 glazing.append(batch)
                 continue
-            if capture and batch.name in WATER_MATERIALS:
-                continue
+            if (capture or probe) and batch.name in WATER_MATERIALS:
+                if capture:
+                    continue
+                # Preserve ordered depth and erase any emitter behind water.
+                if (array := self.depth_arrays.get(id(batch))) is not None:
+                    self._submit(batch, indirect, array)
+                    continue
             key = batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
             if key != previous:
                 variant = self.variants.get(key)
@@ -3598,7 +3603,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 prog["skylightStride"].value = 2 if primary else 4
             return materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
-                prepass=prepass if primary and volume is not None else None,
+                prepass=prepass if primary and volume is not None else None, probe=not primary,
             )
 
         with measure("opaque"):
