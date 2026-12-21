@@ -63,27 +63,49 @@ def footing_triangles(a, b, ground):
         yield vertices[faces]
 
 
+def _footing_panels(ground, count):
+    # Indexed XY costs 16 bytes per vertex plus 12 per triangle. Keep sparse
+    # crops and mesh-local negative indices on the expanded NumPy path.
+    if sum(len(v) for v, _ in ground) > 2 * count or not all(
+        f.dtype.kind in "iu" and f.min() >= 0 and f.max() < len(v) for v, f in ground
+    ):
+        return np.concatenate([
+            v[f if f.shape[1] == 3 else terrain_triangles(f)] for v, f in ground
+        ]), None
+
+    # At most two vertices per triangle and 500,000 triangles. Check each
+    # mesh before shifting its local indices into the combined vertex array.
+    triangles = np.empty((count, 3), dtype=np.uint32)
+    start = offset = 0
+    for vertices, faces in ground:
+        if faces.shape[1] == 4:
+            faces = terrain_triangles(faces)
+        end = start + len(faces)
+        triangles[start:end] = faces
+        triangles[start:end] += offset
+        start, offset = end, offset + len(vertices)
+    return np.concatenate([v for v, _ in ground]), triangles
+
+
 def fitted_perimeter_minima(a, b, parent, low, ground):
     """Find every ground contact for the wall bases of a regional tile."""
     ground = [(np.asarray(v), np.asarray(f)) for v, f in ground if len(f)]
     grid = segment_grid.get()
+    count = sum(len(f) * (f.shape[1] - 2) for _, f in ground)
     if (
-        grid is not None and 512 <= len(a) <= 500000
-        and 8192 <= sum(len(f) * (f.shape[1] - 2) for _, f in ground) <= 500000
+        grid is not None and 512 <= len(a) <= 500000 and 8192 <= count <= 500000
         and a.dtype == b.dtype == np.float64 and np.isfinite(a).all() and np.isfinite(b).all()
-        and all(v.dtype == np.float64 and v.shape[1] == 3 for v, _ in ground)
+        and all(v.dtype == np.float64 and v.shape[1] == 3 and f.shape[1] in (3, 4) for v, f in ground)
     ):
-        panels = np.concatenate([
-            v[f if f.shape[1] == 3 else terrain_triangles(f)] for v, f in ground
-        ])
-        if np.isfinite(panels).all():
-            # One triangle can lower several buildings. Keep all wall IDs,
-            # including uncertain contacts for the exact clip below.
+        xyz, indices = _footing_panels(ground, count)
+        if np.isfinite(xyz).all():
+            # A triangle can lower several buildings. Keep every wall ID
+            # and expand only the candidate triangles during exact clipping.
             with grid(np.column_stack((a, b))) as search:
-                pairs = search(np.ascontiguousarray(panels[:, :, :2]), all_faces=True)
+                pairs = search(np.ascontiguousarray(xyz[..., :2]), all_faces=True, triangles=indices)
             if pairs is not None:
-                return perimeter_minima(a, b, parent, low, panels, pairs=pairs)
-        del panels
+                return perimeter_minima(a, b, parent, low, xyz, pairs=pairs, triangles=indices)
+        del xyz, indices
 
     triangles = list(footing_triangles(a, b, ground))
     if not triangles:
@@ -107,12 +129,13 @@ def _wall_pairs(a, b, panels, pairs):
             yield pairs[:, i:i + FACE_SCAN_BATCH]
 
 
-def perimeter_minima(a, b, parent, low, xyz, *, pairs=None):
+def perimeter_minima(a, b, parent, low, xyz, *, pairs=None, triangles=None):
     """Lower each wall base to the minimum of its clipped terrain segments."""
     levels = low.copy()
     for hits, edges in _wall_pairs(a, b, xyz, pairs):
-        panels = xyz[hits]
-        minimum = panels[:, :, 2].min(axis=1)
+        panels = xyz.take(hits if triangles is None else triangles.take(hits, axis=0), axis=0)
+        z = panels[:, :, 2].T
+        minimum = np.minimum(np.minimum(z[0], z[1]), z[2])
         u = panels[:, 1, :2] - panels[:, 0, :2]
         v = panels[:, 2, :2] - panels[:, 0, :2]
         possible = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) > 1e-10
@@ -127,24 +150,37 @@ def perimeter_minima(a, b, parent, low, xyz, *, pairs=None):
 
 def _segment_minima(a, b, edges, faces):
     xy = faces[:, :, :2]
-    first = triangle_weights(xy, a[edges])
-    last = triangle_weights(xy, b[edges])
+    # The two wall ends use the same triangle basis and determinant.
+    # Keep each coordinate contiguous across the entire batch.
+    origin, east, north = xy.transpose(1, 2, 0).copy()
+    east -= origin
+    north -= origin
+    det = east[0] * north[1] - east[1] * north[0]
+
+    def weights(points):
+        x, y = points[edges].T - origin
+        beta = (x * north[1] - y * north[0]) / det
+        gamma = (east[0] * y - east[1] * x) / det
+        return np.array((1 - beta - gamma, beta, gamma))
+
+    first = weights(a)
+    slope = weights(b) - first
     # Each barycentric coordinate is affine along the wall. Its zero
     # clips one end of the interval. Height is affine on the remainder.
-    slope = last - first
     crossing = np.divide(-first, slope, out=np.zeros_like(first), where=slope != 0)
-    enter = np.max(crossing, axis=1, where=slope > 0, initial=0.0)
-    leave = np.min(crossing, axis=1, where=slope < 0, initial=1.0)
-    keep = (enter <= leave) & ~np.any((slope == 0) & (first < 0), axis=1)
+    enter = np.max(crossing, axis=0, where=slope > 0, initial=0.0)
+    leave = np.min(crossing, axis=0, where=slope < 0, initial=1.0)
+    keep = (enter <= leave) & ~np.any((slope == 0) & (first < 0), axis=0)
     # Recheck nearly tangent segments where rounding can reverse a clip
     # interval or put a collinear wall just outside the triangle.
     eps = 32 * np.finfo(float).eps
     uncertain = (np.abs(enter - leave) <= eps) | np.any(
-        (np.abs(slope) <= eps) & (np.abs(first) <= eps), axis=1
+        (np.abs(slope) <= eps) & (np.abs(first) <= eps), axis=0
     )
     z = faces[:, :, 2]
-    base = z[:, 0] + np.einsum("ij,ij->i", first[:, 1:], z[:, 1:] - z[:, :1])
-    rise = np.einsum("ij,ij->i", slope[:, 1:], z[:, 1:] - z[:, :1])
+    dz = z[:, 1:] - z[:, :1]
+    base = z[:, 0] + np.einsum("ij,ij->i", first[1:].T, dz)
+    rise = np.einsum("ij,ij->i", slope[1:].T, dz)
     bottom = base + np.where(rise > 0, enter, leave) * rise
     bottom[~keep | uncertain] = np.inf
     if uncertain.any():

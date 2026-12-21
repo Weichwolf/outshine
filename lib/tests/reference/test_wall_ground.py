@@ -5,10 +5,35 @@ import shapely
 from outshine.architecture.buildings.facade import draw_facade
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.wall_ground import WallGround, footing_triangles, perimeter_minima
+from outshine.terrain.wall_ground import (
+    WallGround,
+    _footing_panels,
+    footing_triangles,
+    perimeter_minima,
+)
 
 
 class WallGroundTest(unittest.TestCase):
+    def test_indexed_footings_keep_local_vertices_and_quad_diagonals(self):
+        quad = np.array([[0., 0., 1.], [2., 0., 2.], [2., 2., 4.], [0., 2., 8.]])
+        second = quad + [2., 0., -6.]
+        meshes = [
+            (quad, np.array([[0, 1, 2, 3]], dtype=np.uint64)),
+            (second, np.array([[0, 1, 3], [1, 2, 3]], dtype=np.int16)),
+        ]
+        xyz, faces = _footing_panels(meshes, 4)
+        expected = np.vstack((quad[[[0, 1, 2], [0, 2, 3]]], second[meshes[1][1]]))
+        self.assertEqual(faces.dtype, np.uint32)
+        np.testing.assert_array_equal(xyz[faces], expected)
+
+        for vertices, indices in (
+            (second, np.array([[-4, 1, 3], [1, 2, 3]])),
+            (np.vstack((second, quad)), meshes[1][1]),
+        ):
+            panels, faces = _footing_panels([meshes[0], (vertices, indices)], 4)
+            self.assertIsNone(faces)
+            np.testing.assert_array_equal(panels, expected)
+
     def test_footing_grid_keeps_spanning_faces_and_boundary_touches(self):
         a = np.array([[0., 0.], [0., 10.], [10., 10.], [10., 0.]])
         b = np.roll(a, -1, axis=0)
