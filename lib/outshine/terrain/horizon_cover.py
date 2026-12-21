@@ -91,6 +91,7 @@ from outshine.vegetation.woodland_habitat import (
 )
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 
+horizon_kernel = ContextVar("horizon_projection", default=None)
 projection_kernel = ContextVar("woodland_projection", default=None)
 woodland_pixels_kernel = ContextVar("woodland_pixels_kernel", default=None)
 
@@ -1267,7 +1268,9 @@ def _projection_key(
         "horizon-closure-v1", ground.sampled_litter, CROWN_FOOTPRINT_RADIUS_M,
         STAND_LIGHT_BLEND_M, WOODLAND_LUMA_SCALE, tuple(woodland), rooted is not None,
     )
-    if regional_focal is not None:
+    if regional_focal is None:
+        recipe += (horizon_kernel.get() is not None,)
+    else:
         recipe += ("regional-woodland-v1", regional_focal, projection_kernel.get() is not None)
     inputs = [
         *grid, codes, stands, stocking, ground.nodes, soil,
@@ -1284,6 +1287,43 @@ def _projection_key(
     return cover_key(source, recipe, inputs)
 
 
+def _project_horizon(
+    pixels, profile, labels, lower, upper, woodland, stands, stocking, ground, soil,
+    moss_suitability, rooted_cover, stocked_depth, paths,
+):
+    """Return only the texels that still need individual crown samples."""
+    kernel = horizon_kernel.get()
+    codes = BACKGROUND_FOREST_CODES[1:]
+    if (
+        kernel is None or paths is None or ground is None or not ground.sampled_litter
+        or stocked_depth is None or np.count_nonzero(stands) < 65536
+        or not all(code in woodland for code in codes)
+    ):
+        return stands
+    present = np.bincount(labels.ravel(), minlength=256)
+    if any(present[code] and code not in codes for code in woodland):
+        return stands
+
+    # Keep all four quarters together at the boundary of the root plan.
+    remaining = None
+    if rooted_cover is not None:
+        pitch = (upper - lower) / stands.shape[::-1]
+        bounds = np.asarray(rooted_cover.support.coverage.bounds).reshape(2, 2)
+        start, stop = np.clip((bounds - lower) / pitch, 0, stands.shape[::-1])
+        x, y = np.floor(start).astype(int)
+        right, top = np.ceil(stop).astype(int)
+        remaining = np.zeros_like(stands)
+        remaining[y:top, x:right] = stands[y:top, x:right]
+        labels = labels.copy()
+        labels[2 * y:2 * top, 2 * x:2 * right] = 0
+    if kernel(
+        labels, stocking, ground.nodes, paths.nodes, pixels, profile, codes,
+        tuple(woodland[code] for code in codes), soil, moss_suitability, stocked_depth,
+    ):
+        return remaining
+    return stands
+
+
 def apply_horizon_closure(
     pixels, profile, codes, lower, upper, source, woodland, stands, *, structure, stocking, ground, soil,
     moss_suitability, rooted_cover=None, stocked_depth=None, crown_view=None, crown_side_ratio=1.0,
@@ -1294,6 +1334,13 @@ def apply_horizon_closure(
         paths = woodland_view_field(source, crown_view, lower, upper, stands, crown_side_ratio)
 
     def paint(active):
+        if active is stands:
+            active = _project_horizon(
+                pixels, profile, codes, lower, upper, woodland, stands, stocking, ground, soil,
+                moss_suitability, rooted_cover, stocked_depth, paths,
+            )
+            if active is None or not active.any():
+                return
         _paint_closure(
             pixels, profile, codes, lower, upper, source, woodland, active, structure,
             stocking, ground, soil, moss_suitability, rooted_cover, stocked_depth, paths,

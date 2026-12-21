@@ -296,6 +296,57 @@ class CanopyComputeTest(unittest.TestCase):
         compare(updated, draw(None))
         self.assertFalse(np.array_equal(first.pixels, updated.pixels))
 
+    def test_horizon_projection_preserves_rooted_quarters_and_cached_neighbours(self):
+        from outshine.materials.far_vegetation import WoodlandOptics
+        from outshine.terrain import horizon_cover as cover
+
+        ctx = self.context()
+        rng = np.random.default_rng(813)
+        shape = (261, 271)
+        paths = cover.TerrainField(rng.uniform(1, 4, (35, 43, 1)).astype("f4"), shape)
+        nodes = rng.random((64, 79, 8), dtype="f4")
+        nodes[:4, :, 3] = 1
+        nodes[..., 4:] *= 1 - nodes[..., 3, None]
+        ground = cover.TerrainField(nodes, shape, sampled_litter=True)
+        codes = rng.choice(cover.BACKGROUND_FOREST_CODES, size=(522, 542))
+        stocking = rng.integers(0, 256, size=codes.shape, dtype="u1")
+        woodland = {
+            code: WoodlandOptics(.7, rng.random(4), rng.random(4), ratio)
+            for code, ratio in zip(cover.BACKGROUND_FOREST_CODES[1:], (1., .34), strict=True)
+        }
+        stands = cover._woodland_cells(codes.reshape(shape[0], 2, shape[1], 2), woodland)
+        base = rng.integers(0, 256, size=(*shape, 4), dtype="u1")
+        plan = CrownPlan(np.array([[110., 210.]]), np.array([600.]))
+        rooted = plan.cover(shapely.box(88.25, 193.75, 130.75, 242.25))
+
+        def draw(cache, roots):
+            pixels, profile = base.copy(), np.zeros_like(base)
+            with patch.object(cover, "woodland_view_field", return_value=paths):
+                cover.apply_horizon_closure(
+                    pixels, profile, codes, np.zeros(2), np.array(shape[::-1]), SimpleNamespace(cover_cache=cache, lat=0., lon=0.),
+                    woodland, stands, structure=None, stocking=stocking, ground=ground, soil=np.full(4, .3, dtype="f4"),
+                    moss_suitability=np.float64(.21), rooted_cover=roots, stocked_depth=np.float64(.31),
+                    crown_view=object(),
+                )
+            return pixels, profile
+
+        plain = draw(None, None)
+        expected = draw(None, rooted)
+        self.assertFalse(np.array_equal(plain[1], expected[1]))
+        with TemporaryDirectory() as directory, self.compute(ctx):
+            with patch.object(cover, "_paint_closure", side_effect=AssertionError):
+                np.testing.assert_array_equal(draw(None, None), plain)
+            with patch.object(cover, "_paint_closure", wraps=cover._paint_closure) as paint:
+                np.testing.assert_array_equal(draw(Path(directory), rooted), expected)
+                self.assertLess(np.count_nonzero(paint.call_args.args[7]), 2500)
+                paths.nodes[3, 6] = 8.
+                updated = draw(Path(directory), rooted)
+                self.assertEqual(paint.call_count, 2)
+        self.assertIsNone(cover.horizon_kernel.get())
+        np.testing.assert_array_equal(updated, draw(None, rooted))
+        self.assertFalse(np.array_equal(updated[0], expected[0]))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_root_zone_matches_monthly_water_and_temperature_across_seasons(self):
         ctx = self.context()
         normals = climate_normals()
