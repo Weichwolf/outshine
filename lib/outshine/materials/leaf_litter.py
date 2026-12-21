@@ -46,32 +46,70 @@ def bake_litter(rng, fine, grain, humus, moss_field, deposition, span_m):
     chance = np.clip(0.64 + 0.25 * deposition, 0.20, 0.94)
     x, y = seeds.astype(int).T
     seeds = seeds[rng.random(len(seeds)) < chance[y, x]]
-    for x, y in seeds:
-        length = rng.uniform(0.035, 0.117) / pitch
-        width = length * rng.uniform(0.40, 0.64)
-        angle = rng.uniform(0, 2 * np.pi)
-        ca, sa = np.cos(angle), np.sin(angle)
-        radius = (length + width) * 0.5 + 1
-        columns = np.arange(np.floor(x - radius), np.ceil(x + radius), dtype=int)
-        rows = np.arange(np.floor(y - radius), np.ceil(y + radius), dtype=int)
-        east, north = columns[None] + 0.5 - x, rows[:, None] + 0.5 - y
-        u = (ca * east + sa * north) / length + 0.5
-        v = (-sa * east + ca * north) / (0.5 * width)
-        profile = np.sin(np.pi * np.clip(u, 0, 1)) ** 0.85
-        lobes = 0.90 + 0.10 * np.sin(8 * np.pi * u + rng.uniform(-1, 1))
-        edge = np.minimum(
-            np.minimum(u, 1 - u) * length, (profile * lobes - abs(v)) * width * 0.5
-        )
-        coverage = np.clip(edge + 0.4, 0, 1)
-        region = np.ix_(rows % size, columns % size)
-        rib = np.exp(-18 * np.abs(v))
-        decay = rng.uniform(0.83, 1.64)
-        pigment = decay + 0.075 * grain[region] + 0.06 * rib
-        curled = rng.uniform(0.0020, 0.0053) * (0.38 + 0.62 * profile) + 0.00065 * rib
-        tint[region] += coverage * (pigment - tint[region])
-        roughness[region] += coverage * (rng.uniform(0.68, 0.84) - roughness[region])
-        height[region] += coverage * (
-            np.maximum(curled, height[region]) - height[region]
-        )
-        moss[region] *= 1 - coverage
+    # Draw in deposit order so batching preserves the random stream.
+    draws = rng.uniform(
+        (0.035, 0.40, 0., -1., 0.83, 0.0020, 0.68),
+        (0.117, 0.64, 2 * np.pi, 1., 1.64, 0.0053, 0.84),
+        (len(seeds), 7),
+    )
+    for first in range(0, len(seeds), 256):
+        batch = slice(first, first + 256)
+        _deposit(seeds[batch], draws[batch], pitch, grain, tint, roughness, height, moss)
     return tint, roughness, height, moss
+
+
+def _deposit(seeds, draws, pitch, grain, tint, roughness, height, moss):
+    """Rasterize oriented leaf bounds, then composite only covered texels."""
+    size = len(grain)
+    x, y = seeds.T
+    length, ratio, angle, phase, decay, curl, finish = draws.T
+    length = length / pitch
+    width = length * ratio
+    ca, sa = np.cos(angle), np.sin(angle)
+    # The edge filter reaches 0.4 texels beyond either local half-axis.
+    along, across = length * 0.5 + 0.4, width * 0.5 + 0.4
+    dx = abs(ca) * along + abs(sa) * across
+    dy = abs(sa) * along + abs(ca) * across
+    left = np.ceil(x - dx - 0.5).astype(int)
+    bottom = np.ceil(y - dy - 0.5).astype(int)
+    columns = np.floor(x + dx + 0.5).astype(int) - left
+    rows = np.floor(y + dy + 0.5).astype(int) - bottom
+    counts = columns * rows
+    leaf = np.repeat(np.arange(len(seeds)), counts)
+    offset = np.arange(len(leaf)) - (np.cumsum(counts) - counts)[leaf]
+    row, column = np.divmod(offset, columns[leaf])
+    column += left[leaf]
+    row += bottom[leaf]
+    east, north = column + 0.5 - x[leaf], row + 0.5 - y[leaf]
+    u = (ca[leaf] * east + sa[leaf] * north) / length[leaf] + 0.5
+    v = (-sa[leaf] * east + ca[leaf] * north) / (0.5 * width[leaf])
+    profile = np.sin(np.pi * np.clip(u, 0, 1)) ** 0.85
+    lobes = 0.90 + 0.10 * np.sin(8 * np.pi * u + phase[leaf])
+    edge = np.minimum(
+        np.minimum(u, 1 - u) * length[leaf], (profile * lobes - abs(v)) * width[leaf] * 0.5
+    )
+    active = edge > -0.4
+    pixels = (row[active] % size) * size + column[active] % size
+    leaf = leaf[active]
+    coverage = np.minimum(edge[active] + 0.4, 1)
+    rib = np.exp(-18 * np.abs(v[active]))
+    pigment = decay[leaf] + 0.075 * grain.flat[pixels] + 0.06 * rib
+    curled = curl[leaf] * (0.38 + 0.62 * profile[active]) + 0.00065 * rib
+    # At each texel preserve the order of overlapping leaves across the seam.
+    if not len(pixels):
+        return
+    order = pixels.argsort(kind="stable")
+    sorted_pixels = pixels[order]
+    starts = np.flatnonzero(np.r_[True, sorted_pixels[1:] != sorted_pixels[:-1]])
+    ends = np.r_[starts[1:], len(order)]
+    while len(starts):
+        i = order[starts]
+        region = np.divmod(pixels[i], size)
+        weight = coverage[i]
+        tint[region] += weight * (pigment[i] - tint[region])
+        roughness[region] += weight * (finish[leaf[i]] - roughness[region])
+        height[region] += weight * (np.maximum(curled[i], height[region]) - height[region])
+        moss[region] *= 1 - weight
+        starts += 1
+        more = starts < ends
+        starts, ends = starts[more], ends[more]
