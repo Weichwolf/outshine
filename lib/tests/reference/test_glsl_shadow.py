@@ -828,6 +828,53 @@ void main() {
                     np.testing.assert_array_equal(rows, batch.placements[batch.placements[:, 0] == x])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_instance_occlusion_keeps_depth_ties_holes_and_near_plane_intersections(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nout vec4 colour; void main() { colour=vec4(1.); }",
+            )
+            stack.callback(program.release)
+            sites = np.array([
+                (-.5, 0, 1, 0, 1), (.5, 0, 1, 0, 1), (0, 0, .75, 0, 1), (0, 0, .01, 0, 1),
+            ], dtype="f4")
+            batch = glsl.upload(
+                ctx, program, "foliage", [(-.05, -.05, 0), (.05, -.05, 0), (0, .05, 0)], [(0, 1, 2)], sites,
+            )
+            stack.callback(batch.release)
+
+            def vao(batch, stream):
+                return glsl.surface_vao(ctx, program, batch.points, batch.indices, stream, batch.attributes)
+
+            selector = glsl.ViewInstances(ctx, stack, [batch], vao)
+            if not selector.jobs:
+                self.skipTest("No compute or indirect draw support")
+            depth = ctx.depth_texture((97, 65))
+            stack.callback(depth.release)
+            depth.compare_func = ""
+            target = ctx.framebuffer(depth_attachment=depth)
+            stack.callback(target.release)
+            target.use()
+            matrix = np.eye(4, dtype="f4")
+            matrix[3] = (0, 0, 1, 0)
+            for hole, kept in ((False, [2, 3]), (True, [0, 2, 3]), (False, [2, 3])):
+                target.clear(depth=np.log2(1.75) / np.log2(240001.))
+                if hole:
+                    target.clear(depth=1., viewport=(23, 31, 1, 1))
+                list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
+                selector.finish()
+                ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                count = np.frombuffer(selector.commands.read(), "u4")[1]
+                stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
+                np.testing.assert_array_equal(stream[:count], sites[kept])
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_shadow_instances_leave_cpu_batches_intact_without_base_instance(self):
         from outshine.rendering.shadow_instances import ShadowInstances
 
