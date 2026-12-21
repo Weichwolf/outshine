@@ -92,7 +92,7 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(actual[1], expected[1])
 
     def test_projected_outline_preserves_holes_overlaps_and_split_edges(self):
-        from outshine.geometry.polygons import projected_union
+        from outshine.geometry.polygons import projected_triangles, projected_union
 
         x, y = np.meshgrid(np.arange(25), np.arange(25))
         corners = np.stack((x, y), axis=-1)
@@ -115,9 +115,29 @@ class RegionalPartitionTest(TestCase):
             expected = shapely.union_all(panels, grid_size=grid)
             with patch.object(shapely, "union_all", side_effect=AssertionError):
                 result = projected_union(panels, grid)
+                with patch.object(shapely, "polygons", wraps=shapely.polygons) as build:
+                    raw = projected_triangles(triangles, grid, 1e-10)
+                self.assertLess(sum(len(call.args[0]) for call in build.call_args_list), len(triangles))
+                self.assertEqual(raw.wkb, result.wkb)
+                with patch("outshine.geometry.polygons.PointGrid.pairs", return_value=None):
+                    self.assertEqual(projected_triangles(triangles, grid, 1e-10).wkb, result.wkb)
             self.assertTrue(result.is_valid)
             self.assertTrue(result.equals(expected))
             self.assertEqual(shapely.get_precision(result), 0.)
+
+    def test_projected_triangles_preserve_area_threshold_and_boundary_samples(self):
+        from outshine.geometry.polygons import projected_triangles
+
+        # The outline sample lies on the diagonal shared by both triangles.
+        square = np.array([[[0., 0.], [2., 0.], [2., 2.]], [[0., 0.], [0., 2.], [2., 2.]]])
+        triangles = np.concatenate((np.tile(square, (256, 1, 1)), [
+            [[3., 0.], [4., 0.], [3., 1.]],
+            [[5., 0.], [6., 0.], [5., np.nextafter(1., 2.)]],
+            [[7., 0.], [8., 0.], [7., np.nextafter(1., 0.)]],
+        ]))
+        result = projected_triangles(triangles, None, .5)
+        expected = shapely.union_all(shapely.polygons(triangles[[0, 1, -2]]))
+        self.assertTrue(result.equals(expected))
 
     def test_mesh_footprints_follow_projected_faces_but_not_heights_or_indices(self):
         from outshine.geometry.polygons import mesh_footprint
