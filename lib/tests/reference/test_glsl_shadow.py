@@ -564,6 +564,43 @@ void main() {
             visible = glsl.shadow_caster_mask(np.eye(4), centres, axes)
             np.testing.assert_array_equal(visible, np.abs(centres[:, 0]) <= contact)
 
+    def test_packed_skylight_preserves_group_order_and_instance_masks(self):
+        from outshine.rendering import glsl
+
+        rng = np.random.default_rng(136)
+        ctx = SimpleNamespace(buffer=lambda rows: tuple(rows))
+
+        def instance(count, scale):
+            centres = rng.uniform(-2., 2., (count, 3))
+            axes = rng.uniform(-scale, scale, (count, 3, 3))
+            return SimpleNamespace(
+                name="trees", bounds=(centres, axes), placements=np.arange(count), vao=object(),
+            )
+
+        def fixed(x):
+            return SimpleNamespace(
+                name="wall", fixed_box=np.array([[x, x + .3], [-.1, .2], [0, .5]]),
+                bounds=None, placements=(0,), vao=object(),
+            )
+
+        groups = {
+            0.: [fixed(-1.), instance(6, 2.), fixed(4.), instance(420, .01)],
+            .2: [],
+            .5: [instance(20, .3), fixed(0.), instance(110, .08)],
+        }
+        packed = glsl.SkylightCasters(groups)
+        with patch.object(glsl, "shadow_vao", side_effect=lambda ctx, prog, batch, rows: (batch.vao, rows)):
+            for angle in np.linspace(0, 2 * pi, 32, endpoint=False):
+                c, s = np.cos(angle), np.sin(angle)
+                matrix = np.array([[c, s, 0, .25], [-s, c, 0, 0], [0, 0, 1, -.1], [0, 0, 0, 1]])
+                expected = []
+                for transmission, batches in groups.items():
+                    casters, _ = glsl.shadow_casters(ctx, None, batches, matrix)
+                    if casters:
+                        expected.append((transmission, casters))
+                result = [(t, casters) for t, casters, _ in packed.project(ctx, None, matrix)]
+                self.assertEqual(result, expected)
+
     def test_fixed_mesh_clipping_preserves_camera_mirror_and_shadow_samples(self):
         try:
             from outshine.rendering import glsl

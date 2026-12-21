@@ -772,7 +772,7 @@ def world_caster_bounds(vertices, placements):
     return centre, half_axes
 
 
-def shadow_caster_mask(projection, centres, half_axes):
+def shadow_caster_mask(projection, centres, half_axes, *, extent=None):
     """Project oriented bounds into the orthographic shadow clip volume."""
     transform = projection[:3, :3].T
     # Allow for float32 differences between CPU bounds and the vertex shader.
@@ -785,7 +785,9 @@ def shadow_caster_mask(projection, centres, half_axes):
     # Each projected half axis is bounded by its largest component times
     # the plane normal's L1 norm. Sum three such bounds with rounding slack.
     # Only boxes centred outside but within reach need all nine dot products.
-    reach = 3.001 * np.abs(half_axes).max() * np.abs(transform).sum(axis=0).max()
+    if extent is None:
+        extent = np.abs(half_axes).max()
+    reach = 3.001 * extent * np.abs(transform).sum(axis=0).max()
     x, y, z = centre.T
     farthest = np.maximum(np.maximum(x, y), z)
     keep = farthest <= limit
@@ -916,6 +918,13 @@ def _clip_fixed_meshes(draws, matrix, *, shadow=False):
     """Reject a fixed mesh only when a whole box lies outside one clip plane."""
     if not isinstance(draws, (list, tuple)):
         draws = list(draws)
+    fixed = _fixed_bounds(draws)
+    if fixed is None:
+        return draws
+    return compress(draws, _fixed_visibility(len(draws), fixed, matrix, shadow))
+
+
+def _fixed_bounds(draws):
     rows = []
     boxes = []
     for i, batch in enumerate(draws):
@@ -923,22 +932,27 @@ def _clip_fixed_meshes(draws, matrix, *, shadow=False):
             rows.append(i)
             boxes.append(box)
     if not rows:
-        return draws
+        return None
+    lo, hi = np.asarray(boxes, dtype=float).transpose(2, 0, 1)
+    return np.asarray(rows), lo, hi, np.maximum(abs(lo), abs(hi))
+
+
+def _fixed_visibility(count, fixed, matrix, shadow):
+    rows, lo, hi, extent = fixed
     # Use the matrix rounded for GL, then evaluate the extreme corners in
     # double precision. The colour pass uses logarithmic depth.
     projection = np.asarray(matrix, dtype="f4").astype(float)
     planes = clip_planes(projection)
     if not shadow:
         planes = planes[[0, 1, 3, 4]]
-    lo, hi = np.asarray(boxes, dtype=float).transpose(2, 0, 1)
     normal = planes[:, :3].T
     maximum = hi @ np.maximum(normal, 0) + lo @ np.minimum(normal, 0) + planes[:, 3]
     # Bound shader rounding even when the translation cancels the position.
     scale = np.abs(projection).sum(axis=0)
-    error = 32 * np.finfo("f4").eps * (1 + scale[3] + np.maximum(abs(lo), abs(hi)) @ scale[:3])
-    visible = np.ones(len(draws), dtype=bool)
+    error = 32 * np.finfo("f4").eps * (1 + scale[3] + extent @ scale[:3])
+    visible = np.ones(count, dtype=bool)
     visible[rows] = ~np.any(maximum < -error[:, None], axis=1)
-    return compress(draws, visible)
+    return visible
 
 
 def casts_opaque_shadow(batch):
@@ -966,16 +980,20 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
             keep = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
         else:
             keep = shadow_caster_mask(projection, *batch.bounds)
-        count = np.count_nonzero(keep)
-        if not count:
-            continue
-        vao = batch.vao
-        if count != len(batch.placements):
-            instances = ctx.buffer(batch.placements[keep])
-            vao = shadow_vao(ctx, prog, batch, instances)
-            filtered.extend((vao, instances))
-        casters.append((count, vao))
+        _append_shadow_instances(ctx, prog, batch, keep, casters, filtered)
     return casters, filtered
+
+
+def _append_shadow_instances(ctx, prog, batch, keep, casters, filtered):
+    count = np.count_nonzero(keep)
+    if not count:
+        return
+    vao = batch.vao
+    if count != len(batch.placements):
+        instances = ctx.buffer(batch.placements[keep])
+        vao = shadow_vao(ctx, prog, batch, instances)
+        filtered.extend((vao, instances))
+    casters.append((count, vao))
 
 
 def draw_shadow_depth(ctx, prog, casters, projection, tile):
@@ -1215,6 +1233,55 @@ def skylight_batches(ctx, prog, draws, centre, span, resources):
         )
 
 
+class SkylightCasters:
+    """Pack the same casters once for all sky directions, in transmission order."""
+
+    def __init__(self, groups):
+        self.draws = list(chain.from_iterable(groups.values()))
+        self.fixed = _fixed_bounds(self.draws)
+        self.groups = []
+        pieces = []
+        offset = 0
+        index = 0
+        for transmission, batches in groups.items():
+            entries = []
+            for batch in batches:
+                section = None
+                if batch.bounds is not None:
+                    pieces.append(batch.bounds)
+                    end = offset + len(batch.placements)
+                    section = slice(offset, end)
+                    offset = end
+                entries.append((index, batch, section))
+                index += 1
+            if entries:
+                self.groups.append((transmission, entries))
+        self.instances = None
+        if pieces:
+            centres, axes = (np.concatenate(parts) for parts in zip(*pieces, strict=True))
+            # One large canopy must not inflate the edge band for every grass blade.
+            self.instances = centres, axes, np.abs(axes).max(axis=(1, 2))
+
+    def project(self, ctx, prog, matrix):
+        visible = None
+        if self.fixed is not None:
+            visible = _fixed_visibility(len(self.draws), self.fixed, matrix, True)
+        if self.instances is not None:
+            centres, axes, extent = self.instances
+            mask = shadow_caster_mask(matrix, centres, axes, extent=extent)
+        for transmission, entries in self.groups:
+            casters, filtered = [], []
+            for index, batch, section in entries:
+                if visible is not None and not visible[index]:
+                    continue
+                if section is None:
+                    casters.append((len(batch.placements), batch.vao))
+                else:
+                    _append_shadow_instances(ctx, prog, batch, mask[section], casters, filtered)
+            if casters:
+                yield transmission, casters, filtered
+
+
 def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
@@ -1248,6 +1315,7 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
         centre = volume.centre + volume.forward_offset * world.look
         for transmission, batches in by_transmission.items():
             by_transmission[transmission] = list(skylight_batches(ctx, prog, batches, centre, volume.span, shared))
+        packed = SkylightCasters(by_transmission)
         prog["shadowPass"].value = True
         query = ctx.query(time=True)
         with query:
@@ -1260,8 +1328,7 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
                 translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
                 prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
                 prog["skylightSampleDirection"].value = tuple(direction)
-                for transmission, batches in by_transmission.items():
-                    casters, resources = shadow_casters(ctx, prog, batches, matrix)
+                for transmission, casters, resources in packed.project(ctx, prog, matrix):
                     prog["skylightShadowTransmission"].value = transmission
                     draw_shadow_depth(ctx, prog, casters, matrix, tile)
                     for resource in resources:

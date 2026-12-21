@@ -82,8 +82,11 @@ pass to finish. The reported offscreen FPS excludes presentation, image
 capture and PNG encoding. Submission includes internal synchronization.
 GPU pass timers can include idle gaps during submission. Upload counters
 cover static mesh buffers, compact colour instances and new base detail
-textures. They exclude temporary shadow and water geometry. Peak RSS is
-host memory. The fitted scene limits coverage during turns.
+textures. They exclude temporary shadow and water geometry. `surface_variants`
+counts the packed material variants prepared so far in this scene.
+`surface_uniform_writes` counts their uniform updates across colour passes
+in the current frame. Peak RSS is host memory. The fitted scene limits
+coverage during turns.
 
 Keep the `.npy.json` receipt next to a scene-linear `.npy` frame to retain
 its render parameters when applying the paired display transform later.
