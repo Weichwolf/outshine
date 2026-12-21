@@ -434,11 +434,20 @@ class TransmissionPlants:
 
     def __init__(self):
         self.groups = {}
+        self.stations = {}
 
     def for_body(self, world, body, bed, level, sun_inside):
         key = id(body)
         if key not in self.groups:
             self.groups[key] = tuple(_plant_groups(world, body, bed, level, sun_inside))
+        elif not np.array_equal(self.stations[key], world.eye):
+            # The fitted plants stay in place. Refract their anchors at
+            # the new eye without repeating habitat or template assembly.
+            self.groups[key] = tuple(
+                replace(group, entries=flat_aperture(world.eye, level, group.instances[:, :3])[0] - world.eye)
+                for group in self.groups[key]
+            )
+        self.stations[key] = world.eye.copy()
         return self.groups[key]
 
 
@@ -706,16 +715,23 @@ class PreparedBed:
 
 
 class TransmissionGeometry:
-    """One fitted eye and light state. Only the camera axes may change."""
+    """Retain one refined bed per water body and reproject plants on travel."""
 
     def __init__(self):
         self.plants = TransmissionPlants()
+        self.eye = None
         self.beds = {}
         # Limit all-direction refinement across bodies to two triangles per
         # capture sample. Larger patches retain directional source culling.
         self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
 
     def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack):
+        if self.eye is None:
+            self.eye = world.eye.copy()
+        elif not np.array_equal(world.eye, self.eye):
+            # The refined bed contains optical lengths for its original
+            # viewpoint. Use directional culling at all other stations.
+            return None
         key = id(body)
         if key not in self.beds:
             close = _near_bed(world.eye, bed, reach)

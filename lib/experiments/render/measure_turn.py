@@ -1,4 +1,4 @@
-"""Measure a completed offscreen 360-degree turn from a GLSL PNG reference."""
+"""Measure a completed offscreen turn or out-and-back walk from a GLSL PNG reference."""
 
 import argparse
 import json
@@ -14,13 +14,17 @@ from outshine.world.view import direction
 from PIL import Image
 
 
-def measure(reference, cache, steps):
-    if steps < 3:
+def measure(reference, cache, steps, *, travel=None):
+    if travel is not None:
+        if steps < 2 or steps % 2 or np.shape(travel) != (2,) or not np.isfinite(travel).all():
+            raise ValueError("A walk requires a finite displacement and a positive even step count")
+    elif steps < 3:
         raise ValueError("A turn requires at least three distinct headings")
     with Image.open(reference) as image:
         record = metadata(image)
     place = record["place"]
     config = record["config"] | {"source_cache": str(cache)}
+    origin = np.asarray(place.get("offset_east_north_m", (0., 0.)))
     start = perf_counter()
     with resident_scene(place, config, street_sky=record["renderer"].get("street_sky", False)) as draw:
         ready = perf_counter()
@@ -29,8 +33,14 @@ def measure(reference, cache, steps):
         frames = []
         previous = moving
         for index in range(1, steps + 1):
-            heading = place["heading_deg"] + 360 * (index % steps) / steps
-            _, metrics = draw(direction(heading, place["pitch_deg"]))
+            heading = place["heading_deg"]
+            if travel is None:
+                heading += 360 * (index % steps) / steps
+                _, metrics = draw(direction(heading, place["pitch_deg"]))
+            else:
+                fraction = 2 * min(index, steps - index) / steps
+                xy = origin + fraction * np.asarray(travel)
+                _, metrics = draw(direction(heading, place["pitch_deg"]), offset_east_north_m=xy)
             now = perf_counter()
             frames.append({"heading_deg": heading, "elapsed_ms": 1000 * (now - previous), **metrics})
             previous = now
@@ -51,5 +61,7 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--steps", type=int, default=36)
+    parser.add_argument("--travel", type=float, nargs=2, metavar=("EAST", "NORTH"),
+                        help="Walk this displacement in metres and back at constant heading")
     args = parser.parse_args()
-    print(json.dumps(measure(args.reference, args.cache, args.steps)))
+    print(json.dumps(measure(args.reference, args.cache, args.steps, travel=args.travel)))

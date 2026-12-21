@@ -642,10 +642,10 @@ from outshine.world.view import (
     CAMERA_CLIP_FAR_M,
     DEFAULT_CLIP_NEAR_M,
     Projection,
-    camera_support,
+    fitted_support,
     locate_camera,
+    overlay_height,
     submerged_view,
-    support_height,
 )
 
 
@@ -1740,19 +1740,13 @@ class SceneView:
         if self.water_wave_fetch is not None:
             self.water_whitecaps = whitecap_parameters(self.water_waves, speed)
         self.aerosol_extinction = weather.aerosol_extinction
-        station = shapely.Point(xy)
-        stack_support = next((stack.material for stack in self.coastal_stacks if stack.footprint.covers(station)), None)
-        supported_place = ({"support": stack_support} | place) if stack_support else place
-        z, self.support = camera_support(anchor, supported_place, self.eye_height_m, self.local)
+        z, self.support = fitted_support(self, anchor, place)
         self.eye = np.array([*xy, z])
         self.root_trails = self.observed_root_trails(
             config.get("exposed_root_observations", ())
         )
         self.trail_roots = self.observed_trail_roots(self.root_trails)
-        for overlay in self.walkable_overlays(self.support):
-            hits = support_height(overlay, xy)
-            if len(hits):
-                z = max(z, hits.max() + self.eye_height_m)
+        z = overlay_height(self, xy, z, self.support)
         self.eye[2] = z
         self.regional_terrain_projection = (
             projection.terrain_projection(
