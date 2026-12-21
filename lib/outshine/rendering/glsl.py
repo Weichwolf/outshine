@@ -1704,7 +1704,7 @@ class SurfaceMaterials:
 
     def draw_view(self, ctx, draws, matrix, *, capture=False):
         indirect = self.indirect
-        depth = ctx.fbo.depth_attachment if indirect is not None and not capture else None
+        depth = ctx.fbo.depth_attachment if indirect is not None else None
         visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
         self.draw(visible, capture=capture, indirect=indirect)
         if indirect is not None:
@@ -2473,7 +2473,7 @@ class FrameBuffers(ExitStack):
         if size not in self.targets:
             atlas = self.own(self.ctx.texture(size, 4, dtype="f2"))
             atlas.repeat_x = atlas.repeat_y = False
-            depth = self.own(self.ctx.depth_renderbuffer(size))
+            depth = self.own(_view_depth(self.ctx, size, self.readable_depth))
             self.targets[size] = self.own(self.ctx.framebuffer([atlas], depth))
         return self.targets[size]
 

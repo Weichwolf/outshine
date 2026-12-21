@@ -69,6 +69,7 @@ class ViewInstances:
         self.program["useDepth"].value = depth is not None
         if depth is not None:
             depth.use(DEPTH_UNIT)
+            self.program["depthViewport"].value = self.ctx.viewport
             self.program["projection"].write(projection.T.copy())
             self.program["rowLength"].value = tuple(np.linalg.norm(projection[[0, 1, 3], :3], axis=1))
         self.program["support"].write(np.ascontiguousarray(support.T, dtype="f4"))
