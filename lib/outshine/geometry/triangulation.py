@@ -1,6 +1,7 @@
 """Split triangle edges at existing interface vertices; preserve coordinates and faces."""
 
 from itertools import pairwise
+from typing import NamedTuple
 
 import numpy as np
 import shapely
@@ -25,11 +26,17 @@ TWO_EDGE_ALTERNATIVES = {
 }
 
 
+class TriangleEdgeIndex(NamedTuple):
+    pairs: np.ndarray
+    edges: np.ndarray
+    counts: np.ndarray
+
+
 def triangle_edge_index(vertices, faces):
     endpoints = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
     keys = endpoints[..., 0].astype(np.int64) * len(vertices) + endpoints[..., 1]
     unique, indices, counts = np.unique(keys, return_inverse=True, return_counts=True)
-    return (
+    return TriangleEdgeIndex(
         np.column_stack(np.divmod(unique, len(vertices))),
         indices.reshape(keys.shape),
         counts,
@@ -156,9 +163,24 @@ def split_edges(vertices, faces, active, *, return_parents=False, prefer_compact
         return (vertices, faces, np.arange(len(faces))) if return_parents else (vertices, faces)
     lookup = np.searchsorted(split, ids)
     present = split[np.minimum(lookup, len(split) - 1)] == ids
-    nodes = np.column_stack((faces, length + lookup))
-    state = present @ [1, 2, 4]
     edge_vertices = np.column_stack(divmod(split, length))
+    return _split_panels(vertices, faces, edge_vertices, lookup, present, return_parents, prefer_compact)
+
+
+def split_indexed_edges(vertices, faces, index, selected, *, return_parents=False):
+    """Bisect selected unique edges in index order, preferring compact triangles."""
+    pairs, edges, _ = index
+    # The index already orders endpoint pairs as split_edges would. Assign
+    # midpoint offsets directly, including both occurrences of a shared edge.
+    offsets = np.cumsum(selected) - 1
+    return _split_panels(
+        vertices, faces, pairs[selected], offsets[edges], selected[edges], return_parents, True,
+    )
+
+
+def _split_panels(vertices, faces, edge_vertices, lookup, present, return_parents, prefer_compact):
+    nodes = np.column_stack((faces, len(vertices) + lookup))
+    state = present @ [1, 2, 4]
     midpoints = vertices[edge_vertices].mean(axis=1)
     points = np.vstack((vertices, midpoints))
     spatial = points[:, :3]

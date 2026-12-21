@@ -12,7 +12,7 @@ from outshine.geometry.polygons import mesh_footprint, polygonal_area
 from outshine.geometry.segment_crossings import grid_distances, segment_clearance
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
-    split_edges,
+    split_indexed_edges,
     triangle_edge_index,
 )
 from outshine.terrain.ground_surface import (
@@ -388,9 +388,9 @@ def available_relief_edges(edges, counts, inside, split_fixed_edges):
     return available & shared, movable
 
 
-def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=False):
+def balance_relief_splits(vertices, index, active, inside, *, split_fixed_edges=False):
     """Balance a short-side split with the longest available terrain edge."""
-    pairs, edges, counts = triangle_edge_index(vertices, faces)
+    pairs, edges, counts = index
     selected = np.zeros(len(pairs), dtype=bool)
     selected[edges[active]] = True
     # The other side of an exterior edge may belong to an unsplit fitted route
@@ -399,7 +399,7 @@ def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=
     available, _ = available_relief_edges(edges, counts, inside, split_fixed_edges)
     a, b = pairs.T
     length2 = ((vertices[b, :2] - vertices[a, :2]) ** 2).sum(axis=1)
-    longest = edges[np.arange(len(faces)), length2[edges].argmax(axis=1)]
+    longest = edges[np.arange(len(edges)), length2[edges].argmax(axis=1)]
     eligible = inside & available[longest]
     # A new split can also mark the shorter side of its neighbouring face.
     for _ in range(4):
@@ -407,13 +407,14 @@ def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=
         if not extend.any():
             break
         selected[longest[extend]] = True
-    return selected[edges]
+    return selected
 
 
 def subdivide_visible_edges(samples, faces, projection):
     """Split interior draw edges on the fitted planes, carrying vertex fields."""
     for _ in range(BISECTION_LEVELS):
-        pairs, edges, counts = triangle_edge_index(samples, faces)
+        index = triangle_edge_index(samples, faces)
+        pairs, edges, counts = index
         segments = samples[pairs, :3]
         extent = segments[:, 1, :2] - segments[:, 0, :2]
         eligible = (counts == 2) & ((extent**2).sum(axis=1) > MIN_PROJECTED_EDGE_M**2)
@@ -422,9 +423,9 @@ def subdivide_visible_edges(samples, faces, projection):
         if not marked.any():
             break
         active = balance_relief_splits(
-            samples, faces, marked[edges], np.ones(len(faces), dtype=bool), split_fixed_edges=True,
+            samples, index, marked[edges], np.ones(len(faces), dtype=bool), split_fixed_edges=True,
         )
-        samples, faces = split_edges(samples, faces, active, prefer_compact=True)
+        samples, faces = split_indexed_edges(samples, faces, index, active)
     return samples, faces
 
 
@@ -443,8 +444,8 @@ def coarse_reliefs(
     valid = (np.diff(np.sort(faces, axis=1), axis=1) != 0).all(axis=1)
     parents = np.flatnonzero(valid)
     faces = faces[valid]
-    pairs, _, counts = triangle_edge_index(fitted, faces)
-    boundary = np.unique(pairs[counts == 1])
+    index = triangle_edge_index(fitted, faces)
+    boundary = np.unique(index.pairs[index.counts == 1])
     split_contacts = levels > 1
     # Allow for micron rounding when classifying faces. Height samples still
     # measure clearance to the original boundary.
@@ -464,9 +465,11 @@ def coarse_reliefs(
     )
     if error is not None:
         minimum_edge, maximum_edge = edge_bounds
-        for _ in range(levels):
+        for level in range(levels):
+            if level:
+                index = triangle_edge_index(fitted, faces)
             active = relief_edge_splits(
-                fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+                fitted, faces, index, dz, inside, displacement, distance_to_boundary, sample, error,
                 defer_centres=split_contacts, minimum_edge=minimum_edge, maximum_edge=maximum_edge,
             )
             if contacts is not None and contacts.any():
@@ -478,11 +481,11 @@ def coarse_reliefs(
             if not active.any():
                 break
             old_size = len(fitted)
-            active = balance_relief_splits(fitted, faces, active, inside)
+            active = balance_relief_splits(fitted, index, active, inside)
             if not active.any():
                 break
-            fitted, faces, ancestors = split_edges(
-                fitted, faces, active, return_parents=True, prefer_compact=True,
+            fitted, faces, ancestors = split_indexed_edges(
+                fitted, faces, index, active, return_parents=True,
             )
             parents = parents[ancestors]
             inside = inside[ancestors]
@@ -533,11 +536,11 @@ def coarse_reliefs(
 
 
 def relief_edge_splits(
-    vertices, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+    vertices, faces, index, dz, inside, displacement, distance_to_boundary, sample, error,
     *, defer_centres=False, minimum_edge=COARSE_MIN_EDGE_M, maximum_edge=None,
     split_fixed_edges=False,
 ):
-    pairs, inverse, counts = triangle_edge_index(vertices, faces)
+    pairs, inverse, counts = index
     eligible, movable = available_relief_edges(inverse, counts, inside, split_fixed_edges)
     points = vertices[pairs]
     delta = points[:, 1, :2] - points[:, 0, :2]
@@ -654,25 +657,27 @@ def refine_fine_faces(
             result *= taper(points[:, :2])
         return result
 
-    edges, _, counts = triangle_edge_index(fitted, faces)
+    index = triangle_edge_index(fitted, faces)
     movable = np.zeros(len(fitted), dtype=bool)
     movable[faces[inside]] = True
     movable[faces[~inside]] = False
-    movable[edges[counts != 2]] = False
+    movable[index.pairs[index.counts != 2]] = False
     dz = np.zeros(len(fitted))
     dz[movable] = correction(fitted[movable], distance_to_boundary, sample)
-    for _ in range(max(1, 2 * levels)):
+    for level in range(max(1, 2 * levels)):
+        if level:
+            index = triangle_edge_index(fitted, faces)
         active = relief_edge_splits(
-            fitted, faces, dz, inside, correction, distance_to_boundary, sample, height_tolerance,
+            fitted, faces, index, dz, inside, correction, distance_to_boundary, sample, height_tolerance,
             minimum_edge=step_m / 2**levels, maximum_edge=np.sqrt(2) * step_m,
             split_fixed_edges=True,
         )
         if not active.any():
             break
-        active = balance_relief_splits(fitted, faces, active, inside, split_fixed_edges=True)
+        active = balance_relief_splits(fitted, index, active, inside, split_fixed_edges=True)
         count = len(fitted)
-        fitted, faces, parents = split_edges(
-            fitted, faces, active, return_parents=True, prefer_compact=True,
+        fitted, faces, parents = split_indexed_edges(
+            fitted, faces, index, active, return_parents=True,
         )
         labels, inside = labels[parents], inside[parents]
         # Subdivide a fitted contact on its existing plane on both sides.

@@ -7,7 +7,13 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.geometry.triangulation import improve_terrain_diagonals, minimum_angle
+from outshine.geometry.triangulation import (
+    improve_terrain_diagonals,
+    minimum_angle,
+    split_edges,
+    split_indexed_edges,
+    triangle_edge_index,
+)
 from outshine.sources.elevation import Elevation
 from outshine.terrain import surface_relief
 from outshine.terrain.basalt_relief import MAX_RELIEF_M, basalt_bank_relief
@@ -61,6 +67,19 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_indexed_splits_preserve_midpoints_diagonals_and_parent_order(self):
+        vertices, faces = self.ground
+        index = triangle_edge_index(vertices, faces)
+        # Exercise every split pattern, including the shared diagonal.
+        for mask in range(1 << len(index.pairs)):
+            selected = (mask & (1 << np.arange(len(index.pairs)))) != 0
+            expected = split_edges(
+                vertices, faces, selected[index.edges], return_parents=True, prefer_compact=True,
+            )
+            actual = split_indexed_edges(vertices, faces, index, selected, return_parents=True)
+            for result, reference in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(result, reference)
 
     def test_mixed_overlay_keeps_the_contact_distance_to_reserved_ground(self):
         # A collapsed sliver can leave a line in an otherwise areal difference.
