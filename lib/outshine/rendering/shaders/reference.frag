@@ -6,6 +6,7 @@ const int kBlendShoulderTarget=1;
 const int kBlendTreadEdge=2;
 const int kBlendSubstrateArea=3;
 const int kWorldCanopy=2;
+#include "camera_depth.glsl"
 #include "metalRoughBrdf.glsl"
 #include "medium.glsl"
 #include "clear_air.glsl"
@@ -610,7 +611,7 @@ void main(){
     }
     if (clipped) discard;
     if (glazingPass == 3) colour = vec4(surface.rgb, 1.);
-    gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
+    gl_FragDepth=cameraDepth();
     return;
   }
   vec3 view=normalize(-eyeOffset);
@@ -630,7 +631,7 @@ void main(){
     light = paneEnvironment(n, light);
     if (!reflectionCapture)
       light = viewAerial(light, -view, length(point - eye) * .001);
-    gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
+    gl_FragDepth=cameraDepth();
     colour = vec4(reflectance * light, reflectance);
     return;
   }
@@ -982,7 +983,7 @@ void main(){
 #ifdef OUTSHINE_OPAQUE_DEPTH
   // Neighbouring fragments supply derivatives for material relief. Reject only
   // after those samples and keep depth ties for the ordinary ordered test.
-  if (rejectHidden && log2(1.+1./gl_FragCoord.w)/log2(240001.) >
+  if (rejectHidden && cameraDepth() >
       texelFetch(opaqueDepth, ivec2(gl_FragCoord.xy), 0).r + 2e-6) discard;
 #endif
   float visibility = celestialVisibility(point, geometricNormal);
@@ -1068,7 +1069,7 @@ void main(){
   diffuseExit += spotlightDiffuse;
   light += spotlightRadiance;
 #endif
-  gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
+  gl_FragDepth=cameraDepth();
   if (reflectionCapture) {
     // Clipped neighbours still supply derivatives for face normals and relief.
     if (clipped) discard;
