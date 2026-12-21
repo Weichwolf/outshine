@@ -223,6 +223,57 @@ void main() {
             self.assertTrue(np.any((separate_values > 0) & (separate_values < 1)))
             np.testing.assert_array_equal(atlas_values, separate_values)
 
+    def test_skylight_gathers_match_independent_taps_on_slopes_and_tile_edges(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = (
+                "#version 410 core\nvec3 point;\nout vec4 colour;\n"
+                + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
+                + glsl.shader(glsl.HERE / "local_skylight.glsl")
+                + """
+void main() {
+    ivec3 tile = ivec3(3, 2, 16);
+    float row = gl_FragCoord.y - .5;
+    vec2 scale = row < 129. ? vec2(128.) : vec2(128.3, 128.7);
+    vec3 uv = vec3(vec2(gl_FragCoord.x - .5, mod(row, 129.)) / scale, .65);
+    vec2 slope = vec2(-.07, .13);
+    float near = compareShadowDepth(tile, vec3(uv.xy, uv.z - .01), slope);
+    float far = compareShadowDepth(tile, vec3(uv.xy, .5), slope);
+    float wide = 0.;
+    for (int j = 0; j < 4; ++j) {
+        vec2 offset = vec2((j & 1) * 2 - 1, (j >> 1) * 2 - 1);
+        vec3 at = vec3(uv.xy + offset / 16., .5 + dot(slope, offset));
+        wide += compareShadowDepth(tile, at, slope);
+    }
+    colour = vec4(skylightDepthVisibility(tile, uv, slope, .01, .5),
+                  (1. - (far - near)) * (.25 * wide), 0., 1.);
+}
+"""
+            )
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            atlas = ctx.depth_texture((23, 21))
+            atlas.compare_func = ""
+            atlas.write(np.random.default_rng(172).random((21, 23), dtype="f4"))
+            atlas.use(0)
+            program["shadowDepth"].value = 0
+            target = ctx.simple_framebuffer((129, 258), components=4, dtype="f4")
+            target.use()
+            quad.render(vertices=3)
+            result = np.frombuffer(target.read(components=2, dtype="f4"), dtype="f4")
+            actual, reference = result.reshape(2, -1, 2).transpose(2, 0, 1)
+            self.assertTrue(np.any((reference > 0) & (reference < 1)))
+            np.testing.assert_array_equal(actual[0], reference[0])
+            # Independent UV additions can round a fractional weight again.
+            np.testing.assert_allclose(actual[1], reference[1], rtol=0, atol=1.e-6)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_nearby_glazed_rooms_receive_sky_occlusion_without_woodland(self):
         from outshine.rendering import glsl
 

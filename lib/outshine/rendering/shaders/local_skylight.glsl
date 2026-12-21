@@ -11,6 +11,38 @@ struct SkylightVisibility {
   vec3 specular;
 };
 
+float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, float farDepth) {
+  vec2 pixel = clamp(uv.xy * float(tile.z) - .5, 0., float(tile.z - 1));
+  vec2 corner = vec2(tile.xy) + floor(pixel) + 1.;
+  vec2 at = corner / vec2(textureSize(shadowDepth, 0));
+  vec2 weight = fract(pixel);
+  // Compare contact and distant blockers against the same four depths.
+  vec4 middle = textureGather(shadowDepth, at);
+  float visible = compareShadowGather(middle, weight, uv.z - bias, gradient);
+  float distant = compareShadowGather(middle, weight, farDepth, gradient);
+  float nearBlocked = distant - visible;
+  float farVisible = 0.;
+  // Whole-texel offsets preserve the bilinear weights until a tap hits
+  // the tile boundary. There each tap needs its own clamped coordinates.
+  if (any(lessThan(pixel, vec2(1.))) || any(greaterThanEqual(pixel, vec2(tile.z - 2)))) {
+    for (int j = 0; j < 4; ++j) {
+      vec2 offset = vec2((j & 1) * 2 - 1, (j >> 1) * 2 - 1);
+      vec2 sampleUv = uv.xy + offset / float(tile.z);
+      farVisible += compareShadowDepth(tile, vec3(sampleUv, farDepth + dot(gradient, offset)), gradient);
+    }
+  } else {
+    vec4 lowerLeft = textureGatherOffset(shadowDepth, at, ivec2(-1, -1));
+    vec4 lowerRight = textureGatherOffset(shadowDepth, at, ivec2(1, -1));
+    vec4 upperLeft = textureGatherOffset(shadowDepth, at, ivec2(-1, 1));
+    vec4 upperRight = textureGatherOffset(shadowDepth, at, ivec2(1, 1));
+    farVisible += compareShadowGather(lowerLeft, weight, farDepth + dot(gradient, vec2(-1, -1)), gradient);
+    farVisible += compareShadowGather(lowerRight, weight, farDepth + dot(gradient, vec2(1, -1)), gradient);
+    farVisible += compareShadowGather(upperLeft, weight, farDepth + dot(gradient, vec2(-1, 1)), gradient);
+    farVisible += compareShadowGather(upperRight, weight, farDepth + dot(gradient, vec2(1, 1)), gradient);
+  }
+  return (1. - nearBlocked) * (.25 * farVisible);
+}
+
 SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness, vec3 planeNormal) {
   float localWeight = 1. - smoothstep(skylightFade.x, skylightFade.y, length(point - skylightCentre));
   if (localWeight == 0.)
@@ -50,18 +82,8 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
     gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
     float bias = .05 * texel * skylightInverseDepth;
-    float visible = compareShadowDepth(tile, vec3(uv.xy, uv.z - bias), gradient);
-    // Retain close contacts and average more distant blockers over a wider footprint.
     float farDepth = uv.z - 2. * texel * skylightInverseDepth;
-    float distant = compareShadowDepth(tile, vec3(uv.xy, farDepth), gradient);
-    float nearBlocked = distant - visible;
-    float farVisible = 0.;
-    for (int j = 0; j < 4; ++j) {
-      vec2 offset = vec2((j & 1) * 2 - 1, (j >> 1) * 2 - 1);
-      vec2 at = uv.xy + offset / float(tile.z);
-      farVisible += compareShadowDepth(tile, vec3(at, farDepth + dot(gradient, offset)), gradient);
-    }
-    float visibility = (1. - nearBlocked) * (.25 * farVisible);
+    float visibility = skylightDepthVisibility(tile, uv, gradient, bias, farDepth);
     float blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
     removed += blocked * irradiance;
     specularRemoved += blocked * specularWeight;
