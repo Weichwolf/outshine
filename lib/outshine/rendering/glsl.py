@@ -946,14 +946,23 @@ def clip_planes(matrix):
     return np.concatenate((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
 
 
+class _SceneBatches:
+    """Keep the ordered mesh list and its fixed bounds together across views."""
+
+    def __init__(self, draws):
+        self.draws = tuple(draws)
+        self.fixed = _fixed_bounds(self.draws)
+
+    def __iter__(self):
+        return iter(self.draws)
+
+
 def _clip_fixed_meshes(draws, matrix, *, shadow=False):
     """Reject a fixed mesh only when a whole box lies outside one clip plane."""
-    if not isinstance(draws, (list, tuple)):
-        draws = list(draws)
-    fixed = _fixed_bounds(draws)
-    if fixed is None:
-        return draws
-    return compress(draws, _fixed_visibility(len(draws), fixed, matrix, shadow))
+    scene = draws if isinstance(draws, _SceneBatches) else _SceneBatches(draws)
+    if scene.fixed is None:
+        return scene.draws
+    return compress(scene.draws, _fixed_visibility(len(scene.draws), scene.fixed, matrix, shadow))
 
 
 def _fixed_bounds(draws):
@@ -1211,7 +1220,7 @@ def draw_spotlight_depth(ctx, draws, projections, columns, size):
             fragment_shader="#version 410 core\nvoid main() {}",
         )
         stack.callback(depth.release)
-        batches = [depth_batch(ctx, depth, b, stack) for b in draws if casts_opaque_shadow(b)]
+        batches = _SceneBatches(depth_batch(ctx, depth, b, stack) for b in draws if casts_opaque_shadow(b))
         for i, projection in enumerate(projections):
             tile = (i % columns * size, i // columns * size, size)
             casters, filtered = shadow_casters(
@@ -1706,9 +1715,10 @@ class SurfaceMaterials:
         indirect = self.indirect
         depth = ctx.fbo.depth_attachment if indirect is not None else None
         visible = view_batches(ctx, self.prog, draws, matrix, indirect=indirect, depth=depth)
-        self.draw(visible, capture=capture, indirect=indirect)
+        glazing = self.draw(visible, capture=capture, indirect=indirect)
         if indirect is not None:
             indirect.finish()
+        return glazing
 
     def draw(self, draws, *, capture=False, indirect=None):
         # Other passes can change both textures and uniforms. Start each
@@ -1716,8 +1726,12 @@ class SurfaceMaterials:
         active = {}
         bound = {}
         previous = None
+        glazing = []
         for batch in draws:
-            if batch.name == WINDOW_GLAZING or (capture and batch.name in WATER_MATERIALS):
+            if batch.name == WINDOW_GLAZING:
+                glazing.append(batch)
+                continue
+            if capture and batch.name in WATER_MATERIALS:
                 continue
             key = batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
             if key != previous:
@@ -1751,6 +1765,7 @@ class SurfaceMaterials:
                 array.render_indirect(indirect.commands, count=count, first=first)
             else:
                 batch.vao.render(instances=len(batch.placements))
+        return glazing
 
 
 def draw_glazing(ctx, target, prog, draws):
@@ -2050,8 +2065,8 @@ def capture_reflections(
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = reflection_clip(plane, pane)
-            materials.draw_view(ctx, draws, matrix, capture=True)
-            draw_glazing(ctx, capture, prog, draws)
+            glazing = materials.draw_view(ctx, draws, matrix, capture=True)
+            draw_glazing(ctx, capture, prog, glazing)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
     if world.visibility_layers:
@@ -2080,8 +2095,8 @@ def bind_caustics(ctx, program, field):
     return image
 
 
-def aperture_border(ctx, image):
-    padded = ctx.texture(image.size, 4, dtype="f2")
+def _border_pass(ctx, size, resources):
+    padded = ctx.texture(size, 4, dtype="f2")
     padded.repeat_x = padded.repeat_y = False
     target = ctx.framebuffer([padded])
     program = ctx.program(
@@ -2091,16 +2106,29 @@ uniform sampler2D apertureImage;
 out vec4 fragColor;
 """ + APERTURE_BORDER_FRAGMENT,
     )
+    resources.callback(target.release)
+    resources.callback(program.release)
     quad = ctx.vertex_array(program, [])
-    try:
+    resources.callback(quad.release)
+    program["apertureImage"].value = TRANSMISSION_TEXTURE_UNIT
+    return target, quad
+
+
+def aperture_border(ctx, image, *, buffers=None):
+    """Fill the aperture fringe. A standalone caller owns the returned texture."""
+    with ExitStack() as temporary:
+        if buffers is None:
+            target, quad = _border_pass(ctx, image.size, temporary)
+        else:
+            if "aperture" not in buffers.targets:
+                target, quad = _border_pass(ctx, image.size, buffers)
+                buffers.own(target.color_attachments[0])
+                buffers.targets["aperture"] = target, quad
+            target, quad = buffers.targets["aperture"]
         target.use()
         image.use(TRANSMISSION_TEXTURE_UNIT)
-        program["apertureImage"].value = TRANSMISSION_TEXTURE_UNIT
         quad.render(moderngl.TRIANGLES, vertices=3)
-    finally:
-        for resource in (quad, program, target):
-            resource.release()
-    return padded
+        return target.color_attachments[0]
 
 
 def _visible_receivers(ctx, clip, faces):
@@ -2316,10 +2344,10 @@ void main() {
         return content, anchor, transform
 
 
-def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
+def capture_transmission(ctx, world, direct_sun, textures, *, session=None, buffers=None):
     if session is None:
         with TransmissionPass(ctx) as temporary:
-            return capture_transmission(ctx, world, direct_sun, textures, session=temporary)
+            return capture_transmission(ctx, world, direct_sun, textures, session=temporary, buffers=buffers)
     geometry = _transmission_geometry(ctx, world, direct_sun, session.geometry)
     first = next(geometry, None)
     if first is None:
@@ -2357,7 +2385,7 @@ def capture_transmission(ctx, world, direct_sun, textures, *, session=None):
                 session.parameters.write(data.tobytes())
             program["bedMode"].value = mode
             array.render(moderngl.TRIANGLES)
-    return aperture_border(ctx, session.capture.color_attachments[0])
+    return aperture_border(ctx, session.capture.color_attachments[0], buffers=buffers)
 
 
 def save_view(ctx, target, path, *, linear, exposure_ev, daylight=0.0):
@@ -3315,7 +3343,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     sky_draws = [b for b in sky_draws if groups is not None and id(b) not in groups.skip]
     shadow_instances = ShadowInstances(ctx, resources, sun_draws, sky_draws, bind_shadow, sky_transmission)
-    sun_draws = [b for b in sun_draws if id(b) not in shadow_instances.skip]
+    sun_draws = _SceneBatches(b for b in sun_draws if id(b) not in shadow_instances.skip)
     sky_draws = [b for b in sky_draws if id(b) not in shadow_instances.skip]
 
     sky_anchor = origin_eye if sky_volume is None else sky_volume.centre + sky_volume.forward_offset * original
@@ -3323,13 +3351,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     shadow_direction = moon.direction if shadow_moon else beam
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
-    colour_draws = [batch for batch in draws if id(batch) not in hidden]
+    colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     # At quarter resolution, gather indirect light with the area-weighted
     # leaf clusters already resident for skylight. Keep individual leaves
     # in the camera, mirrors and all single-image reference passes.
     light_draws = colour_draws
     if rotating and skylight_foliage:
-        light_draws = [skylight_foliage.get(id(batch), batch) for batch in colour_draws]
+        light_draws = _SceneBatches(skylight_foliage.get(id(batch), batch) for batch in colour_draws)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal retained_sky
@@ -3441,7 +3469,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             reflection.use(REFLECTION_TEXTURE_UNIT)
         refraction_start = perf_counter()
         refraction = capture_transmission(
-            ctx, world, observer_sun, textures, session=transmission,
+            ctx, world, observer_sun, textures, session=transmission, buffers=buffers,
         ) if water_visible else None
         refraction_s = perf_counter() - refraction_start
         (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
@@ -3464,7 +3492,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
             if rotating and allow_skylight:
                 prog["skylightStride"].value = 2 if primary else 4
-            materials.draw_view(ctx, colour_draws if primary else light_draws, matrix)
+            return materials.draw_view(ctx, colour_draws if primary else light_draws, matrix)
 
         with measure("opaque"):
             surroundings = rear = ()
@@ -3483,7 +3511,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 geometry.use()
             else:
                 target.use()
-            draw_opaque(m, primary=True)
+            glazing = draw_opaque(m, primary=True)
             if rotating and allow_skylight:
                 # The next mirror capture does not have four samples per pixel.
                 prog["skylightStride"].value = 1
@@ -3501,11 +3529,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 defaults[0].use(unit)
         with measure("overlay"):
             snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
-            draw_glazing(ctx, target, prog, draws)
+            draw_glazing(ctx, target, prog, glazing)
         for shadow in shadow_maps:
             shadow.release()
-        if refraction is not None:
-            refraction.release()
         if caustics is not None:
             caustics.release()
         view_bytes = sum(
