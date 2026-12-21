@@ -5,7 +5,7 @@ import shapely
 
 from outshine.geometry.cut_nodes import CutRings, cut_nodes
 from outshine.geometry.cut_samples import CutSamples, check_islands
-from outshine.geometry.triangle_projection import simple_quads
+from outshine.geometry.triangle_projection import _simple_pentagons, simple_quads
 
 SHORT_CYCLE = 8
 
@@ -40,16 +40,20 @@ def _successors(points, vectors, node):
     return successor, node
 
 
+def _walk_coordinates(xy, start, paths, sizes):
+    """Expand directed lines without duplicating the next line's start."""
+    steps = np.r_[0, sizes.cumsum()]
+    offset = np.arange(steps[-1]) - np.repeat(steps[:-1], sizes)
+    edges = np.repeat(paths, sizes)
+    return xy[start[edges] + (1 - 2 * (edges % 2)) * offset], steps
+
+
 def _faces(xy, start, paths, sizes, offsets):
-    """Expand each directed line without duplicating the next line's start."""
     if sizes.max() == 1:
         coords = xy[start[paths]]
     else:
-        steps = np.r_[0, sizes.cumsum()]
+        coords, steps = _walk_coordinates(xy, start, paths, sizes)
         offsets = steps[offsets]
-        offset = np.arange(steps[-1]) - np.repeat(steps[:-1], sizes)
-        edges = np.repeat(paths, sizes)
-        coords = xy[start[edges] + (1 - 2 * (edges % 2)) * offset]
     faces = shapely.from_ragged_array(
         shapely.GeometryType.POLYGON, coords, (offsets, np.arange(len(offsets))),
     )
@@ -72,28 +76,40 @@ def _faces(xy, start, paths, sizes, offsets):
 
 
 def _pack_convex(xy, start, lengths, closed, owner, batches):
-    # Only straight edges give one coordinate per graph node. Bent arcs
-    # and borderline orientation or diagonal tests retain the polygon path.
-    straight = np.flatnonzero(np.all(lengths[closed] == 1, axis=1))
-    if not len(straight):
-        return closed
-    rings = xy[start[closed[straight]]]
-    if closed.shape[1] == 3:
-        a, b, c = rings.transpose(1, 2, 0)
-        u, v = b - a, c - a
-        guard = 16 * np.finfo(float).eps * max(1., abs(u).max(), abs(v).max()) ** 2
-        use = u[0] * v[1] - u[1] * v[0] < -guard
-        first = use
-    else:
-        simple, first, concave = simple_quads(rings)
-        use = simple & ~concave
-    if not use.any():
-        return closed
-    ids = straight[use]
-    packed = closed[ids]
-    batches.append((packed[:, 0], rings[use], first[use]))
-    owner[packed] = packed[:, :1]
-    return np.delete(closed, ids, axis=0)
+    # A line may bend between junctions. Count the actual corners before
+    # selecting a triangulation, keeping the directed walk's first corner.
+    sizes = lengths[closed.T].T
+    count = sizes.sum(axis=1)
+    packed = np.zeros(len(closed), dtype=bool)
+    for n in range(max(3, closed.shape[1]), 6):
+        ids = np.flatnonzero(count == n)
+        if not len(ids) or (n == 5 and len(ids) < 128):
+            continue
+        edges = closed[ids]
+        if n == closed.shape[1]:
+            rings = xy[start[edges]]
+        else:
+            coords, _ = _walk_coordinates(xy, start, edges.ravel(), sizes[ids].ravel())
+            rings = coords.reshape(-1, n, 2)
+        if n == 3:
+            a, b, c = rings.transpose(1, 2, 0)
+            u, v = b - a, c - a
+            guard = 16 * np.finfo(float).eps * max(1., abs(u).max(), abs(v).max()) ** 2
+            use = np.flatnonzero(u[0] * v[1] - u[1] * v[0] < -guard)
+            triangles = rings[use[:, None], [0, 2, 1]][:, None]
+        elif n == 4:
+            simple, first, concave = simple_quads(rings)
+            use = np.flatnonzero(simple & ~concave)
+            corners = np.where(first[use, None], [0, 2, 1, 2, 0, 3], [3, 2, 1, 1, 0, 3])
+            triangles = rings[use[:, None], corners].reshape(-1, 2, 3, 2)
+        else:
+            use, triangles = _simple_pentagons(rings)
+        if len(use):
+            selected = edges[use]
+            batches.append((selected[:, 0], rings[use], triangles))
+            owner[selected] = selected[:, :1]
+            packed[ids[use]] = True
+    return closed[~packed]
 
 
 def _short_faces(xy, start, lengths, successor, node, batches):
@@ -142,7 +158,7 @@ def _short_faces(xy, start, lengths, successor, node, batches):
             closed = closed[simple]
             if not len(closed):
                 continue
-        if batches is not None and step in (2, 3) and len(closed) >= 128:
+        if batches is not None and step <= 4 and len(closed) >= 128:
             closed = _pack_convex(xy, start, lengths, closed, owner, batches)
             if not len(closed):
                 continue

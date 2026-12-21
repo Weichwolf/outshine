@@ -17,6 +17,36 @@ from outshine.geometry.triangle_projection import (
 
 
 class CutSamplesTest(unittest.TestCase):
+    def test_bent_and_split_pentagons_match_polygonization_and_corner_order(self):
+        x = np.arange(321, dtype=float)
+        bottom = np.column_stack((x, x * 0))
+        top = bottom + [.125, 2.]
+        peak = bottom[:-1] + [.45, 2.5]
+        sides = shapely.linestrings(np.stack((bottom, top), axis=1))
+        base = shapely.linestrings(np.stack((bottom[:-1], bottom[1:]), axis=1))
+        roof = np.stack((top[:-1], peak, top[1:]), axis=1)
+        # The same pentagon can have four graph edges with one bend or
+        # five straight edges. Reverse alternate arcs to test both walks.
+        roof[::2] = roof[::2, ::-1]
+        island = shapely.box(160.25, .5, 160.5, 1.).boundary
+        for upper in (roof, roof[:, [0, 1, 1, 2]].reshape(-1, 2, 2)):
+            lines = np.r_[sides, base, shapely.linestrings(upper), island]
+            full = shapely.get_parts(shapely.polygonize(lines))
+            batch = _line_cells(
+                shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), compact=True,
+            )
+            self.assertIsInstance(batch, CutSamples)
+            self.assertGreater((batch.counts == 3).sum(), 300)
+            self.assertEqual(len(batch.triangles), batch.counts.sum())
+            self.assertEqual(shapely.get_num_interior_rings(full).sum(), 1)
+            np.testing.assert_array_equal(
+                batch.points, shapely.get_coordinates(shapely.point_on_surface(full)),
+            )
+            rows = np.r_[np.arange(len(full))[::-1], 4, 160, 4]
+            actual = batch.triangulate(rows, _cell_triangles)
+            for result, expected in zip(actual, triangulate_polygons(full[rows]), strict=True):
+                np.testing.assert_array_equal(result, expected)
+
     def test_convex_scan_matches_horizontal_vertical_and_thin_rings(self):
         points = np.array([
             [(0, 0), (0, 2), (1, 1)],

@@ -31,50 +31,57 @@ def _scan(rings):
 def check_islands(batches, witnesses, polygons):
     """Return rings whose envelopes may contain a detached walk to GEOS."""
     grid = PointGrid(witnesses)
-    for i, (heads, rings, diagonal) in enumerate(batches):
-        x, y = rings.transpose(2, 1, 0)
-        low = np.column_stack((x.min(axis=0), y.min(axis=0)))
-        high = np.column_stack((x.max(axis=0), y.max(axis=0)))
+    # A single lower bound rejects most rings before the two-dimensional
+    # query. Keep exact boundary ties, including coincident witness columns.
+    axis = np.r_[np.sort(witnesses[:, 0]), np.inf]
+    for i, (heads, rings, pieces) in enumerate(batches):
+        x, y = rings.transpose(2, 1, 0).copy()
+        left, right = x.min(axis=0), x.max(axis=0)
+        hits = np.flatnonzero(axis[np.searchsorted(axis, left)] <= right)
+        if not len(hits):
+            continue
+        low = np.column_stack((left[hits], y.min(axis=0)[hits]))
+        high = np.column_stack((right[hits], y.max(axis=0)[hits]))
         pairs = grid.pairs(low, high)
-        keep = np.zeros(len(heads), dtype=bool)
-        if pairs is not None:
-            keep[:] = True
-            keep[pairs[0]] = False
+        keep = np.ones(len(heads), dtype=bool)
+        keep[hits if pairs is None else hits[pairs[0]]] = False
         if not keep.all():
             polygons[heads[~keep]] = shapely.polygons(rings[~keep])
-            batches[i] = heads[keep], rings[keep], diagonal[keep]
+            batches[i] = heads[keep], rings[keep], pieces[keep]
 
 
 @dataclass
 class CutSamples:
-    """Store one or two triangles per convex cell and polygons for all other rows."""
+    """Store contiguous triangles for convex cells and polygons for all other rows."""
 
     points: np.ndarray
     polygons: np.ndarray
     triangles: np.ndarray
     counts: np.ndarray
+    starts: np.ndarray
 
     @classmethod
     def assemble(cls, batches, active, polygons):
         rows = active.cumsum() - 1
         shapes = polygons[active]
         points = np.empty((len(shapes), 2))
-        triangles = np.empty((len(shapes), 2, 3, 2))
         counts = np.zeros(len(shapes), dtype=np.intp)
-        for heads, rings, diagonal in batches:
+        starts = np.zeros(len(shapes), dtype=np.intp)
+        offset = 0
+        buffers = []
+        for heads, rings, pieces in batches:
             if not len(heads):
                 continue
             index = rows[heads]
             points[index] = _scan(rings)
-            counts[index] = rings.shape[1] - 2
-            if rings.shape[1] == 3:
-                triangles[index, 0] = rings[:, [0, 2, 1]]
-            else:
-                for mask, order in ((diagonal, [0, 2, 1, 2, 0, 3]), (~diagonal, [3, 2, 1, 1, 0, 3])):
-                    triangles[index[mask]] = rings[mask][:, order].reshape(-1, 2, 3, 2)
+            counts[index] = pieces.shape[1]
+            starts[index] = offset + np.arange(len(heads)) * pieces.shape[1]
+            buffers.append(pieces.reshape(-1, 3, 2))
+            offset += len(buffers[-1])
+        triangles = np.concatenate(buffers) if buffers else np.empty((0, 3, 2))
         other = counts == 0
         points[other] = shapely.get_coordinates(shapely.point_on_surface(shapes[other]))
-        return cls(points, shapes, triangles, counts)
+        return cls(points, shapes, triangles, counts, starts)
 
     def triangulate(self, rows, triangulate):
         if rows is None:
@@ -86,7 +93,7 @@ class CutSamples:
         owner = np.repeat(np.arange(len(rows)), counts)
         xy = np.empty((len(owner), 3, 2))
         slots = np.flatnonzero(~other[owner])
-        offset = slots - (counts.cumsum() - counts)[owner[slots]]
-        xy[slots] = self.triangles[rows[owner[slots]], offset]
+        offset = self.starts[rows] - (counts.cumsum() - counts)
+        xy[slots] = self.triangles[slots + offset[owner[slots]]]
         xy[other[owner]] = extra
         return xy, owner
