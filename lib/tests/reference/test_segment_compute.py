@@ -12,6 +12,7 @@ from outshine.geometry.segment_crossings import (
     first_containing_parts,
     grid_crossings,
     grid_distances,
+    point_distance_kernel,
     polygon_clearance,
     segment_grid,
     surface_part_kernel,
@@ -45,8 +46,42 @@ class SegmentComputeTest(unittest.TestCase):
 
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
+            self.assertIsNone(point_distance_kernel.get())
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_point_grid_matches_tree_at_strict_limits_and_defers_dense_cells(self):
+        from scipy.spatial import cKDTree
+
+        ctx = self.context()
+        rng = np.random.default_rng(411)
+        samples = rng.uniform(30., 300., (16001, 3))[:, :2]
+        samples[0] = 0
+        xy = rng.uniform(-10., 320., (8193, 3))[:, :2]
+        xy[:5] = [(0, 0), (3, 4), (0, np.nextafter(5., 0.)), (-5, 0), (-6, 0)]
+        with self.compute(ctx):
+            kernel = point_distance_kernel.get()
+            for reach in (5., np.nextafter(5., np.inf)):
+                expected = cKDTree(samples).query(xy, distance_upper_bound=reach)[0]
+                np.testing.assert_array_equal(kernel(samples, xy, reach), expected)
+            self.assertIsNone(kernel(samples, xy[:64], 5.))
+            self.assertIsNone(kernel(samples, xy, 1000.))
+            samples[:5000] = 0
+            self.assertIsNone(kernel(samples, xy, 5.))
+        self.assertIsNone(point_distance_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_relief_grid_preserves_deep_interiors_holes_and_partial_fades(self):
+        from outshine.terrain.regional_incision import ReliefObstacles
+
+        ctx = self.context()
+        shape = shapely.box(-180., -120., 180., 120.).difference(shapely.box(-85., -80., 85., 80.))
+        buildings = [shapely.segmentize(shape, .15), shapely.LineString([(-150, 130), (150, 130)])]
+        xy = np.random.default_rng(352).uniform(-200., 200., (17003, 2))
+        expected = ReliefObstacles.build(buildings, 4.).clearance(xy, 12.)
+        with self.compute(ctx), patch("outshine.terrain.regional_incision.cKDTree", side_effect=AssertionError):
+            actual = ReliefObstacles.build(buildings, 4.).clearance(xy, 12.)
+        np.testing.assert_array_equal(actual, expected)
 
     def test_polygon_clearance_keeps_holes_overlaps_and_threshold_ties(self):
         ctx = self.context()

@@ -9,6 +9,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
 from outshine.geometry.polygons import covered_samples, simple_parts
+from outshine.geometry.segment_crossings import point_distance_kernel
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.surface_relief import indexed_boundary_distance
@@ -49,7 +50,11 @@ class ReliefObstacles:
 
     @cached_property
     def samples(self):
-        return cKDTree(shapely.get_coordinates(shapely.segmentize(self.parts, self.pitch)))
+        return shapely.get_coordinates(shapely.segmentize(self.parts, self.pitch))
+
+    @cached_property
+    def tree(self):
+        return cKDTree(self.samples, leafsize=32, balanced_tree=False, compact_nodes=False)
 
     @cached_property
     def areas(self):
@@ -73,7 +78,11 @@ class ReliefObstacles:
         # Endpoints are sampled exactly. Subtract the worst squared error to
         # keep every point within one grid diagonal fixed, including corners.
         limit = np.hypot(self.margin + fade, half_pitch)
-        distance = self.samples.query(xy, distance_upper_bound=np.nextafter(limit, np.inf))[0]
+        reach = np.nextafter(limit, np.inf)
+        kernel = point_distance_kernel.get()
+        distance = kernel(self.samples, xy, reach) if kernel is not None else None
+        if distance is None:
+            distance = self.tree.query(xy, distance_upper_bound=reach)[0]
         gap = np.sqrt(np.maximum(0, distance**2 - half_pitch**2)) - self.margin
         gap[distance <= np.hypot(self.margin, half_pitch)] = 0
         # A point deep inside a polygon can be far from all its edges.
