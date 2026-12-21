@@ -802,6 +802,13 @@ does not change the tone of a stationary surface. Linear exports retain the
 original radiance and record the upward component of the sun direction for
 display replay. Older exports without this value keep their original look.
 
+During resident GLSL motion, anchor the 32 skylight depth maps to the
+initial capture and advance their centre in eight-texel steps. Keep the
+coverage fade at the continuous position. Reuse the maps only within the
+same cell and projection span for a fixed scene and sky. Clear the separate
+sun and moon tiles on every frame. A new cell, span or loss of sky coverage
+invalidates the retained maps. Single-image exports use the requested centre.
+
 The GLSL spotlight atlas uses the shared vertex transform with a depth-only
 fragment shader. The pass borrows position, index and instance buffers from
 the colour draws. Its temporary vertex arrays and filtered instance lists

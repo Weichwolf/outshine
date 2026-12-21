@@ -910,6 +910,55 @@ void main() {
                 self.assertEqual(glsl.shadow_casters(ctx, program, [distant], projection), ([], []))
             batch.release()
 
+    def test_skylight_capture_is_stable_across_reversals_and_changes_cells_on_turns(self):
+        from outshine.rendering import glsl
+
+        eye = np.array([3., 7., 1.5])
+        look = np.array([0., 1., 0.])
+        volume = glsl.SkylightVolume(eye, (96., 256.), (36., 48.), 10.)
+        anchor = eye + look * volume.forward_offset
+
+        def capture(east, direction):
+            moved = glsl.replace(volume, centre=eye + [east, 0., 0.])
+            result = glsl.skylight_capture(moved, direction, anchor)
+            self.assertEqual(result.forward_offset, 0.)
+            self.assertEqual(result.span, volume.span)
+            np.testing.assert_array_equal(moved.centre, eye + [east, 0., 0.])
+            return result.centre
+
+        for step in (0., .5, -.5):
+            np.testing.assert_array_equal(capture(step, look), anchor)
+        self.assertGreater(capture(1., look)[0], anchor[0])
+        self.assertLess(capture(0., -look)[1], eye[1])
+        np.testing.assert_array_equal(capture(0., look), anchor)
+
+    def test_sun_clear_preserves_sky_depth_in_the_shared_atlas(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, patch.multiple(
+            glsl, REGIONAL_SHADOW_RESOLUTION=128, LOCAL_SHADOW_RESOLUTION=64,
+            NEAR_SHADOW_RESOLUTION=64, SKYLIGHT_TILE=16,
+        ):
+            size, _, tiles = glsl.shadow_atlas_layout()
+            atlas = ctx.depth_texture(size)
+            target = ctx.framebuffer(depth_attachment=atlas)
+            try:
+                target.use()
+                target.clear(depth=.25)
+                expected = np.frombuffer(atlas.read(), dtype="f4").reshape(size[::-1]).copy()
+                glsl.clear_sun_tiles(target, tiles)
+                for x, y, side in tiles.values():
+                    expected[y:y + side, x:x + side] = 1.
+                np.testing.assert_array_equal(np.frombuffer(atlas.read(), dtype="f4"), expected.ravel())
+            finally:
+                target.release()
+                atlas.release()
+
     def test_sky_and_celestial_depth_tiles_do_not_overlap(self):
         try:
             from outshine.rendering import glsl
