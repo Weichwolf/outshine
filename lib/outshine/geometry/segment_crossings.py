@@ -6,6 +6,7 @@ from functools import lru_cache
 import numpy as np
 import shapely
 
+point_distance_kernel = ContextVar("point_distance_kernel", default=None)
 surface_part_kernel = ContextVar("surface_part_kernel", default=None)
 segment_grid = ContextVar("segment_grid", default=None)
 

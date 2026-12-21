@@ -6,7 +6,11 @@ from functools import lru_cache
 import moderngl
 import numpy as np
 
-from outshine.geometry.segment_crossings import segment_grid, surface_part_kernel
+from outshine.geometry.segment_crossings import (
+    point_distance_kernel,
+    segment_grid,
+    surface_part_kernel,
+)
 from outshine.rendering.compute import compute_program, supports_compute
 
 
@@ -26,7 +30,7 @@ def segment_compute(ctx):
             with ExitStack() as batch:
                 yield _build(ctx, program(), batch, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=2)
+        @lru_cache(maxsize=3)
         def part_program(name):
             return compute_program(ctx, resources, name)
 
@@ -48,6 +52,11 @@ def segment_compute(ctx):
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.frombuffer(result.read(), dtype="i4")
 
+        def distances(points, xy, reach):
+            return _point_distances(ctx, part_program("point_distances.comp"), points, xy, reach)
+
+        token = point_distance_kernel.set(distances)
+        resources.callback(point_distance_kernel.reset, token)
         token = surface_part_kernel.set(classify)
         resources.callback(surface_part_kernel.reset, token)
         token = segment_grid.set(grid)
@@ -134,3 +143,46 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
         return np.frombuffer(data, dtype="u4").reshape(-1, 2).T
 
     return query
+
+
+def _point_distances(ctx, shader, points, xy, reach):
+    """Grid the fixed samples once and query a bounded neighbourhood per receiver."""
+    if (
+        not (8192 <= len(xy) <= 1 << 22 and 8192 <= len(points) <= 1 << 22)
+        or xy.shape[1:] != (2,) or points.shape[1:] != (2,) or not 0 < reach < np.inf
+    ):
+        return None
+    side = int(np.sqrt(len(points)) / 3)
+    x, y = points.T
+    origin = np.array([x.min(), y.min()])
+    span = np.array([x.max(), y.max()]) - origin
+    scale = side / np.maximum(span, 1e-6)
+    if not np.isfinite(span).all() or not np.isfinite(xy).all() or np.any(scale * reach > 16):
+        return None
+    shader["origin"].value = tuple(origin)
+    shader["scale"].value = tuple(scale)
+    shader["side"].value = side
+    # Expand only the cell search. Match the tree's strict squared cutoff below.
+    shader["reach"].value = reach * (1 + 1e-12)
+    with ExitStack() as batch:
+        def bind(slot, **kwargs):
+            buffer = ctx.buffer(**kwargs)
+            batch.callback(buffer.release)
+            buffer.bind_to_storage_buffer(slot)
+            return buffer
+
+        bind(0, data=np.ascontiguousarray(points, dtype=float))
+        bind(1, data=np.zeros(side**2, dtype="u4"))
+        bind(2, reserve=4 * len(points))
+        bind(3, data=np.ascontiguousarray(xy, dtype=float))
+        output = bind(4, reserve=8 * len(xy))
+        shader["build"].value = True
+        shader.run((len(points) + 127) // 128)
+        ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+        shader["build"].value = False
+        shader.run((len(xy) + 127) // 128)
+        ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+        squared = np.frombuffer(output.read(), dtype=float)
+    if np.any(squared < 0):
+        return None
+    return np.sqrt(squared, where=squared < reach * reach, out=np.full(len(xy), np.inf))
