@@ -932,6 +932,46 @@ void main() {
         self.assertLess(capture(0., -look)[1], eye[1])
         np.testing.assert_array_equal(capture(0., look), anchor)
 
+    def test_shadow_tiles_update_independently_and_reproduce_the_origin(self):
+        from unittest.mock import MagicMock
+
+        from outshine.rendering import glsl
+
+        world = SimpleNamespace(sun=np.array([0., 0., 1.]), eye=np.zeros(3), look=np.array([0., 1., 0.]))
+        ctx, target, program = MagicMock(), MagicMock(), MagicMock()
+        tiles = glsl.shadow_atlas_layout()[2]
+        retained = glsl.ShadowTiles(world, world.sun, target)
+
+        def step(east, height=0.):
+            target.clear.reset_mock()
+            world.eye = np.array([east, 0., height])
+            query = glsl.render_shadows(ctx, program, [], world, tiles, depth=program, retained=retained)
+            self.assertEqual(query is None, not retained.updated)
+            self.assertEqual(target.clear.call_count, len(retained.updated))
+            for name in retained.updated:
+                x, y, side = tiles[name]
+                target.clear.assert_any_call(depth=1, viewport=(x, y, side, side))
+            for name in ("localShadowTile", "nearShadowTile"):
+                np.testing.assert_array_equal(retained.valid[name][2], retained.valid["midShadowTile"][2])
+            return set(retained.updated)
+
+        self.assertEqual(step(0.), set(tiles))
+        initial = retained.valid.copy()
+        self.assertFalse(step(.001))
+        self.assertEqual(step(.01), {"nearShadowTile"})
+        near = glsl.shadow_passes(world, world.sun)[-1][2]
+        np.testing.assert_array_equal(retained.valid["nearShadowTile"][:2], near[:2])
+        self.assertEqual(step(.5), {"nearShadowTile"})
+        self.assertEqual(step(1.), {"nearShadowTile", "localShadowTile"})
+        self.assertNotIn("regionalShadowTile", step(5.))
+        self.assertIn("regionalShadowTile", step(80.))
+        self.assertEqual(step(0.), set(tiles))
+        for name in tiles:
+            np.testing.assert_array_equal(retained.valid[name], initial[name])
+        self.assertEqual(step(0., 12.), {"nearShadowTile", "localShadowTile", "midShadowTile"})
+        world.sun = np.array([0., .6, .8])
+        self.assertEqual(step(0., 12.), set(tiles))
+
     def test_sun_clear_preserves_sky_depth_in_the_shared_atlas(self):
         try:
             from outshine.rendering import glsl
