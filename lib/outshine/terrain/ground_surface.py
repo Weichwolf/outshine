@@ -2,7 +2,7 @@
 
 from contextlib import suppress
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import islice, pairwise
 from math import isfinite
 
 import numpy as np
@@ -416,8 +416,8 @@ def _paved_walk_joins(paths, nodes, footprints, eligible, domain):
 
 def _transverse_arm(axis, tip, outer, length):
     # Advance more across the road than along it.
-    advance = outer.distance(axis) - tip.distance(axis)
-    return advance > 0 and 2 * advance**2 > length**2
+    advance = shapely.distance(outer, axis) - shapely.distance(tip, axis)
+    return (advance > 0) & (2 * advance**2 > length**2)
 
 
 def _shared_approach(tip, arms, paths):
@@ -434,49 +434,63 @@ def _terminal_cuts(paths, nodes, carriageways, restricted, cutouts):
     roads = carriageways + restricted
     if not nodes or not roads:
         return
-    street_ends = {
-        end
-        for axis, _ in carriageways
-        for end in (axis.coords[0], axis.coords[-1])
-        if end in nodes
-    }
+    axes = np.asarray([axis for axis, _ in roads])
     points = list(nodes)
     tips = shapely.points(points)
     branches = list(nodes.values())
     index = shapely.STRtree([area for _, area in roads])
-    for i, road in index.query(tips, predicate="within").T:
-        axis, area = roads[road]
-        tip = tips[i]
+    hits, lanes = index.query(tips, predicate="within")
+    if not len(hits):
+        return
+    street_ends = {
+        tuple(end)
+        for side in (0, -1)
+        for end in shapely.get_coordinates(shapely.get_point(axes[:len(carriageways)], side)).tolist()
+    }
+    # Classify each shared endpoint once, even at overlapping streets.
+    terminal = np.zeros(len(points), dtype=bool)
+    for i in np.unique(hits):
         arms = branches[i]
-        terminal = len(arms) == 1 or _shared_approach(tip, arms, paths)
-        junction = road < len(carriageways) and points[i] in street_ends
-        for path, neighbour in arms:
-            width = paths[path][2]
-            # A side street can end just short of the through axis at a shared node.
-            at_axis = junction and tip.dwithin(axis, width / 2)
-            if not terminal and not at_axis:
-                continue
-            previous = shapely.Point(neighbour)
-            if area.covers(previous):
-                continue
-            if not at_axis and not _transverse_arm(
-                axis, tip, previous, tip.distance(previous)
-            ):
-                continue
-            end = shapely.LineString([previous, tip]).buffer(
-                width / 2, cap_style="square"
-            )
-            cutouts.setdefault(path, []).append(end.intersection(area))
+        terminal[i] = len(arms) == 1 or _shared_approach(tips[i], arms, paths)
+
+    def candidates():
+        for i, road in zip(hits, lanes, strict=True):
+            junction = road < len(carriageways) and points[i] in street_ends
+            if terminal[i] or junction:
+                for path, other in branches[i]:
+                    yield i, road, path, other, junction
+
+    pending = candidates()
+    while batch := tuple(islice(pending, 512)):
+        node, road, path, neighbour, junction = zip(*batch, strict=True)
+        node, road = np.asarray(node), np.asarray(road)
+        tip, axis = tips[node], axes[road]
+        width = np.asarray([paths[i][2] for i in path])
+        # A side street can end just short of the through axis at a shared node.
+        at_axis = junction & shapely.dwithin(tip, axis, width / 2)
+        previous = shapely.points(neighbour)
+        transverse = _transverse_arm(axis, tip, previous, shapely.distance(tip, previous))
+        use = at_axis | (transverse & terminal[node])
+        use &= ~shapely.covers(index.geometries[road], previous)
+        if not use.any():
+            continue
+        coords = np.stack((np.asarray(neighbour)[use], shapely.get_coordinates(tip[use])), axis=1)
+        ends = shapely.linestrings(coords)
+        strips = shapely.buffer(ends, width[use] / 2, cap_style="square", quad_segs=16)
+        cuts = shapely.intersection(strips, index.geometries[road[use]])
+        for arm, cut in zip(np.asarray(path)[use], cuts, strict=True):
+            cutouts.setdefault(arm, []).append(cut)
 
 
-def _walk_crossing(paths, nodes, path, axis, area):
+def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None):
     """Follow the crossing across material splits until it exits the carriageway."""
     pending = [(path, axis)]
     visited = set()
     while pending:
         index, contact = pending.pop()
         _, line, width, _ = paths[index]
-        for part in shapely.get_parts(line.intersection(area)):
+        segment = clipped if contact is axis and clipped is not None else line.intersection(area)
+        for part in shapely.get_parts(segment):
             if part.geom_type != "LineString" or not part.intersects(contact):
                 continue
             if contact is not axis:
@@ -516,25 +530,32 @@ def _crossing_cuts(paths, nodes, lines, widths, axes, areas):
         path = walks[start:start + 512]
         road = roads[start:start + 512]
         segments = shapely.intersection(lines[path], areas[road])
-        # A single clipped line with no shared endpoints cannot continue
-        # into another arm. Trace split crossings and junctions individually.
-        simple = shapely.get_type_id(segments) == shapely.GeometryType.LINESTRING
-        simple &= ~shapely.is_empty(segments)
-        rows = np.flatnonzero(simple)
+        # A clipped walk can enter the same street more than once. Keep
+        # each intersecting piece, in overlay order, until a shared tip
+        # inside the street requires tracing the adjoining arms.
+        parts, owner = shapely.get_parts(segments, return_index=True)
+        active = shapely.get_type_id(parts) == shapely.GeometryType.LINESTRING
+        active &= shapely.intersects(parts, index.geometries[road[owner]])
+        parts, owner = parts[active], owner[active]
+        trace = np.zeros(len(path), dtype=bool)
         for end in (0, -1):
-            xy = shapely.get_coordinates(shapely.get_point(segments[rows], end))
-            for i, (x, y) in zip(rows, xy.tolist(), strict=True):
-                if len(nodes.get((x, y), ())) >= 2:
-                    simple[i] = False
-        active = simple & shapely.intersects(segments, index.geometries[road])
-        strips = shapely.buffer(segments[active], widths[path[active]] / 2, cap_style="square", quad_segs=2)
-        cuts = np.empty(len(path), dtype=object)
-        cuts[active] = shapely.intersection(strips, areas[road[active]])
+            tips = shapely.get_point(parts, end)
+            shared = np.flatnonzero([
+                len(nodes.get(tuple(xy), ())) >= 2 for xy in shapely.get_coordinates(tips).tolist()
+            ])
+            rows = owner[shared]
+            trace[rows[shapely.contains(areas[road[rows]], tips[shared])]] = True
+        direct = ~trace[owner]
+        rows = owner[direct]
+        strips = shapely.buffer(parts[direct], widths[path[rows]] / 2, cap_style="square", quad_segs=2)
+        cuts = shapely.intersection(strips, areas[road[rows]])
+        offsets = np.r_[0, np.bincount(rows, minlength=len(path)).cumsum()]
         for i, (walk, lane) in enumerate(zip(path, road, strict=True)):
-            if active[i]:
-                yield walk, cuts[i]
-            elif not simple[i]:
-                yield from _walk_crossing(paths, nodes, walk, axes[lane], areas[lane])
+            if trace[i]:
+                yield from _walk_crossing(paths, nodes, walk, axes[lane], areas[lane], clipped=segments[i])
+            else:
+                for j in range(offsets[i], offsets[i + 1]):
+                    yield walk, cuts[j]
 
 
 def _path_footprints(paths, nodes, carriageways, restricted):

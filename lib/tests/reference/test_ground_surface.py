@@ -58,6 +58,7 @@ from outshine.terrain.ground_surface import (
     _face_components,
     _label_centres,
     _route_nodes,
+    _terminal_cuts,
     _walk_crossing,
     at_grade_routes,
     carriageway_footprint,
@@ -2917,6 +2918,9 @@ class GroundSurfaceTest(unittest.TestCase):
             LineString([(1540, 1), (1540, 6)]),
             LineString([(1540, 1), (1545, 1)]),
             LineString([(1550, -6), (1550, 6), (1555, 6), (1555, 1)]),
+            LineString([(1560, -6), (1560, 6), (1565, 6), (1565, -6)]),
+            LineString([(1570, -6), (1570, 3)]),
+            LineString([(1570, 3), (1575, 6)]),
         ])
         widths = 1.2 + np.arange(len(walks)) % 4 * 0.2
         paths = [("sidewalk", line, width, None) for line, width in zip(walks, widths, strict=True)]
@@ -2928,6 +2932,32 @@ class GroundSurfaceTest(unittest.TestCase):
         ]
         cuts = _crossing_cuts(paths, nodes, np.asarray(walks), widths, axes, areas)
         self.assertEqual([(arm, cut.wkb) for arm, cut in cuts], expected)
+
+    def test_terminal_batches_keep_widths_order_and_restricted_street_rules(self):
+        extent = box(-10, -3, 1600, 3)
+        axis = LineString([(-10, 0), (1600, 0)])
+        paths = [
+            ("sidewalk", LineString([(3 * i, 6), (3 * i, 1)]), 1.2 + i % 3 * 0.2, None)
+            for i in range(513)
+        ]
+        # Opposed arms at a side-street tip only cut through an open road.
+        paths.extend([
+            ("sidewalk", LineString([(1550, 0), (1551, y)]), 1.4, None) for y in (-6, 6)
+        ])
+        side = LineString([(1550, 0), (1550, 10)])
+        roads = [(axis, extent)]
+        junction = (side, box(1549, 0, 1551, 10))
+        nodes = _route_nodes(paths)
+        expected = [
+            line.buffer(width / 2, cap_style="square").intersection(extent).wkb
+            for _, line, width, _ in paths[:513]
+        ]
+        for open_road in (True, False):
+            cuts = {}
+            open_streets = [*roads, junction] if open_road else [junction]
+            _terminal_cuts(paths, nodes, open_streets, [] if open_road else roads, cuts)
+            self.assertEqual(list(cuts), list(range(515 if open_road else 513)))
+            self.assertEqual([cuts[i][0].wkb for i in range(513)], expected)
 
     def test_oblique_crossing_trims_the_whole_walk_but_keeps_a_separate_parallel_leg(self):
         road = LineString([(-20, 0), (20, 0)])
