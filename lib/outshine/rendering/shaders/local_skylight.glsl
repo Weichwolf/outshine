@@ -16,15 +16,12 @@ float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, fl
   vec2 corner = vec2(tile.xy) + floor(pixel) + 1.;
   vec2 at = corner / vec2(textureSize(shadowDepth, 0));
   vec2 weight = fract(pixel);
-  // Compare contact and distant blockers against the same four depths.
-  vec4 middle = textureGather(shadowDepth, at);
-  float visible = compareShadowGather(middle, weight, uv.z - bias, gradient);
-  float distant = compareShadowGather(middle, weight, farDepth, gradient);
-  float nearBlocked = distant - visible;
+  vec4 middle;
   float farVisible = 0.;
   // Whole-texel offsets preserve the bilinear weights until a tap hits
   // the tile boundary. There each tap needs its own clamped coordinates.
   if (any(lessThan(pixel, vec2(1.))) || any(greaterThanEqual(pixel, vec2(tile.z - 2)))) {
+    middle = textureGather(shadowDepth, at);
     for (int j = 0; j < 4; ++j) {
       vec2 offset = vec2((j & 1) * 2 - 1, (j >> 1) * 2 - 1);
       vec2 sampleUv = uv.xy + offset / float(tile.z);
@@ -35,11 +32,17 @@ float skylightDepthVisibility(ivec3 tile, vec3 uv, vec2 gradient, float bias, fl
     vec4 lowerRight = textureGatherOffset(shadowDepth, at, ivec2(1, -1));
     vec4 upperLeft = textureGatherOffset(shadowDepth, at, ivec2(-1, 1));
     vec4 upperRight = textureGatherOffset(shadowDepth, at, ivec2(1, 1));
+    // The inner corner of each gather supplies one of the four contact
+    // depths. Match the upper-left first, clockwise order of textureGather.
+    middle = vec4(upperLeft.z, upperRight.w, lowerRight.x, lowerLeft.y);
     farVisible += compareShadowGather(lowerLeft, weight, farDepth + dot(gradient, vec2(-1, -1)), gradient);
     farVisible += compareShadowGather(lowerRight, weight, farDepth + dot(gradient, vec2(1, -1)), gradient);
     farVisible += compareShadowGather(upperLeft, weight, farDepth + dot(gradient, vec2(-1, 1)), gradient);
     farVisible += compareShadowGather(upperRight, weight, farDepth + dot(gradient, vec2(1, 1)), gradient);
   }
+  float visible = compareShadowGather(middle, weight, uv.z - bias, gradient);
+  float distant = compareShadowGather(middle, weight, farDepth, gradient);
+  float nearBlocked = distant - visible;
   return (1. - nearBlocked) * (.25 * farVisible);
 }
 
