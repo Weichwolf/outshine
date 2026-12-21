@@ -119,7 +119,7 @@ class GroundCoverPlan:
             "expected_roots_in_query": float(np.prod(upper - lower) * self.density_m2),
         }
 
-    def sites(self, lower, upper, max_sites=1_000_000, max_cells=4096):
+    def sites(self, lower, upper, max_sites=1_000_000, max_cells=4096, *, include_ids=True):
         if type(max_sites) is not int or not 0 <= max_sites <= 1_000_000:
             raise ValueError("candidate-root budget within0..1000000 required")
         summary = self.summary(lower, upper, max_cells)
@@ -127,7 +127,7 @@ class GroundCoverPlan:
             return None
         total = summary["candidate_roots"]
         cells, counts = summary["cells"], summary["counts"]
-        ids = np.empty((total, 3), np.int64)
+        ids = np.empty((total, 3), np.int64) if include_ids else None
         if not total:
             return {"ids": ids, "xy": np.empty((0, 2)), "marks": np.empty((0, 3))}
         if self._batch(cells):
@@ -135,9 +135,12 @@ class GroundCoverPlan:
                 draws = _cell_streams.site_draws(self._prefix, cells, counts)
             else:
                 draws = _cell_streams.dense_site_draws(self._prefix, cells, counts)
-            ids[:, :2] = np.repeat(cells, counts, axis=0)
-            ids[:, 2] = np.arange(total) - np.repeat(counts.cumsum() - counts, counts)
-            xy = ids[:, :2] * self.cell_m + draws[:, :2] * self.cell_m
+            owners = np.repeat(cells, counts, axis=0)
+            if include_ids:
+                ids[:, :2] = owners
+                ids[:, 2] = np.arange(total) - np.repeat(counts.cumsum() - counts, counts)
+            xy = owners * self.cell_m + draws[:, :2] * self.cell_m
+            del owners
             marks = draws[:, 2:]
         else:
             xy = np.empty((total, 2))
@@ -149,9 +152,11 @@ class GroundCoverPlan:
                 end = begin + int(count)
                 u = self._random(cell, b"sites").random((count, 5))
                 xy[begin:end] = cell * self.cell_m + u[:, :2] * self.cell_m
-                ids[begin:end, :2] = cell
-                ids[begin:end, 2] = np.arange(count)
+                if include_ids:
+                    ids[begin:end, :2] = cell
+                    ids[begin:end, 2] = np.arange(count)
                 marks[begin:end] = u[:, 2:]
                 begin = end
-        selected = np.all((xy >= lower) & (xy < upper), axis=1)
-        return {"ids": ids[selected], "xy": xy[selected], "marks": marks[selected]}
+        x, y = xy.T
+        selected = (x >= lower[0]) & (x < upper[0]) & (y >= lower[1]) & (y < upper[1])
+        return {"ids": ids[selected] if include_ids else None, "xy": xy[selected], "marks": marks[selected]}

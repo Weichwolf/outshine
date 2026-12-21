@@ -144,8 +144,10 @@ def cohort_sites(
     if not candidates:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
-    halo = np.all(np.abs(xy - centre) < half_extent + MIN_STEM_SPACING_M, axis=1)
-    xy, marks = xy[halo], marks[halo]
+    limit = half_extent + MIN_STEM_SPACING_M
+    halo = (np.abs(xy[:, 0] - centre[0]) < limit) & (np.abs(xy[:, 1] - centre[1]) < limit)
+    if not halo.all():
+        xy, marks = xy[halo], marks[halo]
     if density is None:
         habitat = shapely.contains_xy(domain, *xy.T)
         xy, marks = xy[habitat], marks[habitat]
