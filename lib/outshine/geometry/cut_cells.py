@@ -216,6 +216,46 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     return witnesses[owner[witnesses] < 0]
 
 
+def _residual_lines(xy, start, lengths, node, edges):
+    """Join degree-two chains but leave each possible ring start alone."""
+    # A ring traverses both incident edges at every degree-two node.
+    # Its earliest edge is therefore a local minimum, in either direction.
+    ids = node[edges]
+    order = np.argsort(ids)
+    breaks = np.r_[True, np.diff(ids[order]) != 0, True]
+    pairs = np.flatnonzero(breaks[:-2] & ~breaks[1:-1] & breaks[2:])
+    a, b = order[pairs], order[pairs + 1]
+    minimum = np.ones(len(edges) // 2, dtype=bool)
+    # A line closing on itself is already a complete chain.
+    different = a // 2 != b // 2
+    minimum[np.maximum(a[different], b[different]) // 2] = False
+    join = ~(minimum[a // 2] | minimum[b // 2])
+    if np.count_nonzero(join) < len(edges) // 8:
+        return None
+    a, b = a[join], b[join]
+
+    # Trace both directions to the ends of each chain by pointer doubling.
+    rays = np.arange(len(edges))
+    end = rays.copy()
+    end[a ^ 1], end[b ^ 1] = b, a
+    steps = (end != rays).astype(np.intp)
+    while np.any(end[end] != end):
+        steps += steps[end]
+        end = end[end]
+    first = end[rays ^ 1] ^ 1
+    forward = first < (end ^ 1)
+    order = np.lexsort((-steps[forward], first[forward]))
+    paths = edges[forward][order]
+    heads = np.flatnonzero((first == rays)[forward][order])
+    tails = np.r_[heads[1:], len(paths)] - 1
+    sizes = lengths[paths]
+    sizes[tails] += 1
+    coords, offsets = _walk_coordinates(xy, start, paths, sizes)
+    runs = np.diff(np.r_[offsets[heads], len(coords)])
+    lines = shapely.linestrings(coords, indices=np.repeat(np.arange(len(runs)), runs))
+    return lines, np.column_stack((paths[heads], paths[tails] ^ 1)).ravel()
+
+
 def _shell_edges(cells, edges, points, targets):
     """Match the first segment of each remaining shell in its original direction."""
     rings = shapely.get_exterior_ring(cells)
@@ -269,13 +309,19 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     # Removing only edges shared by two completed faces preserves every
     # remaining face. Ignore the new perimeters around groups of fast faces.
     keep = ~fast.reshape(-1, 2).all(axis=1)
-    if lines is None:
+    rays = np.flatnonzero(np.repeat(keep, 2))
+    chains = None
+    if lines is None and len(rays) >= 1024:
+        chains = _residual_lines(xy, start, lengths, node, rays)
+    if chains is not None:
+        residual, rays = chains
+    elif lines is None:
         indices = np.repeat(np.arange(keep.sum()), sizes[keep])
         residual = shapely.linestrings(xy[np.repeat(keep, sizes)], indices=indices)
     else:
         residual = lines[keep]
     cells = shapely.get_parts(shapely.polygonize(residual))
-    edges = _shell_edges(cells, np.flatnonzero(np.repeat(keep, 2)), points, targets)
+    edges = _shell_edges(cells, rays, points, targets)
     if edges is None:
         return None
     slow = ~fast[edges]
