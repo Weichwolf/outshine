@@ -146,6 +146,7 @@ from outshine.rendering.sky_environment import (
     scene_sky_radiance,
     sky_brightness_radiance,
 )
+from outshine.rendering.sky_groups import SkyGroups, sky_bounds
 from outshine.rendering.snow import (
     SNOW_COLOUR,
     SNOW_ROUGHNESS,
@@ -703,6 +704,7 @@ class DrawBatch:
     has_support_normals: bool = False
     world_detail: bool = False
     fixed_box: np.ndarray | None = None
+    sky_bounds: np.ndarray | None = None
 
     # Depth probes and colour passes share a projection. Own the compact
     # instance buffers only for this mesh and the life of this frame.
@@ -892,6 +894,7 @@ def upload(
         has_support_normals,
         world_detail,
         fixed_box,
+        sky_bounds(vertices, faces, placements, bounds),
     )
 
 
@@ -1294,7 +1297,15 @@ class SkylightCasters:
                 yield transmission, casters, filtered
 
 
-def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth):
+def sky_transmission(batch):
+    diffuse = DIFFUSE_TRANSMISSION.get(batch.name, 0.0)
+    if not diffuse:
+        return 0.0
+    _, colour, _ = surface_properties(batch.name)
+    return float(np.clip(diffuse * np.dot(colour, V_LUMA), 0, 1))
+
+
+def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, depth, groups=None):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -1317,12 +1328,8 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
     ]
     by_transmission = {}
     for batch in draws:
-        diffuse_transmission = DIFFUSE_TRANSMISSION.get(batch.name, 0.0)
-        transmission = 0.0
-        if diffuse_transmission:
-            _, colour, _ = surface_properties(batch.name)
-            transmission = float(np.clip(diffuse_transmission * np.dot(colour, V_LUMA), 0, 1))
-        by_transmission.setdefault(transmission, []).append(batch)
+        if groups is None or id(batch) not in groups.skip:
+            by_transmission.setdefault(sky_transmission(batch), []).append(batch)
     with ExitStack() as shared:
         centre = volume.centre + volume.forward_offset * world.look
         for transmission, batches in by_transmission.items():
@@ -1339,6 +1346,9 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume, *, dept
                 translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
                 depth["skylightSampleOffset"].value = tuple(translation + tile[:2])
                 depth["skylightSampleDirection"].value = tuple(direction)
+                if groups is not None:
+                    ctx.viewport = (*tile[:2], SKYLIGHT_TILE, SKYLIGHT_TILE)
+                    groups.draw(matrix, translation + tile[:2], direction, sky_transmission)
                 for transmission, casters, resources in packed.project(ctx, depth, matrix):
                     depth["skylightShadowTransmission"].value = transmission
                     draw_shadow_depth(ctx, depth, casters, matrix, tile)
@@ -3071,6 +3081,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             caster = depth_batch(ctx, depth, foliage, resources)
         sky_draws.append(caster)
 
+    groups = SkyGroups(ctx, resources, sky_draws, SKYLIGHT_TILE) if allow_skylight else None
+
     def draw_frame(look):
         start = perf_counter()
         cpu_start = thread_time()
@@ -3121,7 +3133,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         skylight_time = None
         if volume is not None:
             skylight_time = render_skylight(
-                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume, depth=depth
+                ctx, prog, sky_draws, world, radiance, sky_origin_y, volume, depth=depth, groups=groups
             )
         elif allow_skylight:
             # All nonnegative distances are outside this fade interval.

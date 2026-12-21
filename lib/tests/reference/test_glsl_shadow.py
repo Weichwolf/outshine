@@ -519,6 +519,71 @@ void main() {
             observed.reshape(12, 30).mean(axis=1), expected.reshape(12, 30).mean(axis=1), atol=0.025
         )
 
+    def test_sky_groups_keep_the_standard_path_for_unsupported_contexts_and_large_meshes(self):
+        from outshine.rendering.sky_groups import SkyGroups, sky_bounds
+
+        with ExitStack() as stack:
+            for version, side in ((410, 512), (430, 511), (430, 512)):
+                ctx = SimpleNamespace(version_code=version, extensions=set())
+                groups = SkyGroups(ctx, stack, [object()], side)
+                self.assertFalse(groups.skip)
+                self.assertFalse(groups.jobs)
+        vertices = np.eye(3, dtype="f4")
+        placements = np.zeros((1024, 5), "f4")
+        faces = np.tile([[0, 1, 2]], (1025, 1))
+        axes = np.eye(3)[None]
+        self.assertIsNone(sky_bounds(vertices, faces, placements, (None, axes)))
+        self.assertIsNone(sky_bounds(vertices, faces[:10], placements, (None, axes * .1)))
+        bounds = sky_bounds(vertices, faces, placements, (None, axes * .1))
+        self.assertEqual(len(bounds), 129)
+        self.assertTrue((np.linalg.norm(vertices - bounds[-1, :3], axis=1) <= bounds[-1, 3]).all())
+
+    def test_compact_sky_casters_match_raster_depth_for_partial_groups_and_leaf_transmission(self):
+        import moderngl
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            depth = glsl.shadow_program(ctx, stack)
+            rng = np.random.default_rng(91)
+            centres = rng.uniform(-.1, .1, (126, 1, 3))
+            # Include a final incomplete group, plus small triangles that
+            # graze sample centres when the orthographic grid moves.
+            vertices = (centres + rng.uniform(-.012, .012, (126, 3, 3))).reshape(-1, 3)
+            faces = np.repeat(np.arange(len(vertices)).reshape(-1, 3), 8, axis=0)[:-3]
+            placements = rng.uniform([-2., -2., -.6, -3., .4], [2., 2., .6, 3., 1.2], (1024, 5))
+            batch = glsl.upload(ctx, depth, "leaves", vertices, faces, placements)
+            stack.callback(batch.release)
+            side = 64
+            groups = glsl.SkyGroups(ctx, stack, [batch], side)
+            if not groups.jobs:
+                self.skipTest("Indirect shader storage unavailable")
+            atlas = ctx.depth_texture((side, side))
+            stack.callback(atlas.release)
+            target = ctx.framebuffer(depth_attachment=atlas)
+            stack.callback(target.release)
+            target.use()
+            ctx.enable(moderngl.DEPTH_TEST)
+            for value, shift in ((0., 0.), (.35, .25), (.8, -.31)):
+                matrix = np.eye(4)
+                matrix[0, 3] = shift
+                matrix[:3, :3] = [[.7, .1, .4], [.2, -.8, .07], [-.06, .04, .66]]
+                offset, direction = (5, 3), (0., 0., 1.)
+                depth["skylightSampleOffset"].value = offset
+                depth["skylightSampleDirection"].value = direction
+                depth["skylightShadowTransmission"].value = value
+                target.clear(depth=1)
+                glsl.draw_shadow_depth(ctx, depth, [(len(placements), batch.vao)], matrix, (0, 0, side))
+                expected = np.frombuffer(atlas.read(), "f4")
+                self.assertTrue((expected < 1).any())
+                target.clear(depth=1)
+                groups.draw(matrix, offset, direction, lambda _, value=value: value)
+                np.testing.assert_array_equal(np.frombuffer(atlas.read(), "f4"), expected)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_skylight_candidates_include_every_snapped_direction(self):
         try:
             from outshine.rendering import glsl
