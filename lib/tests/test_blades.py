@@ -93,6 +93,29 @@ class BladeTests(unittest.TestCase):
             Blade().evaluate(0.4, 0, -1)[1], Blade().evaluate(0.4, 0, 1)[1], atol=0
         )
 
+    def test_grid_reuse_preserves_owned_meshes_and_individual_petiole_lengths(self):
+        blade = Blade()
+        original = blade.mesh(6, 2)
+        for array in blade.mesh(6, 2).values():
+            array.fill(0)
+        longer = replace(blade, petiole=0.02).mesh(6, 2)
+        self.assertEqual(longer["parameters"][:, 0].min(), -0.02 / blade.length)
+        for key, array in blade.mesh(6, 2).items():
+            np.testing.assert_array_equal(array, original[key])
+
+    def test_corner_normals_match_each_side_of_the_analytic_surface(self):
+        for blade in (
+            Blade(petiole=0, base_fill=0, twist=-0.65),
+            Blade(petiole=0, base_fill=0.3),
+            Blade(fold_power=1, twist=-0.65),
+        ):
+            mesh = blade.mesh(8, 3)
+            t, s = np.moveaxis(mesh["parameters"][mesh["faces"]], -1, 0)
+            sides = np.sign(s.sum(axis=1, keepdims=True))
+            joint = np.any(t < 0, axis=1, keepdims=True)
+            expected = blade.evaluate(t, s, sides, petiole_side=joint)[1]
+            np.testing.assert_array_equal(mesh["normals"], expected.reshape(-1, 3))
+
     def test_cached_quadrature_cannot_be_poisoned(self):
         nodes, weights = quadrature(16)
         for value in (nodes, weights):
