@@ -66,6 +66,22 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_probe_families_only_share_distant_crowns_of_one_form_and_season(self):
+        templates = {
+            key: [(0, 0, 0, 0, 1)] for key in (
+                ("oak", 0, 32, False, 0), ("oak", 0, 128, True, 0),
+                ("oak", 1, 128, True, 0), ("oak", 0, 128, True, 1),
+                ("beech", 0, 128, True, 0), ("oak", 0, 16, True, 0),
+            )
+        }
+        plans = {(species, form): object() for species, form, *_ in templates}
+        with patch("outshine.vegetation.woodland.geometry", side_effect=lambda *a, **kw: MeshBuffers(foliage=1)):
+            batches = _tree_templates(plans, templates, 1., True)
+            families = [getattr(mesh, "probe_family", None) for _, _, mesh, _ in batches]
+        self.assertIs(families[0], families[1])
+        self.assertEqual(len(set(families)), 5)
+        self.assertIsNone(families[-1])
+
     def test_shared_crowns_preserve_stem_variants_and_sky_geometry_in_either_order(self):
         plan = stand_plan("oak", 0)
         plans = {("oak", 0): plan}

@@ -921,6 +921,7 @@ def _tree_templates(plans, templates, deciduous_leaf_area, skylight):
         demand[crown_key(species, form, group, season, not near_stem)] += 1
         if skylight and group < COARSE_LEAF_STEP:
             demand[crown_key(species, form, COARSE_LEAF_STEP, season, False)] += 1
+    probe_families = {}
     pending = {}
 
     def template(species, form, group, season, has_stem):
@@ -962,6 +963,10 @@ def _tree_templates(plans, templates, deciduous_leaf_area, skylight):
             grouped = template(species, form, COARSE_LEAF_STEP, season, False)
             if (foliage := grouped.get(name)) is not None:
                 meshes.skylight_foliage = name, foliage
+        if skylight and species in WOODLAND_BROADLEAF_FORMS and group >= DISTANT_LEAF_STEP:
+            # Only distant, unpruned crowns of the same form and season can
+            # share a coarser leaf mesh in the low-resolution light captures.
+            meshes.probe_family = probe_families.setdefault((species, form, season), object())
         yield (
             "avenue chestnut" if species == "chestnut" else species,
             group,
