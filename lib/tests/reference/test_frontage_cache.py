@@ -11,6 +11,7 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings import (
     entrance_walks,
+    entrances,
     frontage_cache,
     plinth_grade_contacts,
 )
@@ -45,6 +46,22 @@ class FrontageCacheTest(unittest.TestCase):
 
     def build(self):
         return frontage_cache.fitted_frontages(**self.args, cache=self.directory)
+
+    def test_stair_repairs_share_pavement_only_within_one_fit(self):
+        with (
+            patch.object(entrances, "_level_stair_contacts") as level,
+            patch.object(entrances, "_shared_stair_walks") as shared,
+        ):
+            entrances.frontages(**self.args)
+            first = level.call_args.args[4]()
+            self.assertIs(first, shared.call_args.args[3]())
+            points, faces = self.args["pavement"]["sidewalk"]
+            self.args["pavement"]["sidewalk"] = (points + [0, 0, .1], faces)
+            entrances.frontages(**self.args)
+            second = level.call_args.args[4]()
+        site = np.array([[0., -8.]])
+        self.assertEqual(first.heights(site)[0], 0.)
+        self.assertEqual(second.heights(site)[0], .1)
 
     def test_grading_reuses_only_unchanged_entrance_supports(self):
         contacts = plinth_grade_contacts.PlinthGradeContacts(

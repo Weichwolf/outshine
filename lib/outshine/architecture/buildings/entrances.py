@@ -1011,11 +1011,10 @@ def _fit_stair_approach(candidate, bottom, ground, routes):
     return None
 
 
-def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
+def _level_stair_contacts(fronts, candidates, forms, ground, route_ground):
     """Tie the lower riser to a level edge while retaining the public surface."""
     if ground is None:
         return
-    routes = None
     for index, candidate in candidates.items():
         front = fronts[index]
         if front.walk is not None:
@@ -1027,8 +1026,6 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
         levels = ground.height_range(edge)
         if levels is None or levels[1] - levels[0] <= SILL_MAX_STEP_M:
             continue
-        if routes is None:
-            routes = WallGround(pavement)
         bottom = forms[index].bottom
         count = int(np.ceil((bottom - front.ground) / RISER_M))
         faces = ground.index.query(area, "intersects")
@@ -1044,7 +1041,7 @@ def _level_stair_contacts(fronts, candidates, forms, ground, pavement):
             ):
                 continue
             walk = fit_entrance_walk(
-                area, start, edge, level, WALK_WIDTH_M, ground, routes, grade=grade
+                area, start, edge, level, WALK_WIDTH_M, ground, route_ground(), grade=grade
             )
             if walk is not None:
                 fronts[index] = replace(front, walk=walk, ground=level, risers=count)
@@ -1169,7 +1166,7 @@ def _inside_taper(candidate):
     return (along @ side, flare) if flare.is_valid else None
 
 
-def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms, clear):
+def _shared_stair_walks(fronts, stoops, ground, route_ground, pending_shared, forms, clear):
     """Give intersecting stair approaches one surface with all riser levels pinned."""
     ids = [i for i in stoops if fronts[i].stairs is not None]
     if ground is None or len(ids) < 2 or not any(fronts[i].walk for i in ids):
@@ -1177,7 +1174,6 @@ def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms,
     index = shapely.STRtree([fronts[i].approach for i in ids])
 
     seen = set()
-    routes = None
     for k, i in enumerate(ids):
         if k in seen or fronts[i].walk is None:
             continue
@@ -1199,10 +1195,8 @@ def _shared_stair_walks(fronts, stoops, ground, pavement, pending_shared, forms,
         area = shapely.union_all(areas, grid_size=1e-6)
         if area.geom_type != "Polygon":
             continue
-        if routes is None:
-            routes = WallGround(pavement)
         walk = _fit_court(
-            group, fronts, stoops, forms, ground, routes, area, starts, edges, clear
+            group, fronts, stoops, forms, ground, route_ground(), area, starts, edges, clear
         )
         if walk is not None:
             pending_shared.difference_update(group)
@@ -1467,6 +1461,14 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     unresolved = []
     pending_shared = set()
     footways = {name: pavement[name] for name in WALK_MATERIALS if name in pavement}
+    routes = None
+
+    def route_ground():
+        # All entrance repairs sample the same unmodified pavement.
+        nonlocal routes
+        if routes is None:
+            routes = WallGround(pavement)
+        return routes
 
     def attempts():
         for i, tall, candidate, samples in options():
@@ -1476,7 +1478,6 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             return
         occupied = shapely.STRtree([front.approach for front in result.values()])
         repaired = []
-        routes = None
 
         def repair_options():
             # Rough soil can hide an overlap until the flight depth is established.
@@ -1487,9 +1488,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         for i, tall, candidate in repair_options():
             if i in decided or candidate.direct:
                 continue
-            if routes is None:
-                routes = WallGround(pavement)
-            fit = _fit_stair_approach(candidate, forms[i].bottom, wall_ground, routes)
+            fit = _fit_stair_approach(candidate, forms[i].bottom, wall_ground, route_ground())
             if fit is not None:
                 yield i, tall, candidate, fit, None
                 if i in result:
@@ -1510,10 +1509,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             bottom = forms[i].bottom
             if not _door_clear(candidate, bottom, wall_ground):
                 continue
-            if routes is None:
-                routes = WallGround(pavement)
             walk = _level_entry_walk(
-                candidate, bottom, wall_ground, routes, landing, area
+                candidate, bottom, wall_ground, route_ground(), landing, area
             )
             if walk is not None:
                 yield i, tall, replace(candidate, approach=area), (bottom, 0, walk), None
@@ -1673,7 +1670,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         footways,
         reserved,
     )
-    _level_stair_contacts(result, stoops, forms, wall_ground, pavement)
+    _level_stair_contacts(result, stoops, forms, wall_ground, route_ground)
 
     def clear_taper(index, flare):
         if reserved.intersects(flare) or destinations.intersects(flare):
@@ -1687,7 +1684,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         )
 
     _shared_stair_walks(
-        result, stoops, wall_ground, pavement, pending_shared, forms, clear_taper
+        result, stoops, wall_ground, route_ground, pending_shared, forms, clear_taper
     )
     for i in pending_shared:
         result.pop(i, None)

@@ -225,7 +225,18 @@ class WallGround:
         self.origins = xyz[valid, 0]
         self.maximum = xyz[valid, :, 2].max(axis=1)
         self.slopes = -normals[valid, :2] / normals[valid, 2, None]
-        self.index = shapely.STRtree(shapely.polygons(xyz[valid, :, :2]))
+        xy = xyz[valid, :, :2]
+        if len(xy) >= 512 and xy.shape[1] == 3:
+            # Build one shell per triangle without intermediate LinearRing objects.
+            shells = np.arange(len(xy) + 1)
+            panels = shapely.from_ragged_array(
+                shapely.GeometryType.POLYGON,
+                np.ascontiguousarray(xy, dtype=float).reshape(-1, 2),
+                (3 * shells, shells),
+            )
+        else:
+            panels = shapely.polygons(xy)
+        self.index = shapely.STRtree(panels)
 
     def _intersection_heights(self, shape, hits, *, tolerance=0.0):
         panels = self.index.geometries[hits]

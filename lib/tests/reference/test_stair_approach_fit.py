@@ -201,7 +201,7 @@ class StairApproachFit(unittest.TestCase):
             fronts,
             candidates,
             ground,
-            pavement,
+            lambda: WallGround(pavement),
             set(),
             [SimpleNamespace(bottom=0.45)] * 2,
             lambda i, flare: not obstacle.intersects(flare),
