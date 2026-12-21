@@ -1605,11 +1605,11 @@ def filter_pane_reflection(atlas, height, focal):
 
 
 def cover_demand(
-    ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye, *, hidden_floor=None, bounds_only=False,
+    ctx, prog, target, draws, camera, wide, rear, mirrors, pane, eye, *, hidden=None, bounds_only=False,
 ):
-    """Find cover demand and leave only fully occluded draws in hidden_floor."""
-    if hidden_floor is None:
-        hidden_floor = {}
+    """Find cover demand and leave only fully occluded draws in hidden."""
+    if hidden is None:
+        hidden = {}
     horizon, solid, regional = [], [], []
     horizon_visible = False
     # Each larger window contains the preceding one, including all earlier
@@ -1630,7 +1630,7 @@ def cover_demand(
             horizon.append(batch)
         else:
             solid.append(batch)
-    if not horizon and not regional and not hidden_floor:
+    if not horizon and not regional and not hidden:
         return False, None
 
     views = [(camera, None, target.size)]
@@ -1667,29 +1667,31 @@ def cover_demand(
                 with ctx.query(samples=True) as query:
                     for batch in horizon:
                         batch.vao.render(instances=len(batch.placements))
-                # Submit every remaining floor query before reading any results.
-                # Even a single tied sample in any colour view needs the full blend.
+                # Submit all probes before reading results. A single tied
+                # sample in any colour view still needs the full material.
+                frame.depth_mask = False
                 if bounds_only:
                     # Bounds are probes, never occluders. Keep their front faces
                     # even if a mirror clips through the middle of a box.
-                    frame.depth_mask = False
                     prog["reflectionCapture"].value = False
                 queries = []
-                for batch in hidden_floor.values():
-                    with ctx.query(samples=True) as floor:
+                for batch in hidden.values():
+                    if plane is not None and batch.name in WATER_MATERIALS:
+                        continue
+                    with ctx.query(samples=True) as probe:
                         batch.vao.render(instances=len(batch.placements))
-                    queries.append((batch, floor))
-                for batch, floor in queries:
-                    if floor.samples:
-                        del hidden_floor[id(batch)]
+                    queries.append((batch, probe))
+                for batch, probe in queries:
+                    if probe.samples:
+                        del hidden[id(batch)]
                 if bounds_only:
-                    if not hidden_floor:
+                    if not hidden:
                         break
                     continue
                 if query.samples:
                     horizon_visible = True
                     window = None
-                if horizon_visible and not hidden_floor:
+                if horizon_visible and not hidden:
                     return True, None
                 if regional and window is not None:
                     if plane is not None:
@@ -1734,7 +1736,7 @@ def finish_tracks(ctx, prog, target, draws, tracks, views):
                     owners[id(probe)] = key
             if probes:
                 solid = [batch for batch in draws if id(batch) not in tracks]
-                cover_demand(ctx, prog, target, solid, *views, hidden_floor=probes, bounds_only=True)
+                cover_demand(ctx, prog, target, solid, *views, hidden=probes, bounds_only=True)
                 hidden = {owners[key] for key in probes}
     result = []
     for batch in draws:
@@ -1760,6 +1762,13 @@ def bind_visible_floor(ctx, prog, draws, pending, hidden):
         batch.vao.bind(prog["groundBlend"].location, "f", blend, "3f", stride=12)
         batch.release_views()
         draws[i] = replace(batch, attributes=(*batch.attributes, (blend, "3f", "groundBlend")))
+
+
+def needs_water_capture(draws, *, known_views, submerged, shore):
+    """Only skip transmission and water mirrors when no receiver can sample them."""
+    if not known_views or submerged is not None or (shore is not None and shore.has_film):
+        return True
+    return any(batch.name in WATER_MATERIALS for batch in draws)
 
 
 def reflection_clip(plane, pane):
@@ -2557,19 +2566,18 @@ def render(
     # discard reflection fragments based on the shore texture itself.
     shore = world.shore_appearance
     include_horizon, regional_window = True, None
-    hidden_floor = {}
+    hidden = {}
     views = m, wide if capture_wide else None, rear_view, mirrors, pane, world.eye
     known_views = not (portal_weight or (mirrors and shore is not None and shore.has_film))
     if tracks:
         draws = finish_tracks(ctx, prog, target, draws, tracks, views if known_views else None)
         tracks.clear()
     if known_views:
-        hidden_floor = {id(batch): batch for batch in draws if id(batch) in pending}
-        include_horizon, regional_window = cover_demand(
-            ctx, prog, target, draws, *views,
-            hidden_floor=hidden_floor,
-        )
-    bind_visible_floor(ctx, prog, draws, pending, hidden_floor)
+        # Glazing has a separate blended pass. Other surfaces all use
+        # the same projected geometry and log depth as the probes.
+        hidden = {id(batch): batch for batch in draws if batch.name != WINDOW_GLAZING}
+        include_horizon, regional_window = cover_demand(ctx, prog, target, draws, *views, hidden=hidden)
+    bind_visible_floor(ctx, prog, draws, pending, hidden)
     pending.clear()
     horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_window=regional_window)
     reserved = horizon_cover.reserved_size
@@ -2800,7 +2808,13 @@ def render(
             views = ()
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
     # All geometry still participated in sun, sky and spotlight shadows.
-    colour_draws = [batch for batch in draws if id(batch) not in hidden_floor]
+    colour_draws = [batch for batch in draws if id(batch) not in hidden]
+    water_visible = needs_water_capture(
+        colour_draws, known_views=known_views, submerged=world.submerged, shore=shore,
+    )
+    # Pane filtering depends on its position in the reflection atlas.
+    if not water_visible and pane is None:
+        planes = ()
     reflection, reflection_ms = capture_reflections(
         ctx, prog, colour_draws, textures, terrain_maps, world, m, planes, pane
     )
@@ -2809,7 +2823,7 @@ def render(
     refraction_start = perf_counter()
     refraction = capture_transmission(
         ctx, world, direct_sun * (cloud_sun if cloud_map is not None else 1), textures
-    )
+    ) if water_visible else None
     refraction_s = perf_counter() - refraction_start
     (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
     caustic_start = perf_counter()
