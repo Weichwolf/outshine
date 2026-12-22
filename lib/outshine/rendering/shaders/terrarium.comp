@@ -5,6 +5,8 @@ layout(local_size_x = 128) in;
 layout(std430, binding = 0) readonly buffer Tiles { float raster[]; };
 layout(std430, binding = 1) readonly buffer Sites { dvec2 world[]; };
 layout(std430, binding = 2) writeonly buffer Output { double heights[]; };
+layout(std430, binding = 3) writeonly buffer Levels { int zooms[]; };
+uniform bool reportZoom;
 uniform int count, width;
 uniform ivec2 dims;
 uniform ivec4 tiles[64];
@@ -77,4 +79,5 @@ void main() {
         height = (1.0lf - f.y) * upper + f.y * lower;
     }
     heights[i] = height;
+    if (reportZoom) zooms[i] = findMSB(side);
 }
