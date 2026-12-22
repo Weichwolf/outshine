@@ -33,6 +33,7 @@ from outshine.architecture.transport.tram_routes import (
     water_tram_links,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import compact_mesh, ordered_rows
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     PASSAGE_WIDTH_M,
@@ -902,13 +903,14 @@ def _patch_on_grid(footprint, terrain, east, north, breaks):
         return Mesh(np.empty((0, 3)), np.empty((0, 3), dtype=int))
     xy = np.concatenate(heads)
     keys = np.rint(xy.reshape(-1, 2) * PATCH_VERTEX_SCALE).astype(np.int64)
-    points, indices = np.unique(keys, axis=0, return_inverse=True)
+    first, indices = ordered_rows(keys)
+    points = keys[first]
     faces = indices.reshape(-1, 3)
     u, v = (points[faces[:, 1:]] - points[faces[:, :1]]).transpose(1, 0, 2)
     faces = faces[u[:, 0] * v[:, 1] != u[:, 1] * v[:, 0]]
-    used, inverse = np.unique(faces, return_inverse=True)
-    xy = points[used] / PATCH_VERTEX_SCALE
-    return Mesh(np.c_[xy, terrain(xy)], inverse.reshape(-1, 3))
+    points, faces = compact_mesh(points, faces, copy=False)
+    xy = points / PATCH_VERTEX_SCALE
+    return Mesh(np.c_[xy, terrain(xy)], faces)
 
 
 def _bank_grade_change(mesh, footprint, profiles):

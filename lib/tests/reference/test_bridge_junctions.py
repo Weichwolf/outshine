@@ -394,6 +394,17 @@ class BridgeJunctionTest(unittest.TestCase):
         local = {"road": (np.eye(3), np.array([[0, 1, 2]]), None)}
         self.assertIsNone(_crossing_lattice(remnant, local, (), 1.0))
 
+    def test_patch_snapping_keeps_sorted_vertices_and_drops_collapsed_corners(self):
+        xy = np.array([[2., 1.], [-1., 0.], [0., 1.], [2.0000001, 1.], [-3., 2.]])
+        faces = np.array([[0, 2, 1], [3, 0, 4], [1, 2, 3]])
+        with patch(
+            "outshine.architecture.transport.bridge_junctions.partition_ground",
+            return_value=[("head", xy, faces)],
+        ):
+            mesh = patch_mesh(box(-3, 0, 3, 3), lambda p: p[:, 0], np.zeros(2), 1.)
+        np.testing.assert_array_equal(mesh.vertices, [[-1, 0, -1], [0, 1, 0], [2, 1, 2]])
+        np.testing.assert_array_equal(mesh.triangles, [[2, 1, 0], [0, 1, 2]])
+
     def test_diagonal_patch_preserves_the_dense_mesh_with_fewer_ground_samples(self):
         centre = LineString([(0, 0), (170, 159)])
         footprint = centre.buffer(5, cap_style="flat").difference(box(71, 66, 72, 67))

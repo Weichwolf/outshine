@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.triangulation import (
+    _paired_edges,
     improve_terrain_diagonals,
     minimum_angle,
     split_edges,
@@ -67,6 +68,14 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_diagonal_candidates_keep_edge_order_and_exclude_triple_contacts(self):
+        vertices = np.zeros((7, 3))
+        faces = np.array([[3, 1, 2], [1, 3, 0], [3, 1, 4], [5, 2, 1], [2, 3, 6]], dtype=np.int32)
+        adjacent, sides = _paired_edges(vertices, faces)
+        np.testing.assert_array_equal(adjacent, [[0, 3], [0, 4]])
+        np.testing.assert_array_equal(sides, [[1, 1], [2, 0]])
+        self.assertEqual(_paired_edges(vertices, faces[:0])[0].shape, (0, 2))
 
     def test_indexed_splits_preserve_midpoints_diagonals_and_parent_order(self):
         vertices, faces = self.ground
