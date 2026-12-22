@@ -38,9 +38,11 @@ class NaturalSubstrate:
         heights = DEMHeights(self.elevation)
         return self._fractions(lat, lon, *sample_grade(heights, lat, lon, SUBSTRATE_PROBE_M))
 
-    def sample_with_site(self, lat, lon, slope_m, landform_m):
-        """Sample the same normalized positions for woodland and substrate."""
-        site, grade = site_and_grade(DEMHeights(self.elevation), lat, lon, slope_m, landform_m, SUBSTRATE_PROBE_M)
+    def sample_with_site(self, lat, lon, slope_m, landform_m, *, site_datum=None):
+        """Sample the same normalized positions for vegetation and substrate."""
+        site, grade = site_and_grade(
+            DEMHeights(self.elevation), lat, lon, slope_m, landform_m, SUBSTRATE_PROBE_M, site_datum=site_datum,
+        )
         return site, self._fractions(lat, lon, *grade)
 
     def _fractions(self, lat, lon, height, grade, hollow):

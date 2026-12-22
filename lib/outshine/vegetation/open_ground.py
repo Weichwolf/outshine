@@ -565,7 +565,18 @@ class OpenGroundHabitat:
         longitude = (longitude + 180) % 360 - 180
 
         probe = self._probe_heights if self.height_at is not None else DEMHeights(self.field_elevation, self.source)
-        site = sample_site(probe, latitude, longitude, SLOPE_PROBE_M, landform_m=LANDFORM_PROBE_M)
+        if (
+            self.height_at is None and type(self.field_elevation) is Elevation and self.field_elevation.detail is None
+            and type(self.substrate) is NaturalSubstrate and self.substrate.elevation is self.field_elevation
+            and probe.can_share_probes(latitude, longitude, max(SLOPE_PROBE_M, LANDFORM_PROBE_M))
+            and np.array_equal(longitude, (longitude + 180) % 360 - 180)
+        ):
+            site, minerals = self.substrate.sample_with_site(
+                latitude, longitude, SLOPE_PROBE_M, LANDFORM_PROBE_M, site_datum=self.source.datum,
+            )
+        else:
+            site = sample_site(probe, latitude, longitude, SLOPE_PROBE_M, landform_m=LANDFORM_PROBE_M)
+            minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
         height = site.height
         hollow = np.clip(site.hollow_m / 2.4, -1, 1)
         shelter = np.clip(site.shelter_m / 4.0, -1, 1)
@@ -583,7 +594,6 @@ class OpenGroundHabitat:
         occupancy = smoothstep(np.clip((establishment - 0.28) / 0.53, 0, 1))
 
         rootable = 1 - smoothstep(np.clip((site.grade - 0.29) / 0.72, 0, 1))
-        minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
         if minerals is not None:
             rootable *= 1 - minerals @ np.array((0.56, 0.23))
         wet = np.zeros(len(xy), dtype=bool) if dry else self.water_mask(xy)

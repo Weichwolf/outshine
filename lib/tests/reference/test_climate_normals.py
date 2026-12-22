@@ -161,6 +161,37 @@ class ClimateNormalsTests(unittest.TestCase):
         for a, b in zip(actual, expected, strict=True):
             np.testing.assert_array_equal(a, b, strict=True)
 
+    def test_open_ground_shares_only_compatible_absolute_and_local_probes(self):
+        def terrain():
+            dem = Elevation([])
+
+            def heights(lat, lon, *, allow_missing):
+                z = 421. + 46. * np.sin(np.deg2rad(lat * 27000)) + 14. * np.cos(np.deg2rad(lon * 60000))
+                return z, None
+
+            dem.sample_with_zoom = Mock(side_effect=heights)
+            return dem
+
+        xy = np.random.default_rng(17).uniform(-150, 150, (4100, 2))
+        for lat, lon, shared in ((47., -112., True), (0., 0., False), (-27., 179.999, False)):
+            frame = LocalMetricFrame(lat, lon, 529.123456789, tuple(metres_at(lat)))
+            dem = terrain()
+
+            def sample(substrate, frame=frame, dem=dem):
+                return OpenGroundHabitat(
+                    frame, None, shapely.Polygon(), 17, 7, substrate=NaturalSubstrate(substrate, 17),
+                    field_elevation=dem,
+                ).sample(xy)
+
+            expected = sample(terrain())
+            dem.sample_with_zoom.reset_mock()
+            actual = sample(dem)
+            widths = [call.args[0].shape[1] for call in dem.sample_with_zoom.call_args_list]
+            self.assertEqual(widths, [13, 4] if shared else [9, 5, 4])
+            self.assertGreater(np.ptp(actual.minerals), 0.)
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+
     def test_woodland_keeps_detail_provider_probe_groups_separate(self):
         widths = []
 

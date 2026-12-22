@@ -72,6 +72,28 @@ class ElevationComputeTest(unittest.TestCase):
             np.testing.assert_array_equal(a, b, strict=True)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_column_order_projects_only_distinct_parallels_and_restores_probe_order(self):
+        from outshine.sources.tiles import _mercator_y
+        from outshine.terrain.site import DEMHeights, site_and_grade
+
+        dem = Elevation([])
+        tile = (0, 0, 0)
+        dem.receipts[tile] = {}
+        raster = np.arange(128 * 128, dtype=np.float32).reshape(128, 128)
+        raster.flags.writeable = False
+        dem._rasters[tile] = raster
+        lat = np.tile(np.linspace(-60., 60., 73), 80)
+        lon = np.repeat(np.linspace(-100., 100., 80), 73)
+        lat[-1] = 63.
+        args = DEMHeights(dem), lat, lon, 140., 380., 22.
+        expected = site_and_grade(*args)
+        with self.compute(self.context()), patch("outshine.terrain.site._mercator_y", wraps=_mercator_y) as project:
+            actual = site_and_grade(*args)
+            project.assert_called_once()
+            self.assertEqual(project.call_args.args[0].shape, (74, 7))
+        for a, b in zip(actual[0] + actual[1], expected[0] + expected[1], strict=True):
+            np.testing.assert_array_equal(a, b, strict=True)
+
     def test_three_probe_radii_share_one_centre_across_tiles_and_missing_taps(self):
         from outshine.terrain.site import (
             DEMHeights,
