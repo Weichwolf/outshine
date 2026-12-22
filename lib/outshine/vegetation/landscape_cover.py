@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 from outshine.geometry.polygons import mesh_footprint
 from outshine.geometry.raster import paint_cells
-from outshine.materials.palette import SURFACES
+from outshine.materials.palette import SURFACES, WALK_COVER
 from outshine.sources.habitat_grid import CELLS_PER_DEGREE
 from outshine.terrain.granodiorite import (
     BEDROCK,
@@ -520,7 +520,7 @@ def open_ground_landscape(
     if not any(grid[..., 3].any() for grid in (coarse, fine, intermediate)):
         return None
     materials = frozenset((
-        "ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS, *woodland_materials,
+        "ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS, *woodland_materials, *WALK_COVER,
     ))
     if track_regrowth is not None:
         materials |= {NATIVE_ROAD}

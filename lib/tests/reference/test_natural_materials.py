@@ -83,7 +83,7 @@ from outshine.terrain.coastal_granite import (
     tidal_weathering,
 )
 from outshine.terrain.exposure import PolygonExposure
-from outshine.terrain.forest_roadside import ROADSIDE_AGGREGATE
+from outshine.terrain.forest_roadside import ROADSIDE_AGGREGATE, WALK_DUST_FRACTION
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -1418,6 +1418,13 @@ class NaturalMaterialsTest(unittest.TestCase):
             return detail.pixels[row, column, 3]
 
         near = open_ground_landscape(habitat, near_eye, reserved, exclude)
+        for finish in ("sidewalk", "paving"):
+            self.assertIn(finish, near.materials)
+            slope, offset = LANDSCAPE_BLEND[finish]
+            dust = WALK_DUST_FRACTION * np.array([1, 5 / 6, 2 / 3, 0.5, 0])
+            np.testing.assert_allclose(
+                np.clip(slope * dust + offset, 0, 1), [1, 0.5, 0, 0, 0], atol=1e-6,
+            )
         buried = open_ground_landscape(habitat, near_eye, reserved, exclude, snow_depth_m=0.065)
         routes = MeshBuffers()
         routes["unpaved road"] = ground(-14, -10)
