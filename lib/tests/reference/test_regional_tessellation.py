@@ -525,13 +525,23 @@ class RegionalTessellationTest(unittest.TestCase):
         vertices, quads = lattice(np.arange(-20, 21, 10), np.arange(270, 311, 10), channel)
         faces = terrain_triangles(quads)
         view = TerrainProjection.from_view(np.array([0, 0, 20]), direction(0, -4), 480)
+        probes = []
+
+        def sample(xy):
+            probes.append(xy.copy())
+            return channel(xy)
+
         refined, cells, _ = refine_regional_triangles(
             vertices, faces, np.zeros(len(faces), dtype=int), np.ones(len(faces), dtype=bool),
-            channel, view,
+            sample, view,
         )
         points = np.column_stack((np.arange(-15, 16, 10), np.full(4, 290.0)))
         height = indexed_surface_elevations((refined, cells))
         np.testing.assert_allclose(height(points), channel(points), atol=1e-8)
+        # The short edges across the channel become longest edges after
+        # bisection. Their physical heights were already sampled in look-ahead.
+        for point in points:
+            self.assertEqual(np.all(np.concatenate(probes) == point, axis=1).sum(), 1)
         # The first split opens the way for the channel without moving a
         # midpoint that is still within the direct error tolerance.
         np.testing.assert_allclose(height(np.array([[5., 285.]])), 0.0, atol=1e-8)
