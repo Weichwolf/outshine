@@ -25,6 +25,7 @@ from outshine.architecture.buildings.entrances import (
     DOOR_HEIGHT_M,
     WALK_WIDTH_M,
     Frontage,
+    _direct_sills,
     _entry_ground,
     _entry_strip,
     _entry_use,
@@ -495,7 +496,10 @@ class LowFacadeTest(unittest.TestCase):
             points = [(-2, south, height), (2, south, height), (2, 8, height), (-2, 8, height)]
             return WallGround({"ground": (points, [[0, 1, 2], [0, 2, 3]])})
 
-        with patch("outshine.architecture.buildings.entrance_walks.patch_mesh", side_effect=AssertionError):
+        with (
+            patch("outshine.architecture.buildings.entrance_walks.patch_mesh", side_effect=AssertionError),
+            patch.object(WallGround, "height_range", side_effect=AssertionError),
+        ):
             walk = fit_entrance_walk(
                 shapely.box(-1, 0, 1, 6),
                 shapely.box(-1, 0, 1, 1),
@@ -503,6 +507,23 @@ class LowFacadeTest(unittest.TestCase):
                 0, WALK_WIDTH_M, plane(-2, 0), plane(4, 1),
             )
         self.assertIsNone(walk)
+
+    def test_sill_batch_preserves_each_depth_and_rejects_only_unsupported_or_steep_doors(self):
+        def door(x, depth):
+            return SimpleNamespace(
+                point=np.array([x, 0.]), axis=np.array([1., 0.]),
+                normal=np.array([0., 1.]), tie=np.array([x, depth]),
+            )
+
+        def heights(xy):
+            x, y = xy.T
+            z = np.where(x < 5, 0., 0.01)
+            z[(x > 5) & (y > 1)] = -np.inf
+            z[x > 25] = 0.5 * y[x > 25]
+            return z
+
+        doors = [door(0, 1.2), door(10, 1.2), door(20, 0.72), door(30, 0.72)]
+        self.assertEqual(_direct_sills(doors, [heights], np.zeros(4)), [0., None, 0.01, None])
 
     def test_landing_probes_resolve_mixed_flights_in_door_order(self):
         probes = []
@@ -517,7 +538,7 @@ class LowFacadeTest(unittest.TestCase):
             np.array([1., 0.]), np.array([0., 1.]), 0., SimpleNamespace(heights=heights),
         )
         np.testing.assert_array_equal(depths, [APPROACH_DEPTH_M, _flight_depth(13), APPROACH_DEPTH_M])
-        self.assertEqual(probes, [[0, 1, 2], [1, 2]])
+        self.assertEqual(probes, [[0, 1, 2], [1, 2], [1, 2]])
 
     def test_entrance_screen_keeps_detours_and_pairs_seam_levels_with_runs(self):
         landing = shapely.box(-1, -1, 1, 1)

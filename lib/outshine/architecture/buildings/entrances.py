@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from itertools import count as integers
-from itertools import pairwise, product, takewhile
+from itertools import groupby, pairwise, product, takewhile
 from math import floor
 
 import numpy as np
@@ -271,7 +271,7 @@ def _landing_depths(points, axis, normal, bottom, ground):
     across = np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
     split = FLIGHT_RISERS - 3
     pending = np.arange(len(points))
-    for first, runs in ((4, _RUNS[:split]), (FLIGHT_RISERS + 1, _RUNS[split:])):
+    for first, runs in ((4, _RUNS[:1]), (5, _RUNS[1:split]), (FLIGHT_RISERS + 1, _RUNS[split:])):
         if not len(pending):
             break
         ends = points[pending, None] + np.outer(runs, normal)
@@ -623,35 +623,35 @@ def _entry_ground(candidate, support):
     return float(z[:3].max())
 
 
-def _direct_sill(candidate, samples, bottom):
-    depth = (candidate.tie - candidate.point) @ candidate.normal
-    along = np.linspace(CONTACT_TOLERANCE_M, depth, 4)
+def _direct_sills(candidates, samples, bottoms):
+    """Probe ranked thresholds together on the same unmodified pavement."""
+    points = np.array([c.point for c in candidates])
+    normal = np.array([c.normal for c in candidates])
+    axis = np.array([c.axis for c in candidates])
+    depth = np.array([(c.tie - c.point) @ c.normal for c in candidates])
+    along = np.linspace(CONTACT_TOLERANCE_M, depth, 4, axis=1)
     across = np.linspace(-DOOR_WIDTH_M / 2, DOOR_WIDTH_M / 2, 5)
-    points = (
-        candidate.point
-        + along[:, None, None] * candidate.normal
-        + across[None, :, None] * candidate.axis
+    probes = (
+        points[:, None, None]
+        + along[:, :, None, None] * normal[:, None, None]
+        + across[None, :, None] * axis[:, None, None]
     )
-    heights = np.maximum.reduce([sample(points.reshape(-1, 2)) for sample in samples])
-    heights = heights.reshape(len(along), len(across))
-    if not np.isfinite(heights).all():
-        return None
-    sill = max(bottom, float(heights[0].max()))
-    if (
-        sill - bottom > ENTRY_RAMP_M * MAXIMUM_GRADE
-        or sill - heights[0].min() > SILL_MAX_STEP_M
-        or np.max(abs(np.diff(heights, axis=0))) > MAXIMUM_GRADE * (along[1] - along[0])
-        or np.max(abs(np.diff(heights, axis=1)))
-        > MAXIMUM_GRADE * (across[1] - across[0])
-    ):
-        return None
-    return sill
+    xy = probes.reshape(-1, 2)
+    heights = np.maximum.reduce([sample(xy) for sample in samples]).reshape(len(points), 4, 5)
+    finite = np.isfinite(heights).all(axis=(1, 2))
+    heights[~finite] = 0
+    sill = np.maximum(bottoms, heights[:, 0].max(axis=1))
+    valid = (
+        finite
+        & (sill - bottoms <= ENTRY_RAMP_M * MAXIMUM_GRADE)
+        & (sill - heights[:, 0].min(axis=1) <= SILL_MAX_STEP_M)
+        & (np.max(abs(np.diff(heights, axis=1)), axis=(1, 2)) <= MAXIMUM_GRADE * (along[:, 1] - along[:, 0]))
+        & (np.max(abs(np.diff(heights, axis=2)), axis=(1, 2)) <= MAXIMUM_GRADE * (across[1] - across[0]))
+    )
+    return [float(z) if ok else None for z, ok in zip(sill, valid, strict=True)]
 
 
-def _paving_sill(candidate, samples, bottom, support):
-    sill = _direct_sill(candidate, samples, bottom)
-    if sill is None:
-        return None
+def _paving_sill(candidate, samples, sill, support):
     indices = support.index.query(candidate.approach, "intersects")
     panels = support.index.geometries[indices]
     covered = shapely.intersection(panels, candidate.approach)
@@ -1414,9 +1414,23 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             return
         support = _entry_support(rows, [*walks, *roads, *soil])
         walk_support = support[:len(walks)]
-        for i, tall, candidate in rows:
-            direct = candidate.direct and not candidate.pave_landing
-            yield i, tall, candidate, walk_support if direct else support
+        for (direct, pave), group in groupby(rows, key=lambda row: (row[2].direct, row[2].pave_landing)):
+            if not direct:
+                for i, tall, candidate in group:
+                    yield i, tall, candidate, support, None
+                continue
+            samples = support if pave else walk_support
+            # Bound speculative work as earlier doors settle each building.
+            group = list(group)
+            for start in range(0, len(group), 32):
+                batch = [row for row in group[start:start + 32] if row[0] not in decided]
+                if not batch:
+                    continue
+                bottoms = np.array([forms[i].bottom for i, _, _ in batch])
+                sills = _direct_sills([row[2] for row in batch], samples, bottoms)
+                for (i, tall, candidate), sill in zip(batch, sills, strict=True):
+                    if sill is not None:
+                        yield i, tall, candidate, samples, sill
 
     def options():
         yield from supported(preferred)
@@ -1437,7 +1451,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         for i, tall, candidate in shifted_options(conflicts):
             if retry_support is None:
                 retry_support = [indexed_surface_elevations(mesh) for mesh in (*walks, *roads, *soil)]
-            yield i, tall, candidate, retry_support
+            yield i, tall, candidate, retry_support, None
 
     def shifted_options(indices):
         # Retry only the offsets collected during overlap checks.
@@ -1471,8 +1485,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         return routes
 
     def attempts():
-        for i, tall, candidate, samples in options():
-            yield i, tall, candidate, None, samples
+        for i, tall, candidate, samples, sill in options():
+            yield i, tall, candidate, None, samples, sill
         # Preserve every accepted route before cutting into the soil.
         if not unresolved or not pavement:
             return
@@ -1490,7 +1504,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 continue
             fit = _fit_stair_approach(candidate, forms[i].bottom, wall_ground, route_ground())
             if fit is not None:
-                yield i, tall, candidate, fit, None
+                yield i, tall, candidate, fit, None, None
                 if i in result:
                     repaired.append(candidate.approach)
 
@@ -1513,13 +1527,13 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                 candidate, bottom, wall_ground, route_ground(), landing, area
             )
             if walk is not None:
-                yield i, tall, replace(candidate, approach=area), (bottom, 0, walk), None
+                yield i, tall, replace(candidate, approach=area), (bottom, 0, walk), None, None
                 if i in result:
                     repaired.append(area)
 
     occupied_cells = {}
     raised_areas = {}
-    for i, tall, candidate, repair, support in attempts():
+    for i, tall, candidate, repair, support, sill in attempts():
         if i in decided:
             continue
         side, station = candidate.side, candidate.station
@@ -1530,11 +1544,8 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ground_z, risers, walk = repair
             sill = bottom if risers == 0 else None
         elif candidate.direct:
-            sill = (
-                _paving_sill(candidate, support, bottom, paving_support)
-                if candidate.pave_landing
-                else _direct_sill(candidate, support, bottom)
-            )
+            if candidate.pave_landing:
+                sill = _paving_sill(candidate, support, sill, paving_support)
             if sill is None:
                 continue
             ground_z = sill

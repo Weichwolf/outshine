@@ -252,13 +252,11 @@ def fit_entrance_walk(
         shapely.length(ties) < width - tol
     ):
         return None
-    # On an oblique tie the highest point need not have the shortest run.
-    # Let the triangle constraints test each rise at its actual position.
-    if walk.height_range(contact) is None:
-        return None
-
     native_pieces = _contact_profiles(walk, contact)
     if not additional_landings and _steep_tie(footprint, landing, level, walk, native_pieces, grade):
+        return None
+    # A failed rise bound needs no pavement union or height extrema.
+    if walk.height_range(contact) is None:
         return None
     sections = shapely.get_parts(native_pieces)
     breaks = sections[shapely.get_type_id(sections) == 1]
