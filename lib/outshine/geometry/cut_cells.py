@@ -5,6 +5,7 @@ import shapely
 
 from outshine.geometry.cut_nodes import CutRings, cut_nodes
 from outshine.geometry.cut_samples import CutSamples, check_islands
+from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.triangle_projection import _simple_pentagons, simple_quads
 
 SHORT_CYCLE = 8
@@ -182,7 +183,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     """Trace the remaining cycles in logarithmic passes over unresolved rays."""
     edges = np.flatnonzero(owner < 0)
     if len(edges) <= SHORT_CYCLE:
-        return edges, False
+        return edges, False, None
     # Completed faces are whole cycles. Reindex the remaining permutation
     # locally and double the covered span until each edge sees its first ray.
     jump = np.searchsorted(edges, successor[edges])
@@ -206,12 +207,15 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     # Every simple walk with at least two rays gets a shell test, here
     # or in _short_faces. A one-ray loop or repeated node can still hide
     # a bounded face, so keep those networks on the polygonizer path.
-    simple = not repeated.any() and not np.any(counts == 1)
-    counts[head[order[1:][repeated]]] = 0
+    uncertain = counts == 1
+    uncertain[head[order[1:][repeated]]] = True
+    simple = not uncertain.any()
+    walks = (edges, head, uncertain)
+    counts[uncertain] = 0
     counts[counts <= SHORT_CYCLE] = 0
     heads = np.flatnonzero(counts)
     if not len(heads):
-        return witnesses, simple
+        return witnesses, simple, walks
     # Each distance runs forward to the first ray, so reverse it within
     # the cycle to recover the exact directed edge order.
     ends = counts.cumsum()
@@ -225,7 +229,46 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     polygons[first] = faces[shell]
     accepted = np.repeat(shell, counts[heads])
     owner[paths[accepted]] = np.repeat(first, counts[heads[shell]])
-    return witnesses[owner[witnesses] < 0], simple
+    return witnesses[owner[witnesses] < 0], simple, walks
+
+
+def _exterior_rays(xy, start, lengths, points, walks, nested):
+    """Exclude exterior walks only when they cannot be holes in another face."""
+    edges, head, uncertain = walks
+    boxes = shapely.bounds(nested)
+    rows = np.flatnonzero(uncertain[head])
+    if len(rows):
+        # Include bends between graph nodes in each walk's envelope.
+        groups = head[rows]
+        order = np.argsort(groups)
+        first = np.r_[0, np.flatnonzero(np.diff(groups[order])) + 1]
+        rays = edges[rows[order]]
+        coords, offsets = _walk_coordinates(xy, start, rays, lengths[rays] + 1)
+        starts = offsets[first]
+        # Bounded walks are clockwise. Both traversals of a bridge cancel
+        # in the signed area. Keep narrow or cancelling walks for GEOS.
+        x, y = coords.T
+        cross = x * np.roll(y, -1) - y * np.roll(x, -1)
+        cross[offsets[1:] - 1] = 0
+        area = np.add.reduceat(cross, starts)
+        count = np.diff(np.r_[starts, len(coords)])
+        error = 8 * np.finfo(float).eps * max(1., abs(coords).max())**2 * count**2
+        bounded = ~(area > error)
+        if bounded.any():
+            low = np.minimum.reduceat(coords, starts, axis=0)[bounded]
+            high = np.maximum.reduceat(coords, starts, axis=0)[bounded]
+            boxes = np.vstack((boxes, np.column_stack((low, high))))
+    # A detached component inside a shell has its entire exterior in
+    # that shell's envelope. One witness per walk is sufficient.
+    if not len(boxes):
+        return edges
+    roots = np.flatnonzero(head == np.arange(len(edges)))
+    pairs = PointGrid(points[edges[roots]]).pairs(boxes[:, :2], boxes[:, 2:])
+    if pairs is None:
+        return None
+    needed = np.zeros(len(edges), dtype=bool)
+    needed[roots[pairs[1]]] = True
+    return edges[~needed[head]]
 
 
 def _residual_lines(xy, start, lengths, node, edges):
@@ -307,9 +350,10 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     lengths = np.repeat(sizes - 1, 2)
     batches = [] if compact else None
     polygons, owner = _short_faces(xy, start, lengths, successor, node, batches)
-    witnesses, simple = _long_faces(xy, start, lengths, successor, node, polygons, owner)
+    witnesses, simple, walks = _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
     heads = np.flatnonzero(active)
+    nested = polygons[:0]
     # A disconnected island inside a shell needs GEOS hole assignment.
     if len(witnesses) > 1:
         if batches:
@@ -320,14 +364,21 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
         if len(rows):
             simple = False
             active[heads[rows]] = False
+            nested = polygons[heads[rows]]
     # With no nested components all remaining simple walks are exteriors.
     # Polygonizing them would only reconstruct perimeters of accepted cells.
     if simple:
         return CutSamples.assemble(batches, active, polygons) if batches else polygons[active]
     fast = (owner >= 0) & active[owner]
-    # Removing only edges shared by two completed faces preserves every
-    # remaining face. Ignore the new perimeters around groups of fast faces.
-    keep = ~fast.reshape(-1, 2).all(axis=1)
+    # Remove a line only if neither direction can bound a missing face.
+    covered = fast.copy()
+    if walks is not None and len(walks[0]) >= 512:
+        outside = _exterior_rays(xy, start, lengths, points, walks, nested)
+        if outside is not None:
+            covered[outside] = True
+    keep = ~covered.reshape(-1, 2).all(axis=1)
+    if not keep.any():
+        return CutSamples.assemble(batches, active, polygons) if batches else polygons[active]
     rays = np.flatnonzero(np.repeat(keep, 2))
     chains = None
     if lines is None and len(rays) >= 1024:
