@@ -273,23 +273,29 @@ class SurfaceSampler:
         )
         reasons = np.full(len(xy), "outside_surface", dtype="U32")
         used, begin, batches = 0, 0, 0
-        while begin < len(xy) and len(self.mesh.triangles):
-            count = min(
-                256,
-                (max_candidates - used) // len(self.mesh.triangles),
-                len(xy) - begin,
-            )
-            if not count:
-                reasons[begin:] = "candidate_budget_exhausted"
-                break
-            pairs = self._pairs(xy[begin : begin + count])
-            used += pairs.shape[1]
-            batches += 1
-            if pairs.shape[1]:
-                chosen, heights, valid = self._contacts(
-                    xy[begin : begin + count], pairs
-                )
-                rows, owners = chosen[0] + begin, chosen[1]
+        # Bound GEOS output before each query. Resolve the much smaller
+        # actual hit sets together, without splitting any point's contacts.
+        face_count = len(self.mesh.triangles)
+        while begin < len(xy) and face_count:
+            pending = []
+            before = used
+            while begin < len(xy) and used - before < 4096:
+                count = min(256, (max_candidates - used) // face_count, len(xy) - begin)
+                if not count:
+                    reasons[begin:] = "candidate_budget_exhausted"
+                    begin = len(xy)
+                    break
+                pairs = self._pairs(xy[begin : begin + count])
+                used += pairs.shape[1]
+                batches += 1
+                if pairs.shape[1]:
+                    pairs[0] += begin
+                    pending.append(pairs)
+                begin += count
+            if pending:
+                hits = pending[0] if len(pending) == 1 else np.concatenate(pending, axis=1)
+                chosen, heights, valid = self._contacts(xy, hits)
+                rows, owners = chosen
                 reasons[rows] = "ambiguous_projected_contact"
                 rows, owners, heights = rows[valid], owners[valid], heights[valid]
                 points[rows, 2], normals[rows], faces[rows], reasons[rows] = (
@@ -298,7 +304,6 @@ class SurfaceSampler:
                     owners,
                     "",
                 )
-            begin += count
         report = {
             "queries": len(xy),
             "candidates": used,
