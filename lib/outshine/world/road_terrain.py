@@ -105,6 +105,27 @@ class TerrainTile:
     height: np.ndarray
     street_adjusted: bool = False
 
+    def __getitem__(self, indices):
+        """Read flat lattice indices from an already fitted tile."""
+        return self.height.ravel()[indices]
+
+
+@dataclass(frozen=True, slots=True)
+class _CrownedTile:
+    longitude: np.ndarray
+    latitude: np.ndarray
+    surface: CrownSurface
+    tile: tuple
+    patch: CrownPatch
+
+    @property
+    def height(self):
+        return self.surface.fit(self.tile, self.patch)
+
+    def __getitem__(self, indices):
+        """Resolve flat lattice indices for a crop or a group of building contacts."""
+        return self.surface.fit(self.tile, self.patch, indices)
+
 
 def _geography(tile):
     stations = np.arange(CELLS_PER_TILE + 1, dtype=float)
@@ -859,9 +880,7 @@ class RoadTerrain:
                 self.tiles[tile] = None
             else:
                 longitude, latitude, _ = self.prepared[tile]
-                self.tiles[tile] = TerrainTile(
-                    longitude, latitude, self.crowns.fit(tile, patch)
-                )
+                self.tiles[tile] = _CrownedTile(longitude, latitude, self.crowns, tile, patch)
         return self.tiles[tile]
 
     def ground_height(self, points):
@@ -885,7 +904,7 @@ class RoadTerrain:
                     lattice_height(
                         tile.longitude,
                         tile.latitude,
-                        tile.height.ravel(),
+                        tile,
                         np.column_stack((lon[mask], lat[mask])),
                     )
                     - source.datum
@@ -927,11 +946,24 @@ class RoadTerrain:
         )
         east = source.metric(lon, np.full(len(lon), source.lat))[:, 0]
         north = (lat - source.lat) * source.metres[1]
-        zs = [
-            np.hstack([p.height[:, :-1] for p in row[:-1]] + [row[-1].height])
-            for row in strips
-        ]
-        height = np.vstack([z[:-1] for z in zs[:-1]] + zs[-1:])
         west, south, east_limit, north_limit = bounds
         x, y = _enclosing(east, west, east_limit), _enclosing(north, south, north_limit)
-        return lattice(east[x], north[y], height[y, x] - source.datum)
+
+        def samples(window, count):
+            # Assign each shared line to the tile east or north of it.
+            # Only the last tile owns its far endpoint.
+            for i in range(count):
+                offset = i * CELLS_PER_TILE
+                stop = CELLS_PER_TILE + (i == count - 1)
+                yield np.arange(max(0, window.start - offset), min(stop, window.stop - offset))
+
+        columns = tuple(samples(x, len(first)))
+        rows = samples(y, len(strips))
+        height = np.block([
+            [
+                tile[j[:, None] * (CELLS_PER_TILE + 1) + i]
+                for tile, i in zip(strip, columns, strict=True) if len(i)
+            ]
+            for strip, j in zip(strips, rows, strict=True) if len(j)
+        ])
+        return lattice(east[x], north[y], height - source.datum)

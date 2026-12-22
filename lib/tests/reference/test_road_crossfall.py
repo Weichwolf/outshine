@@ -247,6 +247,46 @@ class RoadCrossfallTest(unittest.TestCase):
 
 
 class CrownSurfaceTest(unittest.TestCase):
+    def test_requested_vertices_expand_only_their_connected_components(self):
+        west, east = (2, 1, 1), (2, 2, 1)
+        zero = np.zeros((3, 3))
+        target = zero.copy()
+        target[1, :] = 1
+        left = CrownPatch(
+            zero, target,
+            CrownConstraints(
+                np.array([[3, 4, 5]]), np.array([[0., -1., 1.]]),
+                np.array([-.2]), np.array([.2]),
+            ),
+        )
+        target = zero.copy()
+        target[1, 0] = 1
+        right = CrownPatch(
+            zero, target,
+            CrownConstraints(
+                np.array([[3, 4, 5]]), np.array([[1., 0., 0.]]),
+                np.array([-.3]), np.array([.3]),
+            ),
+        )
+        patches = {west: left, east: right}
+        expected = CrownSurface(4, 2, patches.get).fit(west, left)
+        visited = set()
+
+        def fetch(key):
+            visited.add(key)
+            return patches.get(key)
+
+        surface = CrownSurface(4, 2, fetch)
+        # The requested centre depends on the east seam. The independent
+        # western border should wait for a later request reaching that side.
+        indices = np.array([[4, 4], [1, 7]])
+        result = surface.fit(west, left, indices)
+        np.testing.assert_array_equal(result, expected.ravel()[indices])
+        self.assertAlmostEqual(result[0, 0], .5)
+        self.assertEqual(visited, {west, east})
+        np.testing.assert_array_equal(surface.fit(west, left), expected)
+        self.assertIn((2, 0, 1), visited)
+
     def test_opposite_tiles_fit_one_shared_height_and_preserve_both_slopes(self):
         zero = np.zeros((3, 3))
         left_target = zero.copy()
