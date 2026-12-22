@@ -6,7 +6,7 @@ layout(std430, binding = 1) readonly buffer Offsets { int offsets[]; };
 layout(std430, binding = 2) readonly buffer Indices { int indices[]; };
 layout(std430, binding = 3) readonly buffer Starts { ivec2 starts[]; };
 layout(std430, binding = 4) writeonly buffer Output { double values[]; };
-layout(std430, binding = 5) writeonly buffer Heights { float heights[]; };
+layout(std430, binding = 5) buffer Heights { int retries; float heights[]; };
 uniform ivec2 dims, first;
 uniform dvec2 origin;
 uniform double pitch, radiusSquared;
@@ -53,7 +53,17 @@ void main() {
     }
     int index = p.y * dims.x + p.x;
     if (resolveHeight) {
-        heights[index] = canopyHeight(depth, moment);
+        float h = canopyHeight(depth, moment);
+        heights[index] = h;
+        if (isnan(h)) {
+            // Retain the original sums only where float rounding is ambiguous.
+            int slot = 3 * atomicAdd(retries, 1);
+            if (slot + 2 < values.length()) {
+                values[slot] = double(index);
+                values[slot + 1] = depth;
+                values[slot + 2] = moment;
+            }
+        }
         return;
     }
     values[index] = depth;

@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 
 import moderngl
 import numpy as np
+from scipy.sparse import csc_array
 
 from outshine.colour import V_LUMA
 from outshine.geometry.geodesy import ECCENTRICITY_SQUARED, axes, ecef
@@ -28,7 +29,7 @@ from outshine.vegetation._cell_streams import (
     site_draw_kernel,
 )
 from outshine.vegetation.bryophytes import MOSS_MAT
-from outshine.vegetation.canopy_footprint import crown_grid_kernel
+from outshine.vegetation.canopy_footprint import _resolved_height, crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
 from outshine.vegetation.plant_sites import pattern_kernel
 from outshine.vegetation.woodland_habitat import (
@@ -289,11 +290,14 @@ class CanopyCompute:
         x, y = (start // block).T
         keys = (y + 1) * stride + x + 1
         bins = (keys[:, None] + np.array([0, 1, stride, stride + 1], dtype=np.int32)).ravel()
-        offsets = np.empty((rows + 2) * stride + 1, dtype=np.int32)
-        offsets[0] = 0
-        np.cumsum(np.bincount(bins, minlength=len(offsets) - 1), out=offsets[1:])
-        indices = np.argsort(bins, kind="stable").astype(np.int32)
-        indices //= 4
+        # Each column lists a root's four blocks. Transpose the adjacency
+        # into ordered root lists by counting entries, without sorting keys.
+        columns = np.arange(0, bins.size + 1, 4, dtype=np.int32)
+        blocks = csc_array(
+            (np.ones(bins.size, dtype=bool), bins, columns),
+            shape=((rows + 2) * stride, len(roots)),
+        ).tocsr()
+        offsets, indices = blocks.indptr, blocks.indices
         crowns = _positions(roots)
         crowns[:, 2] = area * (3 / (np.pi * radius**2))
         if height is not None:
@@ -313,18 +317,30 @@ class CanopyCompute:
         program["metric"].value = (1., 0., 0., 1.) if metric is None else tuple(metric.ravel())
         program["withHeight"].value = height is not None
         program["resolveHeight"].value = resolve
-        result = np.empty(count, np.float32) if resolve else np.empty((channels, count))
+        result = np.empty(count + 1, np.float32) if resolve else np.empty((channels, count))
         with ExitStack() as batch:
             for slot, data in enumerate((crowns, offsets[stride + 1:], indices, start)):
                 self._buffer(batch, data=data).bind_to_storage_buffer(slot)
             output = self._buffer(batch, reserve=result.nbytes)
             output.bind_to_storage_buffer(5 if resolve else 4)
+            if resolve:
+                output.write(bytes(4))  # Atomic retry count before the heights.
+                retries = np.empty((64, 3))
+                sums = self._buffer(batch, reserve=retries.nbytes)
+                sums.bind_to_storage_buffer(4)
             program.run(*((size + 7) // 8))
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
             output.read_into(result)
-        if resolve:
-            # Retry ambiguous float32 rounding through the original double moments.
-            return result if np.isfinite(result).all() else None
+            if resolve:
+                count = result.view(np.int32)[0]
+                if count > len(retries):
+                    return None  # Recompute full moments for a pathological tile.
+                heights = result[1:]
+                if count:
+                    sums.read_into(retries, size=int(count) * retries.strides[0])
+                    indices, depth, moment = retries[:count].T
+                    heights[indices.astype(int)] = _resolved_height(depth, moment)
+                return heights if np.isfinite(heights).all() else None
         return result[0], result[1] if height is not None else None
 
     def crown_sky(self, height, pad, pitch, direction=None):
