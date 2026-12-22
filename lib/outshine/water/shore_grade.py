@@ -9,6 +9,7 @@ import shapely
 
 from outshine.geometry.geodesy import local_geography
 from outshine.geometry.mesh_buffers import (
+    BOUNDARY_TOLERANCE_M,
     boundary_edge_mask,
     grouped_rows,
     ordered_rows,
@@ -19,6 +20,7 @@ from outshine.geometry.segment_crossings import (
     bounded_pairs,
     grid_distances,
     segment_clearance,
+    segment_distance,
     segment_index,
 )
 
@@ -446,8 +448,8 @@ class ShoreGrade:
             return ground
         return np.column_stack((ground[:, :2], self.heights(source, ground)))
 
-    def _bank_contacts(self, xy):
-        index, owners = self.coast_segments
+    def _bank_segments(self, xy):
+        index, _ = self.coast_segments
         selected = None
         if len(index) and len(xy) >= 1024:
             selected = self._grid_rows(xy, self._contact_grid)
@@ -457,21 +459,36 @@ class ShoreGrade:
         )
         if selected is not None:
             hits = selected[hits]
-        return hits, owners[segments]
+        return hits, segments
 
     def shoreline_indices(self, midpoints):
         if not self.contacts or not len(midpoints):
             return np.empty(0, dtype=np.intp)
-        hits, _ = self._bank_contacts(midpoints)
+        hits, _ = self._bank_segments(midpoints)
         return np.unique(hits)
 
     def bank_edges(self, banks, patch_ends=None):
         """Match whole edges in patch, body and input edge order."""
-        hits, owners = self._bank_contacts(banks[:, :, :2].mean(axis=1))
-        pairs = np.unique(owners * len(banks) + hits)
+        xy = banks[:, :, :2]
+        midpoints = (xy[:, 0] + xy[:, 1]) * 0.5 if xy.dtype == np.float64 else xy.mean(axis=1)
+        hits, segments = self._bank_segments(midpoints)
+        index, owners = self.coast_segments
+        pairs, first = np.unique(owners[segments] * len(banks) + hits, return_index=True)
         bodies, edges = np.divmod(pairs, len(banks))
-        contacts = np.asarray(self.contacts, dtype=object)
-        whole = boundary_edge_mask(banks[edges], contacts[bodies])
+        candidates = banks[edges]
+        whole = np.zeros(len(edges), dtype=bool)
+        if len(edges) >= 32 and banks.dtype == np.float64:
+            # A segment's tolerance band is convex. If both ends are well
+            # inside it, the midpoint is too. At bends the other segments
+            # of the same body can still cover either end.
+            lines = shapely.get_coordinates(index.geometries[segments[first]]).reshape(-1, 4)
+            x, y = candidates[:, :, :2].transpose(2, 1, 0)
+            gap = segment_distance(x, y, *lines.T)
+            margin = 64 * np.finfo(float).eps * np.maximum(1., np.abs(lines).max(axis=1))
+            whole = gap.max(axis=0) + margin < BOUNDARY_TOLERANCE_M
+        if not whole.all():
+            contacts = np.asarray(self.contacts, dtype=object)
+            whole[~whole] = boundary_edge_mask(candidates[~whole], contacts[bodies[~whole]])
         bodies, edges = bodies[whole], edges[whole]
         if patch_ends is None:
             return bodies, np.zeros_like(bodies), banks[edges]
