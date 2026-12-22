@@ -29,22 +29,26 @@ void main() {
     for (int x = -2; x <= 2; ++x) {
       ivec2 offset = stride * ivec2(x, y);
       ivec2 q = pixel + offset;
-      if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+      // Issue the taps together. Clamp only the fetch address so the
+      // kernel still excludes sky and samples beyond the image.
+      ivec2 samplePixel = clamp(q, ivec2(0), size - 1);
 #ifdef PACKED_HITS
       // Fetch depth without reading the full radiance buffer for every tap.
-      float depth = uintBitsToFloat(texelFetch(hitMap, q, 0).x);
+      float depth = uintBitsToFloat(texelFetch(hitMap, samplePixel, 0).x);
 #else
-      float depth = texelFetch(directLight, q, 0).a;
+      float depth = texelFetch(directLight, samplePixel, 0).a;
 #endif
-      if (depth <= 0.) continue;
-      vec3 n = normalize(texelFetch(normals, q, 0).xyz * 2. - 1.);
+      vec3 n = normalize(texelFetch(normals, samplePixel, 0).xyz * 2. - 1.);
       vec2 delta = 2. * vec2(offset) / vec2(size);
       vec3 gap = (depth - direct.a) * ray + depth * (delta.x * right + delta.y * up);
       float separation = abs(dot(normal, gap)) / footprint;
       float weight = kernel[abs(x)] * kernel[abs(y)] *
                      smoothstep(.9, 1., dot(normal, n)) * (1. - smoothstep(.25, 1., separation));
-      sum += weight * texelFetch(transfer, q, 0);
-      total += weight;
+      vec4 tap = texelFetch(transfer, samplePixel, 0);
+      if (q == samplePixel && depth > 0.) {
+        sum += weight * tap;
+        total += weight;
+      }
     }
   }
   vec4 filtered = sum / total;
