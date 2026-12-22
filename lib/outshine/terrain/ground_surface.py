@@ -808,11 +808,16 @@ def _walk_overlay(paths, paving, *, separate=False):
     return combined, sidewalk
 
 
+def _below_route_scale(width, focal, distance):
+    return width * focal < 0.85 * distance
+
+
 def at_grade_routes(
     features,
     domain,
     *,
     focal=None,
+    regional=False,
     replaced_paths=(),
     road_widths=None,
     carried_road_axes=None,
@@ -827,6 +832,7 @@ def at_grade_routes(
     road_axes, paths = {}, []
     eligible = set()
     retained_routes = ground_route_parts(carried_road_axes, carried_routes)
+    regional = regional or focal is not None
     origin = shapely.Point(0, 0) if focal is not None else None
     for geom, props in features:
         kind = route_class(props)
@@ -861,7 +867,7 @@ def at_grade_routes(
         if (
             focal is not None
             and linear
-            and width * focal < 0.85 * geom.distance(origin)
+            and _below_route_scale(width, focal, geom.distance(origin))
         ):
             continue
         material = (
@@ -961,14 +967,14 @@ def at_grade_routes(
     for material, join in _paved_walk_joins(paths, nodes, footprints, eligible, domain):
         footprints[material].append(join)
     roads, paths, paving, unpaved, unpaved_roads = (
-        clip_route_areas(footprints[name], domain, regional=focal is not None)
+        clip_route_areas(footprints[name], domain, regional=regional)
         for name in ROUTE_MATERIALS
     )
     if walk_exclusion is not None:
         paths = paths.difference(walk_exclusion)
         paving = paving.difference(walk_exclusion)
         unpaved = unpaved.difference(walk_exclusion)
-    if focal is None:
+    if not regional:
         sidewalk = paths.difference(paving)
         hard_paths = paths.union(paving)
         reserved = hard_paths.union(unpaved)
@@ -978,11 +984,11 @@ def at_grade_routes(
     # Short dirt roads need only nearby components of the paved network.
     # Select before union so unrelated crossings never enter the overlay.
     path_mask = hard_paths
-    if focal is not None:
+    if regional:
         path_mask = _route_mask(unpaved, hard_paths)
     if not unpaved_roads.is_empty:
         blockers, road_mask = reserved, roads
-        if focal is not None:
+        if regional:
             blockers = _route_mask(unpaved_roads, reserved)
             road_mask = _route_mask(unpaved_roads, roads)
         unpaved_roads = unpaved_roads.difference(blockers.union(road_mask))
@@ -995,14 +1001,31 @@ def at_grade_routes(
     }
 
 
-def metric_at_grade_features(group, nw, se):
-    selected = [
-        feature for feature in group.get("features", ())
-        if at_grade_width(feature["properties"]) is not None
-    ]
-    if selected:
-        for geom, feature in metric_tile_features(selected, group["extent"], nw, se):
+def metric_at_grade_features(group, nw, se, *, focal=None):
+    """Project on-grade features, retaining whole ways at the requested scale."""
+    selected, widths = [], []
+    for feature in group.get("features", ()):
+        width = at_grade_width(feature["properties"])
+        if width is not None:
+            selected.append(feature)
+            widths.append(width)
+    if not selected:
+        return
+    features = metric_tile_features(selected, group["extent"], nw, se)
+    if focal is None:
+        for geom, feature in features:
             yield geom, feature["properties"]
+        return
+
+    origin = shapely.Point(0, 0)
+    for start in range(0, len(selected), 256):
+        batch = list(islice(features, 256))
+        axes = [geom for geom, _ in batch]
+        distance = shapely.distance(axes, origin)
+        small = _below_route_scale(np.asarray(widths[start:start + len(batch)]), focal, distance)
+        for (geom, feature), skip in zip(batch, small, strict=True):
+            if not skip or type(geom) not in (shapely.LineString, shapely.MultiLineString):
+                yield geom, feature["properties"]
 
 
 def _plane_heights(triangles, xy):

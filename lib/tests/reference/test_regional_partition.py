@@ -415,6 +415,45 @@ class RegionalPartitionTest(TestCase):
         way["geometry"]["coordinates"][0] = (0, 25)
         self.assertEqual(draw(), draw(cache=None))
 
+    def test_route_layout_tracks_whole_axes_at_the_pixel_cutoff_and_keeps_plazas(self):
+        features = [
+            {
+                "properties": {"class": "path", "width": "1"},
+                "geometry": {"type": "LineString", "coordinates": [(0, 100), (10, 100)]},
+            },
+            {
+                "properties": {"class": "path", "subclass": "pedestrian", "width": "1"},
+                "geometry": {
+                    "type": "Polygon", "coordinates": [[(0, 150), (5, 150), (5, 155), (0, 150)]],
+                },
+            },
+            {
+                "properties": {"class": "path", "width": "1"},
+                "geometry": {
+                    "type": "MultiLineString", "coordinates": [[(0, 10), (5, 10)], [(0, 200), (5, 200)]],
+                },
+            },
+        ]
+        domain = shapely.box(-5, 0, 15, 210)
+
+        def draw(focal):
+            return regional.route_footprints(
+                {"features": features, "extent": 1}, np.zeros(2), np.ones(2), domain, focal,
+                cache=self.cache,
+            )
+
+        below = draw(np.nextafter(85., 0.))
+        self.assertFalse(below["sidewalk"].covers(shapely.Point(5, 100)))
+        self.assertTrue(below["sidewalk"].covers(shapely.Point(3, 200)))
+        self.assertTrue(any(area.covers(shapely.Point(4, 151)) for area in below.values()))
+        features[0]["properties"]["surface"] = "gravel"
+        with patch.object(regional, "at_grade_routes", side_effect=AssertionError):
+            self.assertEqual(draw(84.), below)
+        at_limit = draw(85.)
+        self.assertTrue(at_limit["unpaved path"].covers(shapely.Point(5, 100)))
+        with patch.object(regional, "at_grade_routes", side_effect=AssertionError):
+            self.assertEqual(draw(86.), at_limit)
+
     def test_walk_overlay_keeps_islands_holes_and_boundary_contacts(self):
         from outshine.terrain.ground_surface import _walk_overlay
 
