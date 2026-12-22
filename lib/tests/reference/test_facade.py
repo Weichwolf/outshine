@@ -12,8 +12,10 @@ from outshine.architecture.buildings.building_envelope import (
 from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrance_canopies import CANOPY_WIDTH_M
 from outshine.architecture.buildings.entrances import (
+    APPROACH_DEPTH_M,
     ENTRY_REACH_M,
     STREET_STOREY_M,
+    WALK_WIDTH_M,
     Frontage,
     _access_network,
     _entry_candidates,
@@ -479,6 +481,27 @@ class FacadeTest(unittest.TestCase):
         for entry in candidates:
             np.testing.assert_allclose(entry.tie, entry.point + 4.45 * entry.normal)
             self.assertTrue(ring.covers(shapely.Point(entry.tie)))
+
+    def test_terminal_walks_reject_either_side_hit_and_short_paths(self):
+        home = SimpleNamespace(polygon=shapely.box(0, 0, 17, 10), bottom=0.)
+        # Five bays. Only the second and fifth have clear, full-length paths.
+        paths = shapely.MultiPolygon([
+            shapely.box(0.5, -4, 2.6, 0),
+            shapely.box(4.2, -4, 6, 0),
+            shapely.box(7.6, -2, 9.4, 0),
+            shapely.box(11, -4, 13.1, 0),
+            shapely.box(14.4, -4, 16.2, 0),
+        ])
+        candidates = _entry_candidates(
+            home, _access_network(paths), shapely.STRtree([]), shapely.Polygon(), [],
+            tall=True,
+        )
+        ties = [
+            entry.tie for entry in candidates
+            if not entry.direct and entry.turn is None
+        ]
+        end = -(APPROACH_DEPTH_M + WALK_WIDTH_M)
+        np.testing.assert_allclose(ties, [[5.1, end], [15.3, end]])
 
     def test_rotating_the_street_preserves_all_four_approaches(self):
         for angle in range(0, 180, 5):
