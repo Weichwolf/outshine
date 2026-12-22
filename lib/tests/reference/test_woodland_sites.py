@@ -267,6 +267,31 @@ class WoodlandSitesTest(unittest.TestCase):
             np.testing.assert_array_equal(available(np.vstack((edge, cap))), [False, True, True])
             strips.assert_called_once()
 
+    def test_straight_road_resolves_both_sides_of_margin_before_buffering(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        road = shapely.LineString([(-40, 0), (40, 0), (50, 25)])
+        features = [("transportation", road, {"class": "primary", "width": 12})]
+        xy = np.array([[0., 6.55], [0., 6.65], [0., -6.55], [0., -6.65]])
+        with patch("outshine.vegetation.woodland_placement.route_strips", wraps=route_strips) as strips:
+            keep = woodland_stem_filter(woods, features)(xy)
+            strips.assert_not_called()
+        np.testing.assert_array_equal(keep, [False, True, False, True])
+
+    def test_closed_walk_with_overlapping_returns_keeps_offset_geometry(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        walk = shapely.LineString([
+            (-23.156, 0), (-0.754, 0.049), (10.274, 0), (9.216, -0.035),
+            (10.893, 0), (8.069, 0.043), (0.939, 0), (6.672, -0.044), (-23.156, 0),
+        ])
+        features = [("transportation", walk, {"class": "path", "width": 1.8})]
+        xy = np.array([[8.468, -1.479], [7.491, -1.472], [7.541, -1.470], [7.159, -1.463]])
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
     def test_stem_query_keeps_a_chain_of_joins_and_skips_a_remote_strip(self):
         woods = shapely.box(-100, -100, 100, 100)
         axes = shapely.MultiLineString([
