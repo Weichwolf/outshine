@@ -205,3 +205,10 @@ The render extra installs xxhash for disposable local geometry, vegetation
 and terrain cache keys. Without it these keys use SHA-256. Switching between
 the two rebuilds affected entries on demand. Source receipts and asset
 checks keep their original digests.
+
+During single-threaded GLSL scene construction on CPython with default
+three-generation GC thresholds, Outshine temporarily raises the oldest
+generation threshold to 64. This process-wide setting reduces repeated
+scans of live geometry. Young collections stay active. The original
+thresholds are restored on exit or before yielding a resident camera,
+unless the host has changed them in the meantime.

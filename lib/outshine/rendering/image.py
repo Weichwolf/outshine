@@ -7,6 +7,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -314,6 +315,28 @@ def _compute_context(resources):
 
 
 @contextmanager
+def _scene_allocations():
+    """Batch older-generation scans while the scene graph is still growing."""
+    # A frame builds millions of short-lived coordinates around a retained
+    # world. Keep young collections active and avoid repeatedly walking that
+    # same live world. Respect custom policies and shared interpreters.
+    original = gc.get_threshold()
+    if (
+        sys.implementation.name != "cpython" or not gc.isenabled()
+        or threading.active_count() != 1 or original not in ((700, 10, 10), (2000, 10, 10))
+    ):
+        yield
+        return
+    gc.set_threshold(original[0], original[1], 64)
+    building = gc.get_threshold()
+    try:
+        yield
+    finally:
+        if gc.get_threshold() == building:
+            gc.set_threshold(*original)
+
+
+@contextmanager
 def resident_scene(place, config, *, sky_dir=None, street_sky=False):
     """Yield draw(look, *, offset_east_north_m=None) for a fitted scene.
 
@@ -328,19 +351,20 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False):
     from .glsl import export_sky, prepared_frames
 
     with ExitStack() as resources:
-        ctx = _compute_context(resources)
-        view = prepare_view(place, config)
-        if sky_dir is None and _needs_sky_archive(place, config, "glsl"):
-            sky_dir = Path(resources.enter_context(TemporaryDirectory(prefix="outshine-reference-sky-")))
-            export_sky(ctx, view, place, sky_dir)
-        cache = config.get("source_cache")
-        resources.enter_context(woodland_templates(cache))
-        resources.enter_context(material_tiles(cache))
-        resources.enter_context(canopy_compute(ctx))
-        draw = resources.enter_context(prepared_frames(
-            ctx, view, place, config, sky_dir=sky_dir, street_sky=street_sky,
-        ))
-        ctx.finish()
+        with _scene_allocations():
+            ctx = _compute_context(resources)
+            view = prepare_view(place, config)
+            if sky_dir is None and _needs_sky_archive(place, config, "glsl"):
+                sky_dir = Path(resources.enter_context(TemporaryDirectory(prefix="outshine-reference-sky-")))
+                export_sky(ctx, view, place, sky_dir)
+            cache = config.get("source_cache")
+            resources.enter_context(woodland_templates(cache))
+            resources.enter_context(material_tiles(cache))
+            resources.enter_context(canopy_compute(ctx))
+            draw = resources.enter_context(prepared_frames(
+                ctx, view, place, config, sky_dir=sky_dir, street_sky=street_sky,
+            ))
+            ctx.finish()
         yield draw
 
 
@@ -387,6 +411,7 @@ def render_scene(
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
     with ExitStack() as resources:
         if backend == "glsl":
+            resources.enter_context(_scene_allocations())
             ctx = _compute_context(resources)
         if backend == "glsl" or needs_sky:
             from outshine.world.scene import prepare_view
