@@ -8,7 +8,7 @@ from outshine.architecture.transport.bridge_approach import (
     earthwork_meshes,
     fit_approach,
 )
-from outshine.architecture.transport.bridge_contacts import bank_cuts
+from outshine.architecture.transport.bridge_contacts import _grid_quads, bank_cuts
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.tunnel_guards import (
     draw_recessed_walk_guards,
@@ -213,6 +213,31 @@ class BridgeApproachTest(unittest.TestCase):
         self.assertFalse(shapely.intersects(parts, road).any())
         self.assertFalse(shapely.intersects(parts, footprint).any())
         self.assertFalse(shapely.dwithin(parts, ports, 0.05).any())
+
+    def test_regional_bank_windows_match_closed_quad_scan_across_seams(self):
+        east = np.array([-5., -2., 0., 1., 6.])
+        north = np.array([7., 2., 1., -1., -4., -6.])
+        x, y = np.meshgrid(east, north)
+        vertices = np.column_stack((x.ravel(), y.ravel(), (4 + x * .25).ravel()))
+        a = np.arange(x.size).reshape(x.shape)[:-1, :-1]
+        quads = np.stack((a, a + len(east), a + len(east) + 1, a + 1), axis=-1)
+        outside = np.ones(a.shape, dtype=bool)
+        outside[2, 1:3] = False
+        grid = east, north, outside
+        cells = vertices[quads[outside], :2]
+        for bounds in [(-2, -1, 1, 2), (0, 1, 0, 1), (-4, -3, 4, 1.5), (6, -6, 9, -5), (7, 1, 8, 2)]:
+            low, high = np.reshape(bounds, (2, 2))
+            hits = (cells.max(axis=1) >= low).all(axis=1) & (cells.min(axis=1) <= high).all(axis=1)
+            np.testing.assert_array_equal(_grid_quads(quads, grid, bounds), quads[outside][hits])
+
+        extent = box(-5, -6, 6, 7)
+        span = WaterSpan(np.array([-5, 0]), np.array([1, 0]), 11, 3, 0)
+        decks = [box(-6, -2, 4, 2), box(-1, -.5, 0, .5), box(8, 0, 9, 1)]
+        crossings = [WaterCrossing(deck, span, deck, 1) for deck in decks]
+        [expected] = bank_cuts(vertices, quads[outside], crossings, extent)
+        [actual] = bank_cuts(vertices, quads, crossings, extent, grid=grid)
+        self.assertEqual(actual.footprint, expected.footprint)
+        self.assertEqual(actual.retaining_edge, expected.retaining_edge)
 
     def test_bank_cut_builds_wall_at_deck_edge_and_leaves_tile_seam_open(self):
         extent = box(0, 0, 2, 2)
