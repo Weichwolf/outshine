@@ -6,7 +6,7 @@ import numpy as np
 
 from outshine.geometry.geodesy import ecef
 from outshine.sources.elevation import Elevation
-from outshine.terrain.site import sample_grade, sample_shelter
+from outshine.terrain.site import DEMHeights, sample_grade, sample_shelter
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
 
@@ -29,9 +29,7 @@ class NaturalSubstrate:
         """Area fractions of neutral bedrock and mobile fragments at a site."""
         lon = (lon + 180) % 360 - 180
 
-        def heights(latitude, longitude):
-            return self.elevation.sample_with_zoom(latitude, longitude, allow_missing=True)[0]
-
+        heights = DEMHeights(self.elevation)
         height, grade, hollow = sample_grade(heights, lat, lon, 22.0)
         # Patches lie in [-0.5, 0.5]. Even the maximum additions to grade
         # (0.34 for rock and 0.185 for fragments) cannot expose flat sites.

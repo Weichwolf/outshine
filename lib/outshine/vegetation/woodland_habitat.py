@@ -12,7 +12,7 @@ from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover
 from outshine.terrain.natural_substrate import NaturalSubstrate
-from outshine.terrain.site import sample_site
+from outshine.terrain.site import DEMHeights, sample_site
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import (
@@ -123,10 +123,7 @@ class WoodlandHabitat:
         return WoodlandSample(score.reshape(shape), needles.reshape(shape))
 
     def _potential(self, lat, lon):
-        def height_at(lat, lon):
-            return self.elevation.sample_with_zoom(lat, lon, allow_missing=True)[0]
-
-        site = sample_site(height_at, lat, lon, ROOTING_PROBE_M, landform_m=LANDFORM_PROBE_M)
+        site = sample_site(DEMHeights(self.elevation), lat, lon, ROOTING_PROBE_M, landform_m=LANDFORM_PROBE_M)
         height = site.height
         hollow = np.clip(site.hollow_m / 15.0, -1, 1)
         broad_hollow = np.clip(site.shelter_m / 45.0, -1, 1)

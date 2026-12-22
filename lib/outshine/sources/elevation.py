@@ -184,6 +184,34 @@ class Elevation:
                         )
                         used_zoom[pending[selected]] = zoom
 
+    def cardinal_heights(self, world):
+        """Sample centre, west/east and south/north pairs from packed axes."""
+        if world.ndim != 3 or world.shape[1:] not in ((3, 2), (5, 2)):
+            raise ValueError("Expected three or five packed coordinate pairs per site")
+        kernel = terrarium_kernel.get()
+        if kernel is None or self.detail is not None or not self.receipts:
+            return None
+        zoom, tiles = self._levels()[0]
+        width = 2 * world.shape[1] - 1
+        block = COMPUTE_BLOCK // width
+        result = np.empty((len(world), width))
+        for first in range(0, len(world), block):
+            batch = slice(first, first + block)
+            values = result[batch]
+            if not kernel(world[batch], zoom, tiles, self._rasters, values, width=width):
+                return None
+            # Expand only missing taps for edge and lower-level resolution.
+            valid = np.isfinite(values)
+            if not valid.all():
+                row, col = np.nonzero(~valid)
+                pair = np.maximum(col - 1, 0)
+                offset = 1 + 2 * (pair // 4) + pair % 2
+                x = np.where((col > 0) & (pair % 4 < 2), offset, 0)
+                y = np.where(pair % 4 >= 2, offset, 0)
+                points = np.column_stack((world[first + row, x, 0], world[first + row, y, 1]))
+                values[row, col] = self._sample_world(points)[0]
+        return result
+
     def sample_with_zoom(self, latitude, longitude, *, allow_missing=False):
         """Return the height and dominant zoom, with NaN and -1 for allowed misses."""
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
