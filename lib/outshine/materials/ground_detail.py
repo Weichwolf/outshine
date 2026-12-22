@@ -3,7 +3,8 @@
 from functools import cache, lru_cache, partial
 
 import numpy as np
-from scipy.fft import fft, irfft2, rfft2
+from scipy import fftpack
+from scipy.fft import fft
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 
 from outshine.materials.aeolian_sand import (
@@ -670,20 +671,26 @@ def _wrap_response(size, sigma):
     impulse[0] = 1
     if sigma > 1e-15:
         impulse = gaussian_filter1d(impulse, sigma, mode="wrap")
-    return fft(impulse, workers=1).real.copy()
+    # The packed real transform stores DC once, then real and imaginary
+    # components in pairs. An even-length final Nyquist bin occurs once.
+    return fft(impulse, workers=1).real[(np.arange(size) + 1) // 2]
 
 
 def noise(rng, scale):
     signal = rng.standard_normal((SIZE, SIZE))
     sy, sx = (scale, scale) if np.isscalar(scale) else scale
     # Short kernels cost less than a transform pair on the 512-square tiles.
-    if sy + sx < 6:
+    if sy + sx < 2:
         gaussian_filter(signal, scale, mode="wrap", output=signal)
     else:
-        spectrum = rfft2(signal, workers=1)
+        # Symmetric kernels have real responses. Both packed components
+        # receive the same weight, so both axes can reuse the input storage.
+        spectrum = fftpack.rfft(signal, axis=1, overwrite_x=True)
+        spectrum = fftpack.rfft(spectrum, axis=0, overwrite_x=True)
         spectrum *= _wrap_response(SIZE, sy)[:, None]
-        spectrum *= _wrap_response(SIZE, sx)[:spectrum.shape[1]]
-        signal = irfft2(spectrum, s=signal.shape, overwrite_x=True, workers=1)
+        spectrum *= _wrap_response(SIZE, sx)
+        spectrum = fftpack.irfft(spectrum, axis=0, overwrite_x=True)
+        signal = fftpack.irfft(spectrum, axis=1, overwrite_x=True)
     signal /= signal.std()
     return np.clip(signal, -3, 3, out=signal)
 

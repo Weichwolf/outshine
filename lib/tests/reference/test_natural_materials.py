@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import shapely
@@ -19,6 +19,7 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.asphalt import _resurfacing
 from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import CYPRESS_LITTER
@@ -348,7 +349,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_array_equal(actual, expected)
 
     def test_tile_noise_matches_wrapped_discrete_gaussian(self):
-        for scale in (0.65, (2.5, 0.95), 12, (46, 29), (0, 97)):
+        for scale in (0.65, 1.6, (2.5, 0.95), 12, (46, 29), (0, 97)):
             with self.subTest(scale=scale):
                 rng = np.random.default_rng(53)
                 reference = np.random.default_rng(53)
@@ -2322,6 +2323,25 @@ class NaturalMaterialsTest(unittest.TestCase):
             self.assertLess(roughness[fragments].mean(), roughness[dust].mean())
             self.assertGreater(height[fragments].mean(), height[dust].mean())
         self.assertGreater(coverage[chips].mean(), coverage[dust].mean())
+
+    def test_rotated_asphalt_repairs_wrap_across_both_tile_edges(self):
+        size = 128
+        patches = np.zeros((size, size))
+
+        def noise(scale):
+            return np.full_like(patches, -2.0 if scale in (1.3, 4) else 0.0)
+
+        def repair(centre):
+            # Repeat one oblique patch so its footprint includes worn edges
+            # beyond the nominal rectangle on every side.
+            rng = Mock()
+            rng.uniform.side_effect = [centre, 0.6, 1.4, 0.5, 0.8] * 8
+            return _resurfacing(rng, noise, 16., patches)
+
+        middle = repair((8., 8.))
+        corner = repair((0., 0.))
+        self.assertNotEqual(corner[-1, -1], middle[-1, -1])
+        np.testing.assert_array_equal(corner, np.roll(middle, (size // 2, size // 2), axis=(0, 1)))
 
     def test_asphalt_repairs_remain_darker_and_smoother_after_filtering(self):
         detail = SURFACE_DETAIL["road"]

@@ -23,27 +23,37 @@ def _weathered_course(noise, pitch, patches):
 def _resurfacing(rng, noise, span, patches):
     """Periodic signed distances to rectangular saw cuts, in metres."""
     size = len(patches)
-    y, x = np.indices(patches.shape) * (span / size)
+    y_axis, x_axis = (np.arange(n) * (span / size) for n in patches.shape)
     weathering = np.tanh(0.5 * patches + 0.65 * noise(35))
     edge_wear = 0.045 * noise(1.3) + 0.11 * noise(4)
     finish = _weathered_course(noise, span / size, patches)
+    max_wear = max(0., -edge_wear.min())
     for _ in range(8):
         cx, cy = rng.uniform(0, span, 2)
         angle = rng.uniform(0, np.pi)
-        dx = (x - cx + span / 2) % span - span / 2
-        dy = (y - cy + span / 2) % span - span / 2
-        u = dx * np.cos(angle) + dy * np.sin(angle)
-        v = dy * np.cos(angle) - dx * np.sin(angle)
-        cut = np.maximum(
-            np.abs(u) - rng.uniform(0.55, 1.85),
-            np.abs(v) - rng.uniform(0.28, 0.84),
-        )
+        length, width = rng.uniform(0.55, 1.85), rng.uniform(0.28, 0.84)
         age = rng.uniform()
-        edge = cut + (0.24 + age) * edge_wear
-        infill = np.clip(0.5 - edge / (span / size + age * 0.11), 0, 1)
+        # Outside the wider of the seal and infill bands both weights
+        # vanish. Expand in cut space before projecting onto the tile axes.
+        feather = span / size + age * 0.11
+        margin = max(0.07, 0.5 * feather) + (0.24 + age) * max_wear
+        cosine, sine = np.cos(angle), np.sin(angle)
+        dx = (x_axis - cx + span / 2) % span - span / 2
+        dy = (y_axis - cy + span / 2) % span - span / 2
+        cols = np.flatnonzero(abs(dx) <= abs(cosine) * (length + margin) + abs(sine) * (width + margin))
+        rows = np.flatnonzero(abs(dy) <= abs(sine) * (length + margin) + abs(cosine) * (width + margin))
+        region = np.ix_(rows, cols)
+        x, y = dx[cols], dy[rows, None]
+        u = x * cosine + y * sine
+        v = y * cosine - x * sine
+        cut = np.maximum(np.abs(u) - length, np.abs(v) - width)
+        edge = cut + (0.24 + age) * edge_wear[region]
+        infill = np.clip(0.5 - edge / feather, 0, 1)
         seal = np.clip(1 - np.abs(edge) / 0.07, 0, 1)
-        binder = 0.12 + 0.24 * age + (0.05 + 0.10 * age) * weathering
-        finish += (binder - finish) * infill - (0.31 - 0.13 * age) * seal
+        binder = 0.12 + 0.24 * age + (0.05 + 0.10 * age) * weathering[region]
+        current = finish[region]
+        current += (binder - current) * infill - (0.31 - 0.13 * age) * seal
+        finish[region] = current
     return finish
 
 
