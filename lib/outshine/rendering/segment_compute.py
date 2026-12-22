@@ -13,7 +13,7 @@ from outshine.geometry.segment_crossings import (
     segment_grid,
     surface_part_kernel,
 )
-from outshine.geometry.triangle_projection import triangle_kernel
+from outshine.geometry.triangle_projection import lift_kernel, triangle_kernel
 from outshine.rendering.compute import compute_program, supports_compute
 
 
@@ -46,7 +46,7 @@ def segment_compute(ctx):
             with _buffers(ctx) as bind:
                 yield _build(ctx, program(), bind, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=6)
+        @lru_cache(maxsize=7)
         def part_program(name):
             return compute_program(ctx, resources, name)
 
@@ -105,6 +105,20 @@ def segment_compute(ctx):
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.frombuffer(result.read(), dtype="i4").reshape(-1, 3)
 
+        def lift(vertices, xy, ground, owner, tolerance):
+            with _buffers(ctx) as bind:
+                bind(0, data=np.ascontiguousarray(xy))
+                bind(1, data=np.ascontiguousarray(ground))
+                bind(2, data=np.ascontiguousarray(owner, dtype="u4"))
+                result = bind(3, reserve=vertices.nbytes)
+                shader = part_program("lift_triangles.comp")
+                shader["tolerance"].value = tolerance
+                shader.run((len(owner) + 127) // 128)
+                ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                result.read_into(vertices)
+
+        token = lift_kernel.set(lift)
+        resources.callback(lift_kernel.reset, token)
         token = triangle_kernel.set(triangles)
         resources.callback(triangle_kernel.reset, token)
         token = successor_kernel.set(successors)
