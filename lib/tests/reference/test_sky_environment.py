@@ -253,6 +253,31 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
         )
         np.testing.assert_allclose(coefficients[[1, 3, 4, 5, 7, 8]], 0, atol=1e-6)
 
+    def test_off_axis_sky_pixel_contributes_to_all_nine_harmonics(self):
+        height, width = 37, 79
+        row, column = 33, 27
+        radiance = np.zeros((height, width, 3), dtype="f4")
+        radiance[row, column] = [1, 0.25, 3]
+        longitude = np.pi * (1 - 2 * (column + 0.5) / width)
+        south = np.pi * (row / height - 0.5)
+        north = south + np.pi / height
+        latitude = (south + north) / 2
+        x = np.cos(latitude) * np.cos(longitude)
+        y = np.cos(latitude) * np.sin(longitude)
+        z = np.sin(latitude)
+        basis = np.array([
+            0.2820947918,
+            0.4886025119 * y, 0.4886025119 * z, 0.4886025119 * x,
+            1.092548431 * x * y, 1.092548431 * y * z,
+            0.3153915653 * (3 * z * z - 1),
+            1.092548431 * x * z, 0.5462742153 * (x * x - y * y),
+        ])
+        basis[1:4] *= 2 / 3
+        basis[4:] /= 4
+        area = (np.sin(north) - np.sin(south)) * 2 * np.pi / width
+        expected = np.outer(basis * area, radiance[row, column])
+        np.testing.assert_allclose(diffuse_coefficients(radiance), expected, rtol=1e-7)
+
     def test_environment_is_tied_to_the_rendered_altitude_and_sun(self):
         radiance = np.full((*SKY_ENVIRONMENT_SIZE[::-1], 3), 0.125, dtype="f4")
         sun = (0.0, 0.6, 0.8)
