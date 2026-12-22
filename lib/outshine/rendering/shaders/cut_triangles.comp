@@ -1,0 +1,93 @@
+#version 430
+// One clockwise simple cut ring per invocation. Ambiguous predicates leave
+// the first slot negative so the CPU can triangulate the entire ring.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer Points { dvec2 xy[]; };
+layout(std430, binding = 1) readonly buffer Offsets { int begin[]; };
+layout(std430, binding = 2) writeonly buffer Result { int corners[]; };
+
+double det(dvec2 a, dvec2 b) { return a.x * b.y - a.y * b.x; }
+
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+    if (id + 1 >= begin.length()) return;
+    int base = begin[id], n = begin[id + 1] - base - 1;
+    int outputStart = 3 * (base - 3 * id);
+    corners[outputStart] = -1;
+    if (n < 5 || n > 12) return;
+    // Read double coordinates directly. Dynamically indexed local dvec2
+    // arrays lost precision on near-collinear bends on the reference GPU.
+    int link[12];
+    ivec3 faces[10];
+    dvec2 low = xy[base], high = low;
+    for (int i = 0; i < n; ++i) {
+        low = min(low, xy[base + i]);
+        high = max(high, xy[base + i]);
+        link[i] = (i + 1) % n;
+    }
+    double scale = dot(high - low, high - low);
+    double eps = 1e-10lf * scale;
+    // Remove ears in boundary order, advancing past each clipped tip.
+    int a = 0, count = 0;
+    for (int step = 0; step < n * n && count < n - 2; ++step) {
+        int b = link[a], c = link[b];
+        dvec2 u = xy[base + b] - xy[base + a], v = xy[base + c] - xy[base + a];
+        double turn = det(u, v);
+        if (abs(turn) <= eps) return;
+        bool ear = turn < 0;
+        if (ear) {
+            for (int j = link[c]; j != a; j = link[j]) {
+                dvec2 w = xy[base + j] - xy[base + a];
+                double side = max(max(det(u, w), det(w, v)), det(v - u, w - u));
+                if (abs(side) <= eps) return;
+                if (side < 0) { ear = false; break; }
+            }
+            if (ear) {
+                faces[count++] = ivec3(a, b, c);
+                link[a] = c;
+            }
+        }
+        a = link[a];
+    }
+    if (count != n - 2) return;
+
+    // Scan interior diagonals in triangle and side order. Retain the
+    // reference corner rotations when replacing the two incident faces.
+    for (int pass = 0; pass < 12; ++pass) {
+        bool changed = false;
+        for (int i = 0; i < count - 1; ++i) {
+            for (int k = 0; k < 3; ++k) {
+                ivec3 f = faces[i];
+                int x = f[k], y = f[(k + 1) % 3], z = f[(k + 2) % 3];
+                if ((x + 1) % n == y) continue;
+                for (int j = 0; j < count; ++j) {
+                    ivec3 g = faces[j];
+                    int m = g.x == y ? 0 : (g.y == y ? 1 : 2);
+                    if (g[m] != y || g[(m + 1) % 3] != x) continue;
+                    int w = g[(m + 2) % 3];
+                    dvec2 u = xy[base + x] - xy[base + w], v = xy[base + y] - xy[base + w], r = xy[base + z] - xy[base + w];
+                    double s = det(r, u), t = det(v, r);
+                    if (abs(s) <= eps || abs(t) <= eps) return;
+                    if (s >= 0 || t >= 0) break;
+                    double circle = dot(u, u) * t + dot(v, v) * s + dot(r, r) * det(u, v);
+                    if (abs(circle) <= eps * scale) return;
+                    if (circle < 0) {
+                        faces[i] = ivec3(w, z, x);
+                        faces[j] = ivec3(z, w, y);
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+        }
+        if (!changed) {
+            for (int i = 0; i < count; ++i) {
+                ivec3 f = faces[i];
+                corners[outputStart + 3*i] = base + f.x;
+                corners[outputStart + 3*i + 1] = base + f.z;
+                corners[outputStart + 3*i + 2] = base + f.y;
+            }
+            return;
+        }
+    }
+}

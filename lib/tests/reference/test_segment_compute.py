@@ -26,6 +26,11 @@ from outshine.geometry.segment_crossings import (
     surface_part_kernel,
     triangle_parents,
 )
+from outshine.geometry.triangle_projection import (
+    _cut_triangles,
+    triangle_kernel,
+    triangulate_polygons,
+)
 from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
@@ -58,8 +63,39 @@ class SegmentComputeTest(unittest.TestCase):
             self.assertIsNone(point_distance_kernel.get())
             self.assertIsNone(simple_ring_kernel.get())
             self.assertIsNone(successor_kernel.get())
+            self.assertIsNone(triangle_kernel.get())
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_cut_triangles_preserve_ears_flips_and_deferred_rows(self):
+        ctx = self.context()
+        rng = np.random.default_rng(715)
+        groups = []
+        for count in range(5, 13):
+            angle = -np.arange(count) * (2 * np.pi / count)
+            directions = np.column_stack((np.cos(angle), np.sin(angle)))
+            rings = directions * rng.uniform(.25, 2., (67, count, 1))
+            groups.extend(shapely.polygons(rings + rng.uniform(-4000, 4000, (67, 1, 2))))
+        # A tie, a courtyard, and a near-flat bend at a large origin.
+        groups.extend([
+            shapely.Polygon([(5, 0), (3, -4), (-3, -4), (-5, 0), (0, 5)]),
+            shapely.box(0, 0, 8, 8).difference(shapely.box(2, 2, 6, 6)),
+            shapely.Polygon(np.array([(2, 0), (0, 0), (0, 1), (1, 1 - 1e-6), (2, 1)]) + 2048.),
+        ])
+        cells = np.asarray(groups)
+        expected = triangulate_polygons(cells)
+        with self.compute(ctx):
+            kernel = triangle_kernel.get()
+            self.assertIsNotNone(kernel)
+            offsets = np.r_[0, shapely.get_num_coordinates(cells[:-3]).cumsum(dtype=np.int32)]
+            corners = kernel(shapely.get_coordinates(cells[:-3]), offsets)
+            self.assertTrue((corners >= 0).all())
+            tie = shapely.get_coordinates(cells[-3])
+            self.assertEqual(kernel(tie, np.array([0, len(tie)], dtype="i4"))[0, 0], -1)
+            actual = _cut_triangles(cells)
+        for result, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(result, reference, strict=True)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_cut_successors_match_sorted_rays_and_defer_ambiguous_or_dense_nodes(self):
         ctx = self.context()

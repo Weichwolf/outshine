@@ -13,6 +13,7 @@ from outshine.geometry.segment_crossings import (
     segment_grid,
     surface_part_kernel,
 )
+from outshine.geometry.triangle_projection import triangle_kernel
 from outshine.rendering.compute import compute_program, supports_compute
 
 
@@ -45,7 +46,7 @@ def segment_compute(ctx):
             with _buffers(ctx) as bind:
                 yield _build(ctx, program(), bind, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=5)
+        @lru_cache(maxsize=6)
         def part_program(name):
             return compute_program(ctx, resources, name)
 
@@ -94,6 +95,18 @@ def segment_compute(ctx):
         def distances(points, xy, reach):
             return _point_distances(ctx, part_program("point_distances.comp"), points, xy, reach)
 
+        def triangles(points, offsets):
+            count = len(offsets) - 1
+            with _buffers(ctx) as bind:
+                bind(0, data=points)
+                bind(1, data=offsets)
+                result = bind(2, reserve=12 * (len(points) - 3 * count))
+                part_program("cut_triangles.comp").run((count + 63) // 64)
+                ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                return np.frombuffer(result.read(), dtype="i4").reshape(-1, 3)
+
+        token = triangle_kernel.set(triangles)
+        resources.callback(triangle_kernel.reset, token)
         token = successor_kernel.set(successors)
         resources.callback(successor_kernel.reset, token)
         token = simple_ring_kernel.set(simple_rings)
