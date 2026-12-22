@@ -70,6 +70,39 @@ class RegionalCacheTest(unittest.TestCase):
             np.savez(path, **data, **{key: contents})
             self.assertIsNone(read_surface(self.cache, "dense"))
 
+    @unittest.skipIf(packed_arrays._blosc is None, "Requires Blosc in imagecodecs")
+    def test_packed_corners_preserve_float_bits_and_legacy_files(self):
+        faces = sequential_faces(2048)
+        for kind in ("<f4", ">f4", "<f8", ">f8"):
+            points = np.tile(np.eye(3), (2048, 1)).astype(kind)
+            points[::3, 1] = -0.0
+            points[::3, 2] = np.nextafter(1., 2., dtype=points.dtype.type)
+            parts = [("soil", points[:, ::-1], faces), ("road", points, faces)]
+            store_surface(self.cache, "corners", parts)
+            path = self.cache / "corners.npz"
+            self.assertLess(path.stat().st_size, points.nbytes)
+            warm = read_surface(self.cache, "corners")
+            for (_, expected, _), (_, actual, _) in zip(parts, warm, strict=True):
+                self.assertEqual(actual.dtype, expected.dtype)
+                self.assertEqual(actual.tobytes(), expected.tobytes())
+            with patch.object(packed_arrays, "_blosc", None):
+                self.assertIsNone(read_surface(self.cache, "corners"))
+                store_surface(self.cache, "plain", parts)
+            self.assertEqual(read_surface(self.cache, "plain")[1][1].tobytes(), points.tobytes())
+
+    def test_packed_coordinates_cannot_replace_indices_or_change_layout(self):
+        for name, member in (
+            ("faces0", "faces0.<f8.8192.blosc"),
+            ("<f8", "<f8.>f8.8192.blosc"),
+            ("<f8", "<f8.<f8.4096x3.blosc"),
+        ):
+            path = self.cache / "invalid.npz"
+            np.savez(path, **{member: np.empty(0, dtype=np.uint8)})
+            with self.subTest(member=member), np.load(path, allow_pickle=False) as saved:
+                with patch.object(packed_arrays, "read_field") as read, self.assertRaises(ValueError):
+                    packed_arrays.read_mesh_buffer(saved, name)
+                read.assert_not_called()
+
     def test_implicit_faces_share_immutable_indices_and_preserve_other_orders(self):
         grid = np.arange(54.).reshape(18, 3)
         faces = sequential_faces(6)
