@@ -41,6 +41,7 @@ from outshine.world.regional import (
     TerrainSeam,
     _grid_heights,
     _tile_water,
+    _wet_patch,
     beyond_region,
     regional_tile_grid,
     tile_surface,
@@ -713,6 +714,27 @@ class RegionalTessellationTest(unittest.TestCase):
         self.assertEqual(actual.bodies, tuple(bodies))
         stacked = shore_grade([bodies[0]] * 40, tile, shapely.Polygon())
         self.assertEqual(stacked.contacts, (actual.contacts[0],) * 40)
+
+    def test_uncut_water_keeps_the_same_rings_and_triangulation_order(self):
+        axis = np.arange(25.)
+        vertices, quads = lattice(axis, axis, np.zeros(25**2))
+        x, y = vertices[quads[:, 0], :2].T
+        for name, wet in (
+            ("basin", x >= 0),
+            ("islands", ~(((x == 5) | (x == 15)) & (y == 7))),
+            ("separate basins", x != 10),
+            ("point contact", (x < 12) == (y < 12)),
+            ("thin channels", (x % 2) == 0),
+            ("small pond", (x < 3) & (y < 3)),
+        ):
+            with self.subTest(name=name):
+                triangles = terrain_triangles(quads[wet]).astype(np.int32)
+                if name == "basin":
+                    # Begin with a corner triangle exposing two consecutive edges.
+                    triangles[[0, 46]] = triangles[[46, 0]]
+                expected = shapely.coverage_union_all(shapely.polygons(vertices[triangles, :2]))
+                actual = _wet_patch(vertices, triangles)
+                self.assertTrue(shapely.equals_exact(actual, expected, tolerance=0))
 
     def test_regional_water_reuses_terrain_edges_and_keeps_each_basin_level(self):
         source = SimpleNamespace(lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]))
