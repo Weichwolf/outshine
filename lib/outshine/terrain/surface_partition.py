@@ -1,7 +1,5 @@
 """Reuse fitted terrain cuts before bank grading, tile stitching and near-field refinement."""
 
-from hashlib import sha256
-
 import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
@@ -9,6 +7,7 @@ from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.geometry.partition_cache import (
+    cache_digest,
     cached_boundary,
     cached_layout,
     geometry_key,
@@ -31,7 +30,7 @@ from outshine.terrain.ground_surface import (
 
 
 def _identity(arrays, footprints, breaks, cover_base, recipe):
-    digest = sha256()
+    digest = cache_digest()
     versions = (
         recipe,
         shapely.__version__,
@@ -142,7 +141,7 @@ def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None
     if cache is None or not features:
         return fit()
     recipe = ("routes-v8", shapely.__version__, shapely.geos_version, np.__version__, focal, ROUTE_MATERIALS)
-    digest = sha256(repr(recipe).encode())
+    digest = cache_digest(repr(recipe).encode())
     digest.update(repr([props for _, props in features]).encode())
     shapes = [domain, *(geometry for geometry, _ in features)]
     if sand_area is not None:

@@ -2,7 +2,6 @@
 
 from collections import OrderedDict
 from contextlib import suppress
-from hashlib import sha256
 from os import scandir, utime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +9,13 @@ from zipfile import BadZipFile
 
 import numpy as np
 import shapely
+
+# Only for disposable local products. Source receipts and asset checks
+# keep their published digests. Different key lengths force a cache miss.
+try:
+    from xxhash import xxh3_128 as cache_digest
+except ImportError:
+    from hashlib import sha256 as cache_digest
 
 _CACHE_BYTES = 1 << 30
 
@@ -83,7 +89,7 @@ def geometry_key(digest, shapes):
 def cached_layout(cache, recipe, shapes, build):
     if cache is None or not len(shapes):
         return build()
-    key = geometry_key(sha256(repr(recipe).encode()), shapes)
+    key = geometry_key(cache_digest(repr(recipe).encode()), shapes)
     return cached_boundary(cache, key, build)
 
 

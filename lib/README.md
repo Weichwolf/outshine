@@ -200,3 +200,8 @@ local tiles, match their reference inputs and reproduce the RGB pixels.
 Changed source receipts make a pair inconclusive. Refresh both sides with
 the same inputs. For intentional visual changes, inspect the output and
 movement before adopting new references. Keep the same time limit.
+
+The render extra installs xxhash for disposable local geometry, vegetation
+and terrain cache keys. Without it these keys use SHA-256. Switching between
+the two rebuilds affected entries on demand. Source receipts and asset
+checks keep their original digests.

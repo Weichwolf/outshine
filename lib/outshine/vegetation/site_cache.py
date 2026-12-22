@@ -1,12 +1,13 @@
 """Bounded reuse of tile-local candidates and regional stem exclusions."""
 
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 import numpy as np
 import shapely
+
+from outshine.geometry.partition_cache import cache_digest
 
 # A rolling square of tiles keeps adjacent queries in separate slots.
 # Larger batches still generate normally. The disposable store stays below 1 GiB.
@@ -62,7 +63,7 @@ def reuse_stem_mask(directory, xy, shapes, rules, generate):
     """Reuse a cohort's exclusions only for identical candidates and obstacles."""
     if directory is None or (len(xy) + 7) // 8 >= _SLOT_BYTES:
         return generate(xy)
-    digest = sha256()
+    digest = cache_digest()
     digest.update(repr(("stem-v1", shapely.geos_version, shapely.__version__, rules)).encode())
     digest.update(repr((xy.dtype.str, xy.shape)).encode())
     digest.update(np.ascontiguousarray(xy))

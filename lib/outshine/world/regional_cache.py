@@ -1,7 +1,6 @@
 """Reuse finished regional meshes after live view refinement and seam fitting."""
 
 import json
-from hashlib import sha256
 from itertools import chain
 
 import numpy as np
@@ -12,6 +11,7 @@ from outshine.architecture.transport.bridge_approach import BridgeApproach
 from outshine.architecture.transport.bridge_contacts import BankCut
 from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.partition_cache import cache_digest
 from outshine.sources.elevation import Elevation
 from outshine.sources.tile_rings import TileRings
 from outshine.water.axis_channels import ChannelProfile
@@ -28,7 +28,7 @@ def _ring_key(coordinates):
         xy = np.asarray(list(chain.from_iterable(parts)))
         rings = np.cumsum([0, *map(len, parts)], dtype=np.int64)
         polygons = np.cumsum([0, *map(len, coordinates)], dtype=np.int64)
-    digest = sha256()
+    digest = cache_digest()
     for values in (xy, rings, polygons):
         if values.dtype.kind not in "iuf":
             raise TypeError("numeric tile coordinates required")
@@ -68,7 +68,7 @@ def surface_key(
         tuple(footprints), tuple(bank_cover), len(breaks), tuple(tile_water), len(shore.contacts),
         shore.neighbor is not None, tuple(graded), bool(raster),
     )
-    digest = sha256(repr(recipe).encode())
+    digest = cache_digest(repr(recipe).encode())
     try:
         digest.update(_building_key(buildings))
     except (TypeError, ValueError):

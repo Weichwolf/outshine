@@ -3,7 +3,6 @@
 import json
 from contextlib import suppress
 from dataclasses import fields, is_dataclass, replace
-from hashlib import sha256
 from os import utime
 from zipfile import BadZipFile
 
@@ -13,7 +12,7 @@ import scipy
 import shapely
 
 from outshine.architecture.transport.pavement_junction_fit import JUNCTION_BUDGET
-from outshine.geometry.partition_cache import store_partition
+from outshine.geometry.partition_cache import cache_digest, store_partition
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 
 
@@ -28,7 +27,7 @@ def crossing_key(
         "ground-crossings-v2", np.__version__, scipy.__version__, clarabel.__version__,
         shapely.__version__, shapely.geos_version, JUNCTION_BUDGET,
     )
-    digest = sha256(repr(recipe).encode())
+    digest = cache_digest(repr(recipe).encode())
     shapes = []
 
     def array(values):

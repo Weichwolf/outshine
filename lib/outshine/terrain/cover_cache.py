@@ -1,7 +1,6 @@
 """Reuse terrain cover fields while their sampled world inputs agree."""
 
 from contextlib import suppress
-from hashlib import sha256
 from math import gcd
 from os import utime
 from zipfile import BadZipFile
@@ -10,7 +9,7 @@ import numpy as np
 import scipy
 import shapely
 
-from outshine.geometry.partition_cache import store_partition
+from outshine.geometry.partition_cache import cache_digest, store_partition
 
 try:
     import imagecodecs
@@ -23,7 +22,7 @@ else:
 def cover_key(source, recipe, inputs):
     """Hash shared inputs once when a field spans multiple tiles."""
     versions = (np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version)
-    digest = sha256(repr((versions, source.lat, source.lon, recipe)).encode())
+    digest = cache_digest(repr((versions, source.lat, source.lon, recipe)).encode())
     for values in inputs:
         array = np.ascontiguousarray(values)
         digest.update(repr((array.dtype.str, array.shape)).encode())
