@@ -63,6 +63,8 @@ from outshine.materials.palette import (
     SECONDARY_GROUND_BLENDS,
     SHOULDER_TARGET_BLEND,
     SURFACES,
+    WALK_COVER,
+    WALK_DUST_FALLOFF,
 )
 from outshine.materials.soil_palette import ACACIA_ARGANIA_WOODLAND, soil_palette
 from outshine.terrain.basalt_relief import (
@@ -247,6 +249,28 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_walk_soil_follows_grains_and_leaves_the_tread_clear(self):
+        self.assertEqual(set(WALK_COVER), {"sidewalk", "paving"})
+        target = GROUND_BLENDS["sidewalk"]
+        self.assertEqual(GROUND_BLENDS["paving"], target)
+        detail = SURFACE_DETAIL[target]
+        _, _, relief, variation = ground_detail(detail).transpose(2, 0, 1)
+        height = (relief - 0.5) * surface_detail_scale(detail, target)[2]
+        base, gain, slope, minimum = WALK_DUST_FALLOFF
+        exponent = np.maximum(minimum, base + gain * variation + slope * height)
+
+        def deposit(fraction):
+            mask = WALK_DUST_FRACTION * fraction
+            return (mask * mask * (3 - 2 * mask)) ** exponent
+
+        self.assertFalse(deposit(0).any())
+        self.assertGreater(np.quantile(deposit(1), 0.01), 0.90)
+        midway = deposit(0.5)
+        self.assertLess(np.median(midway), 0.3)
+        self.assertGreater(np.quantile(midway, 0.9) - np.quantile(midway, 0.1), 0.25)
+        self.assertGreater(midway[height > 0.005].mean(), midway[height < -0.002].mean())
+        self.assertLess(np.median(deposit(0.2)), 0.025)
+
     def test_chips_keep_periodic_neighbours_across_partial_blocks(self):
         from outshine.materials import ground_detail as detail
 

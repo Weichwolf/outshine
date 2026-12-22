@@ -1,5 +1,6 @@
 uniform vec4 surface;
 uniform vec4 concreteJoint;
+uniform vec4 walkDustFalloff;
 uniform vec4 detailBeddingPhase;
 uniform vec4 detailResponse = vec4(1.68, .64, 0., 0.);
 uniform vec4 overlayBeddingPhase;

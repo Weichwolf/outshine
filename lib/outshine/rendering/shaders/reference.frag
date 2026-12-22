@@ -659,6 +659,7 @@ void main(){
     coastalFoam = surf.r;
     n = waveNormal(n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
   }
+  float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -814,7 +815,14 @@ void main(){
         float broad = overlayBlendAxes
           ? boxDetail(overlayMap,objectNormal,overlayBroad,overlayScale.y).a
           : texture(overlayMap,overlayBroadUv/overlayScale.y).a;
-        float weight = pow(smoothstep(0.,1.,blendWeight),1.35 - .70 * overlay.a);
+        float falloff = 1.35 - .70 * overlay.a;
+        if (walkDustFalloff.w > 0.) {
+          float relief = (overlay.b - .5) * overlayScale.z;
+          falloff = max(walkDustFalloff.w, dot(walkDustFalloff.xyz, vec3(1., overlay.a, relief)));
+        }
+        float weight = pow(smoothstep(0.,1.,blendWeight),falloff);
+        // Low cover needs soil and must remain inside the fitted verge.
+        if (walkDustFalloff.w > 0.) shoulder = min(shoulder, weight);
         vec3 regional = regionalField * overlayRegionalVariation;
         vec3 albedo = overlayColour * overlay.r * (overlayResponse.x + overlayResponse.y * broad) *
                       mix(vec3(1.),overlayTint,overlay.a) * (1. + regional.x) *
@@ -844,7 +852,6 @@ void main(){
     n=planarDetail==kWorldCanopy ? normalize(mix(bumped,n,transition.a)) : bumped;
   }
   material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
-  float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
   float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
   if (hasBasalSward && terrainCoverMode == kLandscapeCover) {
     vec3 fine=variedDetailPosition(1.,fineWavePhase,swardFineOffset);
