@@ -167,7 +167,7 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
     def query(
-        boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0., unique_edge=False,
+        boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0., unique_edge=False, edge_owners=None,
     ):
         # Without external queries the resident segments are both operands.
         self_pairs = boxes is None
@@ -187,6 +187,15 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         if triangles is not None:
             bind(7, data=np.ascontiguousarray(triangles, dtype="u4"))
             count = len(triangles)
+        shader["ownerOnly"].value = edge_owners is not None
+        if edge_owners is not None:
+            if (
+                not sample_count or triangles is not None or edge_owners.shape != (len(segments),)
+                or edge_owners.dtype.kind not in "iu" or edge_owners.min() < 0
+                or edge_owners.max() > np.iinfo(np.uint32).max
+            ):
+                return None
+            bind(7, data=np.ascontiguousarray(edge_owners, dtype="u4"))
         if ends:
             bind(6, data=np.column_stack(ends).astype("u4"))
         if self_pairs:

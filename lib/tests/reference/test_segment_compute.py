@@ -1,7 +1,7 @@
 """Compare offscreen segment searches with ordered CPU terrain cuts."""
 
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -354,6 +354,33 @@ class SegmentComputeTest(unittest.TestCase):
                 for result, reference in zip(actual, expected, strict=True):
                     np.testing.assert_array_equal(result, reference)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_bank_owner_query_skips_only_interchangeable_segment_ties(self):
+        edges = shapely.linestrings([
+            [(0, 0), (4, 0)], [(4, 0), (4, 4)], [(4, 4), (8, 4)],
+        ])
+        index = shapely.STRtree(edges)
+        owners = np.array([5, 5, 2])
+        shared = np.tile([4.5, -.5], (2048, 1))
+        xy = np.vstack((shared, [[3.5, 4.5], [4., 4.], [4., 2.], [10., 4.]]))
+        query = segment_clearance(index, owners=owners)
+        gaps, expected = query(xy, 1.)
+        for gpu in (False, True):
+            with self.subTest(gpu=gpu), self.compute(self.context()) if gpu else nullcontext():
+                with patch("outshine.geometry.segment_crossings._ordered_nearest", side_effect=AssertionError):
+                    if gpu:
+                        result = grid_distances(index, shared, 1., owners=owners, owner_only=True)
+                        self.assertIsNotNone(result)
+                        distance, ids = result
+                    else:
+                        distance, ids = query(shared, 1., owner_only=True)
+                    np.testing.assert_array_equal(distance, gaps[:len(shared)])
+                    np.testing.assert_array_equal(owners[ids], 5)
+                distance, ids = query(xy, 1., owner_only=True)
+                np.testing.assert_array_equal(distance, gaps)
+                np.testing.assert_array_equal(ids < 0, expected < 0)
+                np.testing.assert_array_equal(owners[ids], owners[expected])
+                np.testing.assert_array_equal(query(xy, 1.)[1], expected)
 
     def test_overloaded_bank_grid_retries_the_full_ordered_query(self):
         # Each diagonal touches all 64 cells, exceeding the link budget.

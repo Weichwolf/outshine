@@ -308,7 +308,7 @@ class ShoreGrade:
         index, owners = self.coast_segments
         return segment_clearance(index, owners=owners)
 
-    def _nearest_bank(self, xy, *, sorted_xy):
+    def _nearest_bank(self, xy, *, sorted_xy, owner_only):
         # Stacked surfaces share a bank search even when their heights differ.
         groups = None
         if sorted_xy and len(xy):
@@ -318,7 +318,7 @@ class ShoreGrade:
                 groups = starts.cumsum() - 1
                 xy = xy[starts]
         points = shapely.points(xy)
-        distances, segments = self._bank_query(xy, SHORE_REACH_M, points=points)
+        distances, segments = self._bank_query(xy, SHORE_REACH_M, points=points, owner_only=owner_only)
         if groups is not None:
             distances, segments = distances[groups], segments[groups]
         vertices = np.flatnonzero(segments >= 0)
@@ -362,8 +362,13 @@ class ShoreGrade:
 
     def _fit_heights(self, source, ground, candidates, *, sorted_xy):
         index, owners = self.coast_segments
+        # Keep the ordered segment wherever a later step projects the bank foot.
+        coverage = getattr(source, "surveyed_bank_weight", None)
+        owner_only = self.revetments is None and not coverage and not any(
+            body.control is not None and body.control.retaining_limits_m is not None for body in self.bodies
+        )
         vertices, bank_points, segment_ids, distances = self._nearest_bank(
-            ground[candidates, :2], sorted_xy=sorted_xy,
+            ground[candidates, :2], sorted_xy=sorted_xy, owner_only=owner_only,
         )
         if not len(distances):
             return ground[:, 2].astype(float)
@@ -395,7 +400,7 @@ class ShoreGrade:
             blend = self.revetment_distance(feet) / REVETMENT_TRANSITION_M
             pullback = weights * smoothstep(np.clip(blend, 0, 1))
         confidence = rim_height = rim_xy = bank_grade = None
-        if coverage := getattr(source, "surveyed_bank_weight", None):
+        if coverage:
             if feet is None:
                 feet = coast_feet(index.geometries[segment_ids], bank_points)
             rim_xy = shapely.get_coordinates(feet)
