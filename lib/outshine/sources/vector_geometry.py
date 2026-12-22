@@ -31,8 +31,7 @@ def tile_shapes(geometries, *, project=None):
     for i, geometry in enumerate(geometries):
         kind = geometry["type"]
         if isinstance(geometry.get("coordinates"), TileRings):
-            fallback.append(i)
-            result[i] = geometry["coordinates"].shape()
+            result[i] = geometry["coordinates"].shape(project=project)
         elif kind in _COORDINATE_DEPTH and geometry["coordinates"] is not None:
             groups[kind].append(i)
         else:

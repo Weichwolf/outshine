@@ -100,6 +100,8 @@ class RegionalCacheTest(unittest.TestCase):
         self.assertEqual(rings.coordinates(), first["coordinates"])
         a, b = tile_shapes([first, second])
         self.assertEqual(a.wkb, b.wkb)
+        projected = tile_shapes([first, second], project=lambda xy: xy * [1.5, -0.75] + [0.2, 0.7])
+        self.assertEqual(projected[0].wkb, projected[1].wkb)
         self.assertEqual(len(b.geoms), len(blocks))
         self.assertTrue(all(len(part.interiors) == 1 for part in b.geoms))
         left, right = [regional.class_fields(data, 733, set(), False)[1] for data in (raw, packed)]
