@@ -81,6 +81,37 @@ class NaturalReliefTest(TestCase):
             for result, reference in zip(actual, expected, strict=True):
                 np.testing.assert_array_equal(result, reference)
 
+            probes = surface_relief._ReliefProbes(index)
+            probes.edges[:] = np.arange(len(index.pairs))
+            probes.centres[:] = np.arange(len(faces))
+            points, triangles, parents = actual
+            child_index = triangle_edge_index(points, triangles)
+            child = probes.refined(child_index, triangles, parents, selected, len(vertices))
+            for old, new, values in (
+                (index.pairs, child_index.pairs, child.edges),
+                (faces, triangles, child.centres),
+            ):
+                lookup = {tuple(row): i for i, row in enumerate(old)}
+                np.testing.assert_array_equal(values, [lookup.get(tuple(row), np.nan) for row in new])
+
+    def test_local_refinement_samples_unchanged_patch_only_once(self):
+        axis = np.arange(-6, 7, 2, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: np.zeros(len(xy)))
+        faces = terrain_triangles(quads)
+        samples = []
+
+        def displacement(points, *_):
+            samples.extend(map(tuple, points[points[:, 0] < -2, :2]))
+            return 0.3 * np.exp(-np.sum((points[:, :2] - [3, 1]) ** 2, axis=1))
+
+        _, refined = refine_surface_relief(
+            (vertices, faces), np.zeros(2), displacement, reach_m=10, step_m=None,
+            clearance_m=0, retain_coarse=True, coarse_error_m=0.01, coarse_levels=3,
+        )
+        self.assertGreater(len(refined), len(faces))
+        self.assertTrue(samples)
+        self.assertEqual(len(samples), len(set(samples)))
+
     def test_mixed_overlay_keeps_the_contact_distance_to_reserved_ground(self):
         # A collapsed sliver can leave a line in an otherwise areal difference.
         mixed = shapely.GeometryCollection([
