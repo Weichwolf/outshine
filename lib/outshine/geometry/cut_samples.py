@@ -33,24 +33,39 @@ def _scan(rings):
 
 def check_islands(batches, witnesses, polygons):
     """Return rings whose envelopes may contain a detached walk to GEOS."""
-    grid = PointGrid(witnesses)
-    # A single lower bound rejects most rings before the two-dimensional
-    # query. Keep exact boundary ties, including coincident witness columns.
-    axis = np.r_[np.sort(witnesses[:, 0]), np.inf]
+    order = np.argsort(witnesses[:, 0])
+    axis = np.r_[witnesses[order, 0], np.inf]
+    ordinates = witnesses[order, 1]
+    grid = None
     for i, (heads, rings, pieces) in enumerate(batches):
         x, y = rings.transpose(2, 1, 0).copy()
         left, right = x.min(axis=0), x.max(axis=0)
-        hits = np.flatnonzero(axis[np.searchsorted(axis, left)] <= right)
+        first = np.searchsorted(axis, left)
+        hits = np.flatnonzero(axis[first] <= right)
         if not len(hits):
             continue
-        low = np.column_stack((left[hits], y.min(axis=0)[hits]))
-        high = np.column_stack((right[hits], y.max(axis=0)[hits]))
-        pairs = grid.pairs(low, high)
+        low, high = y.min(axis=0)[hits], y.max(axis=0)[hits]
+        start = first[hits]
+        # Expand only the closed X intervals that contain a witness.
+        # Wide or coincident intervals can exhaust the pair budget, in
+        # which case the grid also limits the search along Y.
+        width = np.searchsorted(axis, right[hits], side="right") - start
         keep = np.ones(len(heads), dtype=bool)
-        keep[hits if pairs is None else hits[pairs[0]]] = False
+        if width.sum() <= 1 << 19:
+            rows = np.repeat(np.arange(len(hits)), width)
+            indices = np.arange(len(rows)) + (start + width - width.cumsum())[rows]
+            values = ordinates[indices]
+            inside = (low[rows] <= values) & (values <= high[rows])
+            keep[hits[rows[inside]]] = False
+        else:
+            if grid is None:
+                grid = PointGrid(witnesses)
+            pairs = grid.pairs(np.column_stack((left[hits], low)), np.column_stack((right[hits], high)))
+            keep[hits if pairs is None else hits[pairs[0]]] = False
         if not keep.all():
             polygons[heads[~keep]] = shapely.polygons(rings[~keep])
-            batches[i] = heads[keep], rings[keep], pieces[keep]
+            rows = np.flatnonzero(keep)
+            batches[i] = heads[rows], rings.take(rows, axis=0), pieces.take(rows, axis=0)
 
 
 @dataclass

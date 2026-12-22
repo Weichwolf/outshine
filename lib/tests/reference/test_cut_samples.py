@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_cells import _line_cells
-from outshine.geometry.cut_samples import CutSamples, _scan
+from outshine.geometry.cut_samples import CutSamples, _scan, check_islands
 from outshine.geometry.segment_crossings import triangle_parents
 from outshine.geometry.triangle_projection import (
     _cell_triangles,
@@ -18,6 +18,26 @@ from outshine.geometry.triangle_projection import (
 
 
 class CutSamplesTest(unittest.TestCase):
+    def test_island_search_keeps_closed_bounds_and_packed_order(self):
+        # The small case fits the X sweep. In the large case every ring
+        # spans every witness column, requiring the bounded grid query.
+        for size in (7, 1025):
+            heads = np.arange(size)
+            rings = np.array([[0., 0.], [0., 1.], [2., 0.]]) + np.column_stack(
+                (np.zeros(size), 2 * heads)
+            )[:, None, :]
+            pieces = rings[:, None, [0, 2, 1]]
+            batches = [(heads, rings, pieces)]
+            polygons = np.empty(size, dtype=object)
+            # Alternate left/top and right/bottom ties. Many witnesses
+            # share an X coordinate, in reverse order along Y.
+            witnesses = rings[::2, 1].copy()
+            witnesses[1::2] = rings[2::4, 2]
+            check_islands(batches, witnesses[::-1], polygons)
+            np.testing.assert_array_equal(shapely.is_missing(polygons), heads % 2 == 1)
+            for actual, original in zip(batches[0], (heads, rings, pieces), strict=True):
+                np.testing.assert_array_equal(actual, original[1::2])
+
     def test_concave_cells_keep_the_widest_scan_span_and_ordered_ears(self):
         pentagon = np.array([[0., 0.], [0., 4.], [1., .75], [3., 3.], [3., 0.]])
         quad = np.array([[0., 0.], [0., 4.], [1., 1.25], [3., 3.]])
