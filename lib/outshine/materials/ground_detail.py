@@ -1472,18 +1472,20 @@ def _bake_detail(name):
         macro = 0.5 + 0.21 * np.tanh(0.74 * patches + 0.50 * noise(rng, 29))
     elif name == "sidewalk concrete":
         paste = np.tanh(0.51 * patches + 0.49 * noise(rng, (31, 19)))
-        exposure = np.clip(0.6 + 0.28 * paste + 0.24 * noise(rng, 5), 0, 1)
-        aggregate = exposure * np.clip(
-            0.72 * grain + 0.40 * noise(rng, 2.6) + 0.21 * fine - 0.67, 0, 1.5
-        )
-        pores = np.clip(-fine - 1.17, 0, 1.2)
-        tint = 0.99 + 0.135 * paste + 0.24 * aggregate - 0.19 * pores + 0.024 * fine
+        # Abrasion removes cement paste in patches. Dark and light grains
+        # stand proud of the matrix, while open pores retain darker fines.
+        exposure = np.clip(0.57 - 0.23 * paste + 0.21 * noise(rng, 5), 0, 1)
+        mineral = 0.74 * grain + 0.46 * noise(rng, 2.6) + 0.16 * fine
+        chips = exposure * np.clip((np.abs(mineral) - 0.66) * 1.65, 0, 1)
+        pores = np.clip(-fine - 1.17, 0, 1.2) * (1 - chips)
+        tint = 0.96 + 0.14 * paste + np.where(mineral > 0, 0.45, -0.48) * chips
+        tint += 0.036 * fine - 0.32 * pores
         roughness = (
             MINERAL_FINISHES[name].reference_roughness
-            + 0.036 * paste + 0.04 * pores - 0.059 * aggregate
+            + 0.036 * paste + 0.07 * pores - 0.095 * chips
         )
-        height = 0.00115 * aggregate - 0.00095 * pores + 0.00023 * fine
-        macro = 0.48 + 0.18 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
+        height = 0.00145 * chips - 0.0012 * pores + 0.00023 * fine
+        macro = 0.48 + 0.25 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == SCREE_DETAIL:
