@@ -112,14 +112,17 @@ def _support_nodes(graph):
                 neighbours[b.point].add(a.point)
     junctions = {node for node, adjacent in neighbours.items() if len(adjacent) != 2}
     junctions.update(contact.road.point for contact in graph.contacts)
+    # Evaluate all degree-two nodes together. Unwrap each arm relative
+    # to its own centre so paths crossing the date line retain their bend.
+    pairs = [(node, *adjacent) for node, adjacent in neighbours.items() if len(adjacent) == 2]
     bends = []
-    for node, adjacent in neighbours.items():
-        if len(adjacent) == 2:
-            direction = np.array(list(adjacent), dtype=float) - node
-            direction[:, 0] = _unwrap(direction[:, 0], 0, WORLD_CELLS)
-            direction /= np.linalg.norm(direction, axis=1)[:, None]
-            if direction[0] @ direction[1] > -BEND_COSINE:
-                bends.append(node)
+    if pairs:
+        points = np.asarray(pairs, dtype=float)
+        direction = points[:, 1:] - points[:, :1]
+        direction[:, :, 0] = _unwrap(direction[:, :, 0], 0, WORLD_CELLS)
+        direction /= np.linalg.norm(direction, axis=2, keepdims=True)
+        cosine = np.vecdot(direction[:, 0], direction[:, 1])
+        bends = [pairs[i][0] for i in np.flatnonzero(cosine > -BEND_COSINE)]
     approaches = {
         tuple(sorted((portal.ground.point, portal.ground_next)))
         for portal in graph.portals
@@ -240,11 +243,16 @@ def grade_crossfall(tile, latitude, solved, graph, elevation, reserved=(), absen
         return solved, None
     vertex, local_scale, blend = vertex[keep], local_scale[keep], blend[keep]
     junctions, bends, approaches = _support_nodes(graph)
-    blocked = [
-        *reserved,
-        *(way for key, way in zip(keys, ways, strict=True) if key in approaches),
-    ]
-    a, b = index.query(ways, predicate="crosses")
+    # Only approaches and crossings within the support taper can alter
+    # a surviving sample. Keep whole segments, including both endpoints.
+    reach = diagonal + (MAX_ROAD_WIDTH_M + EARTHWORK_TAPER_M) / local_scale.min()
+    samples = xy[vertex]
+    lower = np.nextafter(samples.min(axis=0) - reach, -np.inf)
+    upper = np.nextafter(samples.max(axis=0) + reach, np.inf)
+    nearby = index.query(shapely.box(*lower, *upper))
+    blocked = [*reserved, *(ways[i] for i in nearby if keys[i] in approaches)]
+    rows, b = index.query(ways[nearby], predicate="crosses")
+    a = nearby[rows]
     unique_crossings = a < b
     if unique_crossings.any():
         blocked.extend(

@@ -12,6 +12,7 @@ from outshine.architecture.transport.road_crossfall import (
     WORLD_METRES,
     MercatorTile,
     _road_owners,
+    _support_nodes,
     _support_weight,
     geodetic,
     grade_crossfall,
@@ -24,7 +25,7 @@ from outshine.architecture.transport.route_graph import (
 )
 from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.world.crown_surface import CrownPatch, CrownSurface
-from outshine.world.road_terrain import _reservations
+from outshine.world.road_terrain import _reservations, _reserved_feature
 
 
 class RoadCrossfallTest(unittest.TestCase):
@@ -188,6 +189,42 @@ class RoadCrossfallTest(unittest.TestCase):
         parts = tuple(_reservations((("building", grouped, {}),)))
         self.assertEqual(parts, (shell, tower))
         self.assertTrue(shapely.union_all(parts).covers(shapely.Point(0, 0)))
+
+    def test_bend_batch_wraps_each_arm_and_keeps_distinct_junctions(self):
+        self.origin[0] = WORLD_METRES
+        straight = self.road((-80, 0), (0, 0), (80, 0))
+        bend = self.road((-80, 40), (0, 40), (80, 80))
+        spur = self.road((0, 0), (0, -60), kind="path")
+        junctions, bends, _ = _support_nodes(RouteGraph((straight, bend), (), (), (), ()))
+        self.assertEqual(bends, [bend.nodes[1].point])
+        self.assertNotIn(straight.nodes[1].point, junctions)
+        graph = RouteGraph((straight, bend, spur), (), (), (), ())
+        junctions, bends, _ = _support_nodes(graph)
+        self.assertIn(straight.nodes[1].point, junctions)
+        self.assertEqual(bends, [bend.nodes[1].point])
+
+    def test_reservation_batches_preserve_order_repairs_and_road_masks(self):
+        shell = shapely.box(0, 0, 5, 5)
+        wing = shapely.box(8, 0, 10, 3)
+        broken = shapely.Polygon([(12, 0), (15, 3), (12, 3), (15, 0)])
+        line = shapely.LineString([(0, 10), (10, 10)])
+        features = [
+            ("building", shapely.MultiPolygon([shell, wing]), {}),
+            ("building", broken, {}),
+            ("transportation", line, {"class": "minor"}),
+            ("transportation", line, {"class": "rail"}),
+            ("water", shapely.box(20, 20, 30, 30), {}),
+            ("building", shell, {}),
+        ]
+        mask = shapely.box(5, 0, 12, 20)
+        expected = [
+            part for i, feature in enumerate(features)
+            for part in _reservations([feature], joints={0: mask} if i == 3 else None)
+        ]
+        self.assertEqual(list(_reservations(features, joints={3: mask})), expected)
+        selected = [f for f in features if _reserved_feature(f[0], f[2])]
+        self.assertEqual(selected, features[:2] + features[3:])
+        self.assertEqual(list(_reservations(selected)), list(_reservations(features)))
 
     def test_sharp_bend_preserves_the_original_support_until_a_curve_is_fit(self):
         road = self.road((-190, 0), (-80, 0), (80, -85))
