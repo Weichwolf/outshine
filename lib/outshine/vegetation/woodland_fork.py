@@ -40,8 +40,11 @@ def _join(parts, position, scale, stem_radius):
     rounded = Manifold(Mesh64(reference, faces.copy())).smooth_out(115, 0.45)
     result = rounded.refine_to_tolerance(0.014 * scale).to_mesh64()
     surface, source = result.vert_properties.reshape(-1, 2, 3).transpose(1, 0, 2)
-    distance = cKDTree(changes).query(source)[0]
-    blend = np.clip(1 - distance / (2.2 * stem_radius * scale), 0, 1)
+    # Beyond the collar the source position has full weight, regardless
+    # of which fork is nearest.
+    reach = 2.2 * stem_radius * scale
+    distance = cKDTree(changes).query(source, distance_upper_bound=reach)[0]
+    blend = np.clip(1 - distance / reach, 0, 1)
     weight = (blend**2 * (3 - 2 * blend))[:, None]
     return source + (surface - source) * weight + position, result.tri_verts
 

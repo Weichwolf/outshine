@@ -1,7 +1,7 @@
 """Representative leaf sheets fitted to the geometry of each shoot group."""
 
 from dataclasses import replace
-from functools import cache
+from functools import cache, lru_cache
 
 import numpy as np
 from scipy.spatial import ConvexHull
@@ -116,6 +116,11 @@ def blade_kite(blade):
     return vertices - centre, area, centre
 
 
+@lru_cache(maxsize=16)
+def _kite_shapes(blades):
+    return tuple(map(np.asarray, zip(*(blade_kite(b) for b in blades))))
+
+
 def _orientation_scores(directions, group, mass, total):
     """Accumulate six independent tensor entries in original leaf order."""
     fraction = mass / total[group]
@@ -180,9 +185,7 @@ def grouped_blades(
 ):
     if not len(frames):
         return np.empty((0, 3)), np.empty((0, 3), dtype=np.int32)
-    kites, kite_areas, kite_centres = map(
-        np.asarray, zip(*(blade_kite(b) for b in blades))
-    )
+    kites, kite_areas, kite_centres = _kite_shapes(tuple(blades))
     variants = rows["leaf_variants"]
     base_offsets = kite_centres if centres is None else centres
     leaf_centres = rows["leaf_origins"] + np.einsum(

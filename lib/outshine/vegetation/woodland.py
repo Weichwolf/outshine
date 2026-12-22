@@ -304,6 +304,15 @@ def crown_leaf_frames(rows, seed, *, oak):
     return frames
 
 
+@lru_cache(maxsize=4)
+def _stand_frames(plan, oak):
+    """Reuse the seeded leaf roll across detail levels of the four stand forms."""
+    rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
+    frames = crown_leaf_frames(rows, plan.seed, oak=oak)
+    frames.flags.writeable = False
+    return frames
+
+
 def curved_branch_segments(length, bend, tip_radius, minimum, step, *, tip_bend=None):
     # Keep the chord close to the growth axis where smaller branches attach.
     tolerance = max(0.4 * tip_radius, 0.0005 if step <= 4 else 0.002)
@@ -471,9 +480,9 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
         areas, centres = map(np.asarray, zip(*properties))
     else:
         areas = np.asarray(blade_areas(plan.blades))
-    frames = crown_leaf_frames(rows, plan.seed, oak=oak)
+    ordinary = species in WOODLAND_BROADLEAF_FORMS
+    frames = _stand_frames(plan, oak) if ordinary else crown_leaf_frames(rows, plan.seed, oak=oak)
     if step >= COARSE_LEAF_STEP:
-        ordinary = species in WOODLAND_BROADLEAF_FORMS
         regional = ordinary and step == REGIONAL_LEAF_STEP
         blades = (
             tuple(replace(blade, fold=REGIONAL_CLUSTER_FOLD) for blade in plan.blades)
