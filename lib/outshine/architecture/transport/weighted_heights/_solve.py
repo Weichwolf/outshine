@@ -4,29 +4,95 @@ import time
 
 import numpy as np
 
-from ..heights import _gradient_matrix
-
 
 def _height_cost(faces, weights, smoothing):
     from scipy import sparse
 
-    cost = sparse.diags(weights, format="csc")
+    count = len(weights)
+    offsets = np.arange(count + 1, dtype=np.int32)
+    cost = sparse.csc_matrix((weights, offsets[:-1], offsets), shape=(count, count))
     if smoothing is None:
         return cost
     xy, length = smoothing
-    edges = np.unique(
-        np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0
-    )
-    start, end = edges.T
+    # Sort one key per undirected edge, including repeated directional faces.
+    corners = np.asarray(faces, dtype=np.int64)
+    peers = corners[:, [1, 2, 0]]
+    keys = np.minimum(corners, peers) * len(weights) + np.maximum(corners, peers)
+    start, end = np.divmod(np.unique(keys), len(weights))
     scale = length / np.linalg.norm(xy[end] - xy[start], axis=1)
     difference = sparse.coo_matrix(
         (
             np.column_stack((-scale, scale)).ravel(),
-            (np.repeat(np.arange(len(edges)), 2), edges.ravel()),
+            (np.repeat(np.arange(len(start)), 2), np.column_stack((start, end)).ravel()),
         ),
-        shape=(len(edges), len(weights)),
+        shape=(len(start), len(weights)),
     ).tocsc()
     return cost + difference.T @ difference
+
+
+def _constraints(faces, frames, coefficients, fixed, fixed_heights, fill_only, target, centre, excess_limits):
+    import clarabel
+    from scipy import sparse
+
+    count = len(target)
+    directed = np.einsum("fki,fij->fkj", frames, coefficients)
+    # A strict axial limit |g| <= 1 is exactly two linear inequalities.
+    # Softened fits keep their original three rows per face so each slack
+    # still scales the corresponding cone radius.
+    axial = (frames[:, 1] == 0).all(axis=1) & (excess_limits is None)
+    n_axis = int(axial.sum())
+    coupled = len(faces) - n_axis
+    cone_end = 3 * coupled
+
+    # Assemble the constraints in their final row order. Each face row
+    # references three heights, while each contact references just one.
+    softened = np.flatnonzero(excess_limits > 0) if excess_limits is not None else np.empty(0, dtype=int)
+    slack_count = len(softened)
+    grade_rows = cone_end + 2 * n_axis
+    contact_end = grade_rows + len(fixed)
+    bound_start = contact_end + len(fill_only)
+    columns = np.empty((grade_rows, 3), dtype=np.intp)
+    columns[:cone_end].reshape(-1, 3, 3)[:] = faces[~axial, None, :]
+    gradients = np.zeros((grade_rows, 3))
+    gradients[:cone_end].reshape(-1, 3, 3)[:, 1:] = -directed[~axial]
+    cones = [clarabel.SecondOrderConeT(3) for _ in range(coupled)]
+    if n_axis:
+        columns[cone_end:].reshape(-1, 2, 3)[:] = faces[axial, None, :]
+        axis = directed[axial, 0]
+        gradients[cone_end::2] = -axis
+        gradients[cone_end + 1::2] = axis
+        cones.append(clarabel.NonnegativeConeT(2 * n_axis))
+    if len(fixed):
+        cones.append(clarabel.ZeroConeT(len(fixed)))
+    if len(fill_only):
+        cones.append(clarabel.NonnegativeConeT(len(fill_only)))
+    if slack_count:
+        cones.append(clarabel.NonnegativeConeT(2 * slack_count))
+
+    contacts = np.arange(grade_rows, bound_start)
+    fill_only = np.asarray(fill_only, dtype=np.intp)
+    values = np.ones(len(contacts))
+    values[len(fixed):] = -1
+    row = [np.repeat(np.arange(grade_rows), 3), contacts]
+    col = [columns.ravel(), np.asarray(fixed, dtype=np.intp), fill_only]
+    data = [gradients.ravel(), values]
+    rhs = np.ones(bound_start + 2 * slack_count)
+    rhs[:cone_end].reshape(-1, 3)[:, 1:] = 0
+    rhs[grade_rows:contact_end] = np.asarray(fixed_heights) - centre
+    rhs[contact_end:bound_start] = centre - target[fill_only]
+    if slack_count:
+        # Slack columns touch only their own cone radius and two bound rows.
+        row.extend((3 * softened, np.arange(bound_start, len(rhs))))
+        col.append(np.tile(np.arange(count, count + slack_count), 3))
+        data.extend((-excess_limits[softened], -np.ones(slack_count), np.ones(slack_count)))
+        rhs[bound_start:bound_start + slack_count] = 0
+    matrix = sparse.csc_matrix(
+        (np.concatenate(data), (np.concatenate(row), np.concatenate(col))),
+        shape=(len(rhs), count + slack_count),
+    )
+    if n_axis:
+        matrix.eliminate_zeros()
+    return matrix, rhs, cones, slack_count
 
 
 def solve(
@@ -50,69 +116,15 @@ def solve(
     began = time.perf_counter()
     count = len(target)
     centre = float(np.median(target))
-    directed = np.einsum("fki,fij->fkj", frames, coefficients)
-    # A strict axial limit |g| <= 1 is exactly two linear inequalities.
-    # Softened fits keep their original three rows per face so each slack
-    # still scales the corresponding cone radius.
-    axial = (frames[:, 1] == 0).all(axis=1) & (excess_limits is None)
-    n_axis = int(axial.sum())
-    coupled = len(faces) - n_axis
-    cone_rows = np.zeros((coupled, 3, 3))
-    cone_rows[:, 1:] = -directed[~axial]
-    blocks = [_gradient_matrix(faces[~axial], cone_rows, count)[:, :count]]
-    cones = [clarabel.SecondOrderConeT(3) for _ in range(coupled)]
-    if n_axis:
-        axis = directed[axial, 0]
-        bounds = np.stack((-axis, axis), axis=1)
-        blocks.append(_gradient_matrix(faces[axial], bounds, count)[:, :count])
-        cones.append(clarabel.NonnegativeConeT(2 * n_axis))
-    contacts = sparse.csc_matrix(
-        (np.ones(len(fixed)), (np.arange(len(fixed)), fixed)), shape=(len(fixed), count)
+    matrix, rhs, cones, slack_count = _constraints(
+        faces, frames, coefficients, fixed, fixed_heights, fill_only, target, centre, excess_limits,
     )
-    matrix = sparse.vstack((*blocks, contacts), format="csc")
-    if n_axis:
-        matrix.eliminate_zeros()
-    rhs = np.r_[
-        np.tile([1., 0., 0.], coupled), np.ones(2 * n_axis), np.asarray(fixed_heights) - centre,
-    ]
-    if len(fixed):
-        cones.append(clarabel.ZeroConeT(len(fixed)))
-    if len(fill_only):
-        retained = sparse.csc_matrix(
-            (-np.ones(len(fill_only)), (np.arange(len(fill_only)), fill_only)),
-            shape=(len(fill_only), count),
-        )
-        matrix = sparse.vstack((matrix, retained)).tocsc()
-        rhs = np.r_[rhs, centre - target[fill_only]]
-        cones.append(clarabel.NonnegativeConeT(len(fill_only)))
     cost = _height_cost(faces, weights, smoothing)
     objective = -cost @ (target - centre)
     if bending is not None:
         cost = cost + bending.T @ bending
-    if excess_limits is not None:
-        softened = np.flatnonzero(excess_limits > 0)
-        slack_count = len(softened)
-        # Penalize the retained fraction of each prior violation.
-        permitted_excess = excess_limits[softened]
-        slack_columns = sparse.csc_matrix(
-            (-permitted_excess, (3 * softened, np.arange(slack_count))),
-            shape=(matrix.shape[0], slack_count),
-        )
-        matrix = sparse.hstack((matrix, slack_columns))
-        identity = sparse.eye(slack_count, format="csc")
-        bounds = sparse.vstack((-identity, identity))
-        matrix = sparse.vstack(
-            (
-                matrix,
-                sparse.hstack((sparse.csc_matrix((2 * slack_count, count)), bounds)),
-            )
-        ).tocsc()
-        rhs = np.r_[rhs, np.zeros(slack_count), np.ones(slack_count)]
-        if slack_count:
-            cones.append(clarabel.NonnegativeConeT(2 * slack_count))
-        cost = sparse.block_diag(
-            (cost, sparse.csc_matrix((slack_count, slack_count))), format="csc"
-        )
+    if slack_count:
+        cost.resize((count + slack_count, count + slack_count))
         objective = np.r_[objective, np.ones(slack_count)]
     settings = clarabel.DefaultSettings()
     settings.verbose = False
@@ -122,7 +134,7 @@ def solve(
     settings.tol_feas = settings.tol_gap_abs = settings.tol_gap_rel = 1e-9
     setup_ms = (time.perf_counter() - began) * 1000
     solver = clarabel.DefaultSolver(
-        sparse.triu(cost, format="csc"),
+        cost if bending is None and smoothing is None else sparse.triu(cost, format="csc"),
         objective,
         matrix,
         rhs,
