@@ -13,6 +13,7 @@ from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry import packed_arrays
 from outshine.geometry.mesh_cache import read_surface, store_surface
+from outshine.geometry.triangle_indices import sequential_faces
 from outshine.sources.elevation import Elevation
 from outshine.sources.tile_rings import TileRings, tile_rings
 from outshine.sources.tiles import decode_vector
@@ -68,6 +69,33 @@ class RegionalCacheTest(unittest.TestCase):
         ):
             np.savez(path, **data, **{key: contents})
             self.assertIsNone(read_surface(self.cache, "dense"))
+
+    def test_implicit_faces_share_immutable_indices_and_preserve_other_orders(self):
+        grid = np.arange(54.).reshape(18, 3)
+        faces = sequential_faces(6)
+        parts = [
+            ("bed", grid, faces), ("bank", grid[:15], sequential_faces(5)),
+            ("reverse", grid, faces[:, ::-1]), ("explicit", grid, faces.copy()),
+        ]
+        store_surface(self.cache, "implicit", parts)
+        with np.load(self.cache / "implicit.npz", allow_pickle=False) as saved:
+            self.assertEqual(saved[faces.dtype.str].size, 2 * faces.size)
+        result = read_surface(self.cache, "implicit")
+        for (_, vertices, indices), (_, xyz, actual) in zip(parts, result, strict=True):
+            np.testing.assert_array_equal(xyz, vertices, strict=True)
+            np.testing.assert_array_equal(actual, indices, strict=True)
+        self.assertTrue(np.shares_memory(result[0][2], result[1][2]))
+        with self.assertRaises(ValueError):
+            result[0][2].setflags(write=True)
+        self.assertTrue(result[-1][2].flags.writeable)
+
+    def test_implicit_faces_require_complete_unshared_triangles(self):
+        for vertices in ('["<f8", [4, 3]]', "null"):
+            np.savez(
+                self.cache / "bad.npz", key="bad", parts=f'[[0, false, {vertices}, null]]',
+                **{"<f8": np.arange(12.)},
+            )
+            self.assertIsNone(read_surface(self.cache, "bad", shared_vertices=np.eye(3)))
 
     def test_partition_buffers_share_only_the_original_grid(self):
         grid = np.eye(3)

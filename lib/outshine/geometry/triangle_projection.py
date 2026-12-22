@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.cut_samples import CutSamples
+from outshine.geometry.triangle_indices import sequential_faces
 
 lift_kernel = ContextVar("lift_kernel", default=None)
 triangle_kernel = ContextVar("triangle_kernel", default=None)
@@ -212,7 +213,7 @@ def project_groups(cells, ground, counts, *, corner_tolerance=0.0, rows=None):
     # rather than the number of triangles to preserve empty groups.
     start = 0
     for end in 3 * np.searchsorted(owner, np.cumsum(counts)):
-        yield vertices[start:end], np.arange(end - start).reshape(-1, 3)
+        yield vertices[start:end], sequential_faces((end - start) // 3)
         start = end
 
 
