@@ -20,8 +20,20 @@ uniform bool withHeight, resolveHeight;
 float canopyHeight(double depth, double moment) {
     if (depth == 0.0lf) return 0.0;
     precise double x = min(depth, 40.0lf) / 128.0lf;
-    precise double opacity = 1.0lf;
-    for (int i = 13; i >= 2; --i) opacity = 1.0lf - (x / double(i)) * opacity;
+    // Horner form of the same series. Fold 1/n! at compile time to avoid per-cell divisions.
+    precise double opacity = 1.0lf / 6227020800.0lf;
+    opacity = fma(x, opacity, -1.0lf / 479001600.0lf);
+    opacity = fma(x, opacity, 1.0lf / 39916800.0lf);
+    opacity = fma(x, opacity, -1.0lf / 3628800.0lf);
+    opacity = fma(x, opacity, 1.0lf / 362880.0lf);
+    opacity = fma(x, opacity, -1.0lf / 40320.0lf);
+    opacity = fma(x, opacity, 1.0lf / 5040.0lf);
+    opacity = fma(x, opacity, -1.0lf / 720.0lf);
+    opacity = fma(x, opacity, 1.0lf / 120.0lf);
+    opacity = fma(x, opacity, -1.0lf / 24.0lf);
+    opacity = fma(x, opacity, 1.0lf / 6.0lf);
+    opacity = fma(x, opacity, -0.5lf);
+    opacity = fma(x, opacity, 1.0lf);
     opacity *= x;
     for (int i = 0; i < 7; ++i) opacity *= 2.0lf - opacity;
     precise double h = opacity * (moment / depth);
