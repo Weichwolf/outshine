@@ -481,12 +481,11 @@ def coarse_reliefs(
     )
     if error is not None:
         minimum_edge, maximum_edge = edge_bounds
+        probes = _ReliefProbes(index)
         for level in range(levels):
-            if level:
-                index = triangle_edge_index(fitted, faces)
             active = relief_edge_splits(
                 fitted, faces, index, dz, inside, displacement, distance_to_boundary, sample, error,
-                defer_centres=split_contacts, minimum_edge=minimum_edge, maximum_edge=maximum_edge,
+                probes=probes, defer_centres=split_contacts, minimum_edge=minimum_edge, maximum_edge=maximum_edge,
             )
             if contacts is not None and contacts.any():
                 # A long face spanning a contact can hide relief several metres
@@ -517,7 +516,7 @@ def coarse_reliefs(
                     )
                     if touching is not None:
                         contacts[recheck] = touching
-                sampled = np.r_[sampled, np.full(len(fitted) - old_size, np.nan)]
+                sampled = np.r_[sampled, probes.edges[active]]
                 dz = coarse_vertex_relief(
                     fitted,
                     faces,
@@ -532,6 +531,9 @@ def coarse_reliefs(
                 # Every incident parent of a marked edge lies on unreserved ground.
                 midpoints = fitted[old_size:]
                 dz = np.r_[dz, displacement(midpoints, distance_to_boundary, sample)]
+            if level + 1 < levels:
+                index = triangle_edge_index(fitted, faces)
+                probes = probes.refined(index, faces, ancestors, active, old_size)
     if not dz.any():
         return targets
     coarse = fitted.copy()
@@ -555,11 +557,36 @@ def coarse_reliefs(
     return details
 
 
+class _ReliefProbes:
+    """Keep displacement samples for unchanged locations within one refinement."""
+
+    def __init__(self, index):
+        self.edges = np.full(len(index.pairs), np.nan)
+        self.centres = np.full(len(index.edges), np.nan)
+
+    def refined(self, index, faces, parents, split, old_size):
+        child = _ReliefProbes(index)
+        # Both indices sort endpoint pairs. Bisection preserves every unsplit
+        # edge in that order and every new edge touches an appended vertex.
+        child.edges[index.pairs[:, 1] < old_size] = self.edges[~split]
+        unchanged = (faces < old_size).all(axis=1)
+        child.centres[unchanged] = self.centres[parents[unchanged]]
+        return child
+
+
 def relief_edge_splits(
     vertices, faces, index, dz, inside, displacement, distance_to_boundary, sample, error,
-    *, defer_centres=False, minimum_edge=COARSE_MIN_EDGE_M, maximum_edge=None,
+    *, probes, defer_centres=False, minimum_edge=COARSE_MIN_EDGE_M, maximum_edge=None,
     split_fixed_edges=False,
 ):
+    def measure(values, mask, nodes):
+        pending = mask & np.isnan(values)
+        if pending.any():
+            points = vertices[nodes[pending]].mean(axis=1)
+            values[pending] = displacement(points, distance_to_boundary, sample)
+        threshold = error(vertices[nodes[mask]].mean(axis=1)) if callable(error) else error
+        return abs(values[mask] - dz[nodes[mask]].mean(axis=1)) > threshold
+
     pairs, inverse, counts = index
     eligible, movable = available_relief_edges(inverse, counts, inside, split_fixed_edges)
     points = vertices[pairs]
@@ -569,11 +596,8 @@ def relief_edge_splits(
     if not long.any():
         return np.zeros(inverse.shape, dtype=bool)
     measured_edges = long & movable
-    middle = points[measured_edges].mean(axis=1)
-    measured = displacement(middle, distance_to_boundary, sample)
-    threshold = error(middle) if callable(error) else error
     selected = np.zeros(len(pairs), dtype=bool)
-    selected[measured_edges] = abs(measured - dz[pairs[measured_edges]].mean(axis=1)) > threshold
+    selected[measured_edges] = measure(probes.edges, measured_edges, pairs)
     if maximum_edge is not None:
         selected |= eligible & (length_squared > maximum_edge**2)
     chosen = selected[inverse]
@@ -581,12 +605,7 @@ def relief_edge_splits(
     candidates = (eligible_length >= 0).any(axis=1)
     if defer_centres:
         candidates &= ~chosen.any(axis=1)
-    centres = vertices[faces[candidates]].mean(axis=1)
-    centre_error = abs(
-        displacement(centres, distance_to_boundary, sample) - dz[faces[candidates]].mean(axis=1)
-    )
-    threshold = error(centres) if callable(error) else error
-    missed_centres = np.flatnonzero(candidates)[centre_error > threshold]
+    missed_centres = np.flatnonzero(candidates)[measure(probes.centres, candidates, faces)]
     longest = eligible_length[missed_centres].argmax(axis=1)
     chosen[missed_centres, longest] = True
     return chosen
@@ -684,12 +703,11 @@ def refine_fine_faces(
     movable[index.pairs[index.counts != 2]] = False
     dz = np.zeros(len(fitted))
     dz[movable] = correction(fitted[movable], distance_to_boundary, sample)
+    probes = _ReliefProbes(index)
     for level in range(max(1, 2 * levels)):
-        if level:
-            index = triangle_edge_index(fitted, faces)
         active = relief_edge_splits(
             fitted, faces, index, dz, inside, correction, distance_to_boundary, sample, height_tolerance,
-            minimum_edge=step_m / 2**levels, maximum_edge=np.sqrt(2) * step_m,
+            probes=probes, minimum_edge=step_m / 2**levels, maximum_edge=np.sqrt(2) * step_m,
             split_fixed_edges=True,
         )
         if not active.any():
@@ -704,9 +722,15 @@ def refine_fine_faces(
         fixed = faces[~inside]
         movable = np.ones(len(fitted) - count, dtype=bool)
         movable[fixed[fixed >= count] - count] = False
-        added = np.zeros(len(movable))
-        added[movable] = correction(fitted[count:][movable], distance_to_boundary, sample)
+        added = probes.edges[active]
+        added[~movable] = 0
+        pending = movable & np.isnan(added)
+        if pending.any():
+            added[pending] = correction(fitted[count:][pending], distance_to_boundary, sample)
         dz = np.r_[dz, added]
+        if level + 1 < 2 * levels:
+            index = triangle_edge_index(fitted, faces)
+            probes = probes.refined(index, faces, parents, active, count)
 
     if not dz.any():
         return refined
