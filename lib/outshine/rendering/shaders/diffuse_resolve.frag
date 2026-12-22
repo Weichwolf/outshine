@@ -33,12 +33,17 @@ void main() {
       // kernel still excludes sky and samples beyond the image.
       ivec2 samplePixel = clamp(q, ivec2(0), size - 1);
 #ifdef PACKED_HITS
-      // Fetch depth without reading the full radiance buffer for every tap.
-      float depth = uintBitsToFloat(texelFetch(hitMap, samplePixel, 0).x);
+      uvec2 hit = texelFetch(hitMap, samplePixel, 0).rg;
+      float depth = uintBitsToFloat(hit.x);
+      // Recover the same byte normals as the texture sampler. Splitting
+      // 1/255 into 1/256 + 1/(256*255) keeps the leading term exact.
+      vec3 code = vec3((hit.y >> uvec3(0, 8, 16)) & 255u);
+      vec3 encoded = fma(code, vec3(1./65280.), code / 256.);
 #else
       float depth = texelFetch(directLight, samplePixel, 0).a;
+      vec3 encoded = texelFetch(normals, samplePixel, 0).xyz;
 #endif
-      vec3 n = normalize(texelFetch(normals, samplePixel, 0).xyz * 2. - 1.);
+      vec3 n = normalize(encoded * 2. - 1.);
       vec2 delta = 2. * vec2(offset) / vec2(size);
       vec3 gap = (depth - direct.a) * ray + depth * (delta.x * right + delta.y * up);
       float separation = abs(dot(normal, gap)) / footprint;

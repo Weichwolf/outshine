@@ -3054,8 +3054,12 @@ def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up, 
         ):
             resolve[name].value = unit
             texture.use(unit)
-        temporary = ctx.framebuffer([scratch])
-        resources.callback(temporary.release)
+        # The first gather is finished. Reuse its single attachment target
+        # unless the caller provided an independent scratch texture.
+        temporary = buffers.targets.get("first")
+        if temporary is None or temporary.color_attachments[0] is not scratch:
+            temporary = ctx.framebuffer([scratch])
+            resources.callback(temporary.release)
         temporary.use()
         resolve["stride"].value = 1
         filter_quad.render(vertices=3)
