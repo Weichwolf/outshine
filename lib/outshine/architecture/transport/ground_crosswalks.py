@@ -8,6 +8,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles
@@ -194,7 +195,7 @@ def _mesh_panels(meshes, *, bounds=None):
             faces = faces[scan_window_faces(vertices, faces, bounds)]
         batches.append(vertices[faces])
     triangles = np.concatenate(batches) if batches else np.empty((0, 3, 3))
-    panels = shapely.polygons(triangles[:, :, :2])
+    panels = face_polygons(triangles[:, :, :2])
     # A narrow seam triangle can span several contact tolerances.
     valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
     return shapely.STRtree(panels[valid]), triangles[valid]

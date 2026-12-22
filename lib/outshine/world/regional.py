@@ -34,6 +34,7 @@ from outshine.geometry.mesh_buffers import (
     cap_coordinates,
     combine_meshes,
     compact_mesh,
+    face_polygons,
     index_triangles,
 )
 from outshine.geometry.mesh_cache import read_surface, store_surface
@@ -704,7 +705,7 @@ def _wet_patch(vertices, triangles):
             if patch is not None and patch.is_valid:
                 return patch
     # Small or fragmented patches and ambiguous junctions use the full coverage.
-    return shapely.coverage_union_all(shapely.polygons(vertices[triangles, :2]))
+    return shapely.coverage_union_all(face_polygons(vertices[triangles, :2]))
 
 
 def _water_rings(vertices, start, end, rim):
@@ -1027,7 +1028,7 @@ def tile_surface(
         if decks.any():
             # These are intact cells of one rectilinear grid, including
             # inserted seam rows. Their shared edges already match exactly.
-            deck_cells = shapely.polygons(ground[faces[decks], :2])
+            deck_cells = face_polygons(ground[faces[decks], :2])
             domain = domain.difference(shapely.coverage_union_all(deck_cells))
         cover = regional_cover_footprints(
             data, nw, se, domain, woodland_prior, woodland_openings,
@@ -1776,7 +1777,7 @@ def beyond_region(vertices, faces, domain):
     partial = ~inside & shapely.intersects(domain, boxes)
     touched = np.repeat(inside, block)[:len(faces)]
     candidates = np.flatnonzero(np.repeat(partial, block)[:len(faces)])
-    footprint = shapely.polygons(vertices[faces[candidates], :2])
+    footprint = face_polygons(vertices[faces[candidates], :2])
     hit = shapely.intersects(footprint, domain)
     touched[candidates] = hit
     border = np.flatnonzero(hit & ~shapely.covered_by(footprint, domain))

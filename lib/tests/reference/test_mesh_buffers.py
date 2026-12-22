@@ -7,6 +7,7 @@ from outshine.geometry.mesh_buffers import (
     GrowingMeshBuffers,
     MeshBuffers,
     cap_coordinates,
+    face_polygons,
 )
 from outshine.geometry.normals import (
     _weld_groups,
@@ -17,6 +18,17 @@ from outshine.geometry.normals import (
 
 
 class MeshBufferTests(unittest.TestCase):
+    def test_face_polygons_preserve_strided_coordinates_and_ring_order(self):
+        rng = np.random.default_rng(579)
+        for corners in (3, 4):
+            for dtype in (np.float32, np.float64):
+                xy = rng.normal(size=(513, corners, 3)).astype(dtype)[..., :2]
+                xy[0, -1] = xy[0, 0]
+                xy[1] = xy[1, 0]
+                for batch in (xy[:0], xy[:511], xy):
+                    expected = shapely.to_wkb(shapely.polygons(batch))
+                    np.testing.assert_array_equal(shapely.to_wkb(face_polygons(batch)), expected)
+
     def test_face_vectors_keep_strided_bed_positions_and_partial_blocks(self):
         rng = np.random.default_rng(345)
         faces = rng.integers(0, 5000, (16385, 3), dtype=np.int32)

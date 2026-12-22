@@ -7,6 +7,7 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import (
@@ -91,7 +92,7 @@ def _local_panels(surfaces, origin, axes, window, *, windows=None):
         used, indexed = np.unique(faces[selected], return_inverse=True)
         xyz = np.c_[_transform(vertices[used, :2] - origin, axes.T), vertices[used, 2]]
         indexed = indexed.reshape(-1, 3)
-        panels = shapely.polygons(xyz[indexed, :2])
+        panels = face_polygons(xyz[indexed, :2])
         keep = shapely.area(panels) > AREA_TOLERANCE_M2
         yield name, (xyz, indexed[keep], panels[keep])
 
@@ -129,7 +130,7 @@ def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk_ba
         (corners[:-1, :-1], corners[1:, :-1], corners[1:, 1:], corners[:-1, 1:]),
         axis=2,
     )
-    cells = shapely.polygons(quads[:, :, [[0, 1, 2], [0, 2, 3]], :].reshape(-1, 3, 2))
+    cells = face_polygons(quads[:, :, [[0, 1, 2], [0, 2, 3]], :].reshape(-1, 3, 2))
     patches = {}
     for name, (xyz, faces, areas) in surfaces.items():
         _, hit, pieces = clip_grade_cells(areas, cells)
@@ -146,7 +147,7 @@ def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk_ba
         fade = np.array([0, 1, 1, 0])
         f, df = fade[j], fade[j + 1] - fade[j]
         shift = (q + u * dq) * f + v * q * df + np.minimum(u, v) * dq * df
-        panels = shapely.polygons(vertices[topology, :2])
+        panels = face_polygons(vertices[topology, :2])
         used = shapely.area(panels) > AREA_TOLERANCE_M2
         before = _face_gradients(vertices[:, :2], topology[used], vertices[:, 2])
         after = _face_gradients(vertices[:, :2], topology[used], vertices[:, 2] + shift)

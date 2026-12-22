@@ -6,6 +6,8 @@ from functools import lru_cache
 import numpy as np
 import shapely
 
+from .mesh_buffers import face_polygons
+
 point_distance_kernel = ContextVar("point_distance_kernel", default=None)
 surface_part_kernel = ContextVar("surface_part_kernel", default=None)
 segment_grid = ContextVar("segment_grid", default=None)
@@ -52,7 +54,7 @@ def _contacts(triangles, lines, tolerance):
     uncertain = ~(inside | outside)
     if uncertain.any():
         inside[uncertain] = shapely.intersects(
-            shapely.polygons(triangles[uncertain]), shapely.linestrings(lines[uncertain]),
+            face_polygons(triangles[uncertain]), shapely.linestrings(lines[uncertain]),
         )
     return inside
 
@@ -88,7 +90,7 @@ def _grid_parents(grid, ground, source, samples):
     pending = np.flatnonzero(owners == -2)
     if len(pending):
         if source is None:
-            source = shapely.polygons(xy)
+            source = face_polygons(xy)
         subset = shapely.points(samples[pending]) if numeric else samples[pending]
         cells, faces = shapely.STRtree(source).query(subset, predicate="within")
         if np.any(cells[1:] == cells[:-1]):
@@ -115,7 +117,7 @@ def triangle_parents(ground, source, samples):
     if isinstance(samples, np.ndarray) and samples.ndim == 2:
         samples = shapely.points(samples)
     if source is None:
-        source = shapely.polygons(ground[:, :, :2])
+        source = face_polygons(ground[:, :, :2])
     tree = shapely.STRtree(source)
     if len(samples) < 512 or len(tree) == 0 or ground.dtype != np.float64:
         return tree.query(samples, predicate="within")
@@ -479,6 +481,6 @@ def grid_crossings(xy, lines, *, triangles=None):
         batch = pending[start:start + 16384]
         faces = rows[batch]
         corners = xy[faces if triangles is None else triangles[faces]]
-        contact = shapely.intersects(shapely.polygons(corners), shapely.linestrings(lines[edges[batch]]))
+        contact = shapely.intersects(face_polygons(corners), shapely.linestrings(lines[edges[batch]]))
         hits[faces[contact]] = True
     return hits

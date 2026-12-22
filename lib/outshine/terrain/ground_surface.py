@@ -28,7 +28,7 @@ from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.cut_nodes import CutRings, first_edges
 from outshine.geometry.cut_samples import CutSamples
 from outshine.geometry.face_windows import scan_window_faces
-from outshine.geometry.mesh_buffers import grouped_rows
+from outshine.geometry.mesh_buffers import face_polygons, grouped_rows
 from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.polygons import simple_parts
 from outshine.geometry.segment_crossings import (
@@ -1090,7 +1090,7 @@ def _grid_heights(vertices, triangles, grid):
 def indexed_surface_elevations(mesh):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
-    footprints = shapely.polygons(triangles[..., :2])
+    footprints = face_polygons(triangles[..., :2])
     valid = shapely.area(footprints) > MIN_SUPPORT_AREA_M2
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
@@ -1159,7 +1159,7 @@ def cut_terrain(vertices, faces, area):
     if area.is_empty or not len(faces):
         return vertices, faces
     nearby = scan_window_faces(vertices, faces, area.bounds)
-    cells = shapely.polygons(vertices[faces[nearby], :2])
+    cells = face_polygons(vertices[faces[nearby], :2])
     touched = shapely.intersects(area, cells)
     if not touched.any():
         return vertices, faces
@@ -1179,7 +1179,7 @@ def replace_terrain_patch(vertices, faces, patch_vertices, patch_faces, *, footp
     if not len(patch_faces):
         return vertices, faces
     if footprint is None:
-        footprint = shapely.union_all(shapely.polygons(patch_vertices[patch_faces, :2]))
+        footprint = shapely.union_all(face_polygons(patch_vertices[patch_faces, :2]))
     ground, remaining = cut_terrain(vertices, faces, footprint)
     return np.vstack((ground, patch_vertices)), np.vstack(
         (remaining, patch_faces + len(ground))

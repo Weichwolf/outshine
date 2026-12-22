@@ -11,6 +11,18 @@ BOUNDARY_TOLERANCE_M = 1e-6
 row_leaders = ContextVar("row_leaders", default=None)
 
 
+def face_polygons(xy):
+    """Build one XY polygon per face in source order, without temporary rings."""
+    if len(xy) < 512 or xy.shape[1:] not in ((3, 2), (4, 2)):
+        return shapely.polygons(xy)
+    shells = np.arange(len(xy) + 1)
+    return shapely.from_ragged_array(
+        shapely.GeometryType.POLYGON,
+        np.ascontiguousarray(xy, dtype=float).reshape(-1, 2),
+        (xy.shape[1] * shells, shells),
+    )
+
+
 class SurfaceDraw(NamedTuple):
     material: str
     vertices: np.ndarray
