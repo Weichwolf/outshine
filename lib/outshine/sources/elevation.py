@@ -1,6 +1,8 @@
 """Verified lossless Terrarium rasters and highest-declared-resolution sampling."""
 
 import io
+from collections import OrderedDict
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 import numpy as np
@@ -12,6 +14,34 @@ DETAIL_FEATHER_FRACTION = 1 / 32
 SAMPLE_BLOCK = 65_536
 COMPUTE_BLOCK = 4 * SAMPLE_BLOCK
 terrarium_kernel = ContextVar("terrarium_kernel", default=None)
+_recent_rasters = ContextVar("recent_rasters", default=None)
+
+
+@contextmanager
+def shared_terrain_rasters():
+    """Share immutable samples across independent DEMs during one scene build."""
+    token = _recent_rasters.set(OrderedDict())
+    try:
+        yield
+    finally:
+        _recent_rasters.reset(token)
+
+
+def _verified_raster(receipt):
+    # Even a cache hit must check the current file against its own receipt.
+    data = receipt_bytes(receipt)
+    recent = _recent_rasters.get()
+    if recent is None:
+        return decode_terrarium(data)
+    key = receipt["sha256"]
+    if key not in recent:
+        recent[key] = decode_terrarium(data)
+        # At most 16 ordinary 512² tiles or four maximum-size tiles.
+        while len(recent) > 16 or sum(a.nbytes for a in recent.values()) > 16 << 20:
+            recent.popitem(last=False)
+    else:
+        recent.move_to_end(key)
+    return recent[key].view()
 
 
 def dem_longitude(longitude):
@@ -107,7 +137,7 @@ class Elevation:
         if tile not in self._rasters:
             if tile not in self.receipts:
                 raise ValueError("requested DEM tile is not declared available")
-            self._rasters[tile] = decode_terrarium(receipt_bytes(self.receipts[tile]))
+            self._rasters[tile] = _verified_raster(self.receipts[tile])
         return self._rasters[tile]
 
     def _tile_heights(self, tile, east, south):

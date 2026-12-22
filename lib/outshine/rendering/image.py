@@ -344,6 +344,7 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False):
     turns at the current station. Static geometry and coverage stay fixed.
     """
     from outshine.materials.detail_cache import material_tiles
+    from outshine.sources.elevation import shared_terrain_rasters
     from outshine.vegetation.template_cache import woodland_templates
     from outshine.world.scene import prepare_view
 
@@ -351,7 +352,7 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False):
     from .glsl import export_sky, prepared_frames
 
     with ExitStack() as resources:
-        with _scene_allocations():
+        with _scene_allocations(), shared_terrain_rasters():
             ctx = _compute_context(resources)
             view = prepare_view(place, config)
             if sky_dir is None and _needs_sky_archive(place, config, "glsl"):
@@ -411,7 +412,10 @@ def render_scene(
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
     with ExitStack() as resources:
         if backend == "glsl":
+            from outshine.sources.elevation import shared_terrain_rasters
+
             resources.enter_context(_scene_allocations())
+            resources.enter_context(shared_terrain_rasters())
             ctx = _compute_context(resources)
         if backend == "glsl" or needs_sky:
             from outshine.world.scene import prepare_view
