@@ -29,6 +29,15 @@ def _earth_cell_rank(x, y, z, seed):
     return _uniform_bits(x * HASH_X ^ y * HASH_Y ^ z * HASH_Z ^ np.uint32(seed & 0xFFFFFFFF))
 
 
+def earth_patterns(points, *fields):
+    """Share one coordinate upload and readback across co-located fields."""
+    if len(points) > PATTERN_BATCH and len(fields) > 1 and (kernel := pattern_kernel.get()) is not None:
+        computed = kernel(points, *fields[0], extra=fields[1:])
+        if computed is not None:
+            return tuple(computed)
+    return tuple(earth_pattern(points, seed, spacing) for seed, spacing in fields)
+
+
 def earth_pattern(points, seed, spacing):
     """Interpolate a metric field in Earth-centred coordinates."""
     if len(points) <= PATTERN_BATCH:

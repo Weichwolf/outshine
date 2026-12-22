@@ -13,7 +13,7 @@ from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import DEMHeights, sample_site
-from outshine.vegetation.plant_sites import earth_pattern
+from outshine.vegetation.plant_sites import earth_patterns
 from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import (
     ClimateNormals,
@@ -58,8 +58,7 @@ def woodland_stocking_ecef(earth, seed, needle_share):
 
 
 def _thinning(earth, seed):
-    gap = earth_pattern(earth, seed ^ 0x5A32, 82.0)
-    neighbourhood = earth_pattern(earth, seed ^ 0xA43D, 210.0)
+    gap, neighbourhood = earth_patterns(earth, (seed ^ 0x5A32, 82.0), (seed ^ 0xA43D, 210.0))
     return smoothstep(np.clip((0.70 * gap + 0.30 * neighbourhood - 0.47) / 0.25, 0, 1))
 
 
@@ -169,8 +168,7 @@ class WoodlandHabitat:
         supply = smoothstep(np.clip((0.78 - normals.water.deficit_fraction) / 0.22, 0, 1))
         moisture = np.maximum(moisture, np.minimum(uptake, supply))
         earth = ecef(lat, lon, 0)
-        landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
-        patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
+        landscape, patches = earth_patterns(earth, (self.seed ^ 0xF269, 1350.0), (self.seed ^ 0x7305, 260.0))
         relief = 0.14 * np.clip(site.relief_m / 32, 0, 1) * (1 - crest)
         variation = 0.20 + 0.82 * landscape + 0.29 * patches + relief
         capacity = thermal * moisture * rooting

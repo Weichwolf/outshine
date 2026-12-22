@@ -124,14 +124,17 @@ class CanopyCompute:
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
 
-    def plant_pattern(self, points, seed, spacing, *, source=None):
+    def plant_pattern(self, points, seed, spacing, *, source=None, extra=()):
         """Evaluate large Earth-centred and geographic fields in double precision."""
         count = len(points)
+        fields = ((seed, spacing), *extra)
         if (
             not 0 < count <= MAX_POINTS or not isinstance(points, np.ndarray)
             or points.dtype != np.float64
             or points.shape[1:] != (3 if source is None else 2,)
-            or not np.isscalar(spacing) or not 0.01 <= spacing <= 1e6
+            or len(fields) > 5 or 8 * count * len(fields) > 128 << 20
+            or (extra and source is not None)
+            or any(not np.isscalar(step) or not 0.01 <= step <= 1e6 for _, step in fields)
             or not (-1e7 <= points.min() and points.max() <= 1e7)
         ):
             return None
@@ -147,8 +150,9 @@ class CanopyCompute:
         if self.pattern is None:
             self.pattern = self._program("plant_pattern.comp")
         program = self.pattern
-        program["key"].value = int(seed) & 0xffffffff
-        program["spacing"].value = spacing
+        padded = fields + (fields[0],) * (5 - len(fields))
+        program["keys"].value = tuple(int(key) & 0xffffffff for key, _ in padded)
+        program["spacings"].value = tuple(step for _, step in padded)
         program["geographic"].value = source is not None
         if source is not None:
             program["origin"].value = tuple(origin)
@@ -156,11 +160,11 @@ class CanopyCompute:
             program["frequency"].value = tuple(frequency)
         with ExitStack() as batch:
             self._buffer(batch, data=np.ascontiguousarray(points)).bind_to_storage_buffer(0)
-            result = self._buffer(batch, reserve=8 * count)
+            result = self._buffer(batch, reserve=8 * count * len(fields))
             result.bind_to_storage_buffer(1)
-            program.run((count + 127) // 128)
+            program.run((count + 127) // 128, len(fields))
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
-            values = np.empty(count)
+            values = np.empty((len(fields), count) if extra else count)
             result.read_into(values)
             return values
 
