@@ -114,6 +114,24 @@ class WallGroundTest(unittest.TestCase):
         self.assertAlmostEqual(open_floor.area, 0.5)
         self.assertTrue(open_floor.equals(shapely.Polygon([(0, 0), (1, 1), (0, 1)])))
 
+    def test_buried_profiles_leave_daylight_between_separate_banks(self):
+        terrain = np.array([
+            [[1, 0, 1], [3, 0, 1], [1, 1, 1]],
+            # This high vertex lies beyond the wall ribbon.
+            [[3, 0, -1], [5, 0, -1], [4, 2, 4]],
+            [[6, 0, 3], [8, 0, 3], [8, -1, 3]],
+            # A point touching the ribbon has no horizontal span.
+            [[5, .18, 4], [4, 1, 4], [6, 1, 4]],
+            [[0, 0, -1], [10, 0, -1], [5, -1, -1]],
+        ], dtype=float)
+        ground = WallGround.from_triangles(terrain)
+        a, b = np.array([0., 0.]), np.array([10., 0.])
+        expected = shapely.MultiPolygon([shapely.box(1, 0, 3, 1.25), shapely.box(6, 0, 8, 2)])
+        self.assertTrue(ground.buried(a, b, 0., 2., clearance=.25).equals(expected))
+        reverse = shapely.MultiPolygon([shapely.box(7, 0, 9, 1.25), shapely.box(2, 0, 4, 2)])
+        self.assertTrue(ground.buried(b, a, 0., 2., clearance=.25).equals(reverse))
+        self.assertIsNone(ground.buried(a, b, 3.25, 5., clearance=.25))
+
     def test_narrow_hill_contact_removes_the_whole_window_but_keeps_its_wall(self):
         a, b = np.array([0, 0]), np.array([12, 0])
         surfaces = {
