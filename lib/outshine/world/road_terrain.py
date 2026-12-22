@@ -326,11 +326,19 @@ class RoadTerrain:
         self.prepared = {}
         self.crowns = CrownSurface(1 << TERRAIN_ZOOM, CELLS_PER_TILE, self._patch)
 
-    def _route_graph(self, transport, *, bounds=None):
-        for tile, layer in transport.items():
+    def route_graph(self, tiles, *, bounds=None):
+        """Share source clips across windows, resolving joins for each selection."""
+        selected = {}
+        for tile in tiles:
             if tile not in self.route_tiles:
+                layer = self.vectors[tile]["transportation"]
+                if bounds is None:
+                    # A context-only tile may never be queried again.
+                    selected[tile] = layer
+                    continue
                 self.route_tiles[tile] = RouteTile(tile, layer)
-        return route_graph({tile: self.route_tiles[tile] for tile in transport}, bounds=bounds)
+            selected[tile] = self.route_tiles[tile]
+        return route_graph(selected, bounds=bounds)
 
     def _parent(self, parent):
         if parent not in self.parents:
@@ -353,9 +361,7 @@ class RoadTerrain:
                 )
             )
             index = shapely.STRtree([g for _, g, _ in features])
-            transport = (
-                {parent: data["transportation"]} if "transportation" in data else {}
-            )
+            transport = (parent,) if "transportation" in data else ()
             self.parents[parent] = project, features, index, transport, unproject
         return self.parents[parent]
 
@@ -377,7 +383,7 @@ class RoadTerrain:
             )
             fixed, _ = _tram_reservations(features, None)
             turns = tram_corners(
-                self._route_graph(transport),
+                self.route_graph(transport),
                 project,
                 [boundary, *fixed],
             )
@@ -449,15 +455,11 @@ class RoadTerrain:
         frame = MercatorTile(tile)
         parents = crossfall_tiles((tile,))
         present = sorted(parents & self.vectors.keys())
-        transport = {
-            key: self.vectors[key]["transportation"]
-            for key in present
-            if "transportation" in self.vectors[key]
-        }
+        transport = [key for key in present if "transportation" in self.vectors[key]]
         if not transport:
             return heights, None
         stride = WORLD_CELLS >> TERRAIN_ZOOM
-        graph = self._route_graph(
+        graph = self.route_graph(
             transport,
             bounds=(
                 ((x - 1) * stride) % WORLD_CELLS,
@@ -644,7 +646,7 @@ class RoadTerrain:
             features[i] for i in sorted(index.query(nearby, predicate="intersects"))
         )
         stride = WORLD_CELLS >> TERRAIN_ZOOM
-        graph = self._route_graph(
+        graph = self.route_graph(
             transport,
             bounds=(x * stride, y * stride, (x + 1) * stride, (y + 1) * stride),
         )
@@ -697,12 +699,8 @@ class RoadTerrain:
         return TerrainTile(longitude, latitude, heights, adjusted)
 
     def _seam_graph(self, parents, west, north, span):
-        transport = {
-            parent: layer
-            for parent in parents
-            if (layer := self.vectors[parent].get("transportation")) is not None
-        }
-        return self._route_graph(
+        transport = [key for key in parents if self.vectors[key].get("transportation") is not None]
+        return self.route_graph(
             transport, bounds=(west, north, (west + span) % WORLD_CELLS, north + span)
         )
 

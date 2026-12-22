@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -47,6 +48,8 @@ from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tra
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.sources.tiles import tile_geography
+from outshine.world.road_terrain import RoadTerrain
+from outshine.world.sources import LocalScene
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -67,6 +70,36 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_bridge_context_reuses_local_clips_and_adds_remote_routes(self):
+        data = layer(
+            way(1, [(2, 4), (6, 4)], ROAD),
+            way(2, [(14, 10), (20, 10)], RAIL),
+        )
+        scene = LocalScene.__new__(LocalScene)
+        scene.road_terrain = RoadTerrain(scene, {WEST: {"transportation": data}})
+        stride = WORLD_CELLS >> WEST[0]
+        x, y = WEST[1] * stride, WEST[2] * stride
+        bounds = x, y, x + stride // 2, y + stride // 2
+        local = scene.road_terrain.route_graph([WEST], bounds=bounds)
+        self.assertEqual(len(local.paths), 1)
+        tile = scene.road_terrain.route_tiles[WEST]
+        with patch.object(tile, "decode", wraps=tile.decode) as decode:
+            context = scene.road_bridge_graph
+            decode.assert_called_once()
+        self.assertEqual(context, route_graph({WEST: data}))
+        self.assertEqual(len(context.paths), 2)
+
+    def test_exterior_runs_keep_both_cuts_and_an_outside_to_outside_crossing(self):
+        points = [(3, 3), (-2, 3), (-3, 18), (20, 18), (20, 8), (-2, 8), (3, 12)]
+        data = layer(way(1, points, ROAD))
+        with patch(
+            "outshine.architecture.transport.route_tiles.intersection", wraps=shapely.intersection,
+        ) as clip:
+            pieces = ordered_fragments({WEST: data})
+        self.assertEqual(clip.call_count, 3)
+        self.assertEqual(len(pieces), 3)
+        self.assertEqual(sum(not v.observed for part in pieces for v in part.vertices), 4)
+
     def test_overlapping_windows_share_clips_but_rebuild_seam_topology(self):
         west, east = (2, 3, 1), (2, 0, 1)
         stride = WORLD_CELLS >> 2

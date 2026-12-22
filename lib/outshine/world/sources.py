@@ -275,11 +275,11 @@ class LocalScene:
             *grid_point(self.lon + east, self.lat - north),
         )
         self.transport_bounds = bounds
-        self.transport_graph = route_graph(transport_tiles, bounds=bounds)
+        self.road_terrain = RoadTerrain(self, vectors)
+        self.transport_graph = self.road_terrain.route_graph(transport_tiles, bounds=bounds)
         self.features = joined_bridge_axes(
             self.features, self.transport_graph, self.metric
         )
-        self.road_terrain = RoadTerrain(self, vectors)
 
     @cached_property
     def source_level_overlaps(self):
@@ -484,7 +484,7 @@ class LocalScene:
 
     @cached_property
     def _road_route_graph(self):
-        return route_graph(self._road_transport)
+        return self.road_terrain.route_graph(self._road_transport)
 
     @property
     def road_bridge_graph(self):
