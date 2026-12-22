@@ -35,6 +35,26 @@ class BankWallTests(TestCase):
         self.source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
         self.water = shapely.box(-40, -40, 0, 40)
 
+    def test_window_contours_keep_complete_nearby_banks_and_skip_distant_water(self):
+        # Both ends of the long bank lie outside the seam window.
+        window = shapely.box(-4, -5, SHORE_REACH_M, 5)
+        ponds = [shapely.box(x, -2, x + 4, 2) for x in range(60, 300, 10)]
+        wet = shapely.union_all([self.water, *ponds])
+        bodies = [WaterBody(part, 0., water_class="lake") for part in (self.water, *ponds)]
+        shore = shore_grade(bodies, shapely.box(-50, -50, 320, 50), shapely.Polygon())
+        all_banks = shapely.union_all(shore.contacts)
+        dry = window.difference(wet, grid_size=1e-6)
+        with patch("shapely.union_all", wraps=shapely.union_all) as merge:
+            contours = shore.breaks(wet, window)
+            self.assertEqual(len(merge.call_args.args[0]), 1)
+        self.assertEqual(len(contours), 4)
+        for contour, distance in zip(contours, (.8, 2.5, 6., SHORE_REACH_M), strict=True):
+            full = all_banks.buffer(distance, quad_segs=3).boundary.intersection(dry, grid_size=1e-6)
+            self.assertFalse(full.is_empty)
+            self.assertTrue(contour.equals(full))
+        with patch("shapely.buffer", side_effect=AssertionError):
+            self.assertEqual(shore.breaks(wet, shapely.box(-2, 60, 2, 64)), [])
+
     def test_guard_search_keeps_whole_walks_at_either_crest(self):
         edge = np.array([[[0., 0., 2.], [0., 10., 2.]]])
         level = np.zeros((1, 2))
