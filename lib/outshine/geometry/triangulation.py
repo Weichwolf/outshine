@@ -32,9 +32,13 @@ class TriangleEdgeIndex(NamedTuple):
     counts: np.ndarray
 
 
+def _edge_keys(vertices, faces):
+    other = faces[:, [1, 2, 0]]
+    return np.minimum(faces, other).astype(np.int64) * len(vertices) + np.maximum(faces, other)
+
+
 def triangle_edge_index(vertices, faces):
-    endpoints = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
-    keys = endpoints[..., 0].astype(np.int64) * len(vertices) + endpoints[..., 1]
+    keys = _edge_keys(vertices, faces)
     unique, indices, counts = np.unique(keys, return_inverse=True, return_counts=True)
     return TriangleEdgeIndex(
         np.column_stack(np.divmod(unique, len(vertices))),
@@ -68,12 +72,19 @@ def _acute_area(triangles, angles, target):
     return (area * (angles < target)).sum(axis=1)
 
 
+def _paired_edges(vertices, faces):
+    """Keep only two-sided edges in key order, with the first incident face first."""
+    keys = _edge_keys(vertices, faces).ravel()
+    order = np.argsort(keys, kind="stable")
+    sorted_keys = keys[order]
+    starts = np.r_[0, np.flatnonzero(sorted_keys[1:] != sorted_keys[:-1]) + 1, len(keys)]
+    pairs = starts[:-1][np.diff(starts) == 2]
+    return np.divmod(order[pairs[:, None] + [0, 1]], 3)
+
+
 def improve_terrain_diagonals(fitted, surface, faces, material, eligible, height_tolerance_m):
     """Improve displaced terrain angles with a bounded change to the height field."""
-    _, edges, counts = triangle_edge_index(fitted, faces)
-    start = np.cumsum(counts) - counts
-    occurrences = np.argsort(edges.ravel(), kind="stable")
-    adjacent, side = np.divmod(occurrences[start[counts == 2, None] + [0, 1]], 3)
+    adjacent, side = _paired_edges(fitted, faces)
     left, right = adjacent.T
     changed = (fitted[faces, 2] != surface[faces, 2]).any(axis=1)
     compatible = eligible[left] & eligible[right] & (material[left] == material[right])

@@ -24,11 +24,17 @@ def view_sector(place, focal, reach):
     )
 
 
+def _horizon_tiles(world, zoom):
+    """Keep one key per run along each ring before merging revisited tiles."""
+    x, y = np.floor(world.T * (2 ** zoom)).astype(int)
+    zoom = np.broadcast_to(zoom, len(world))
+    starts = np.ones(len(zoom), dtype=bool)
+    starts[1:] = (zoom[1:] != zoom[:-1]) | (x[1:] != x[:-1]) | (y[1:] != y[:-1])
+    return sorted(set(zip(zoom[starts].tolist(), x[starts].tolist(), y[starts].tolist(), strict=True)))
+
+
 def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
-    cells = np.floor(world * (2 ** zoom[:, None])).astype(int)
-    tiles = [
-        tuple(row) for row in np.unique(np.column_stack((zoom, cells)), axis=0).tolist()
-    ]
+    tiles = _horizon_tiles(world, zoom)
 
     def load(tile):
         spec = tile_source("elevation", tile)
@@ -46,12 +52,8 @@ def horizon_heights(lat, lon, world, zoom, cache, pins, *, detail=None):
             gaps = ~np.isfinite(heights)
             if not gaps.any():
                 break
-            cells = (
-                np.floor(world[gaps & (zoom > level)] * (1 << level))
-                .astype(int)
-                .tolist()
-            )
-            parents = sorted({(level, x, y) for x, y in cells} - requested)
+            missing = world[gaps & (zoom > level)]
+            parents = [tile for tile in _horizon_tiles(missing, level) if tile not in requested]
             requested.update(parents)
             fallback = list(workers.map(load, parents))
             receipts.extend(fallback)

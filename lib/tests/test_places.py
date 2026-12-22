@@ -27,7 +27,7 @@ from outshine.sources.tiles import (
     receipt_bytes,
     tile_geography,
 )
-from outshine.terrain.horizon import horizon_heights
+from outshine.terrain.horizon import _horizon_tiles, horizon_heights
 from PIL import Image
 
 from lib.tests.fixtures.native_camera import PlaceCamera, read_camera
@@ -305,6 +305,14 @@ class PlaceHeightTests(unittest.TestCase):
             np.testing.assert_allclose(protected[[2, 3, 5]], [40, 10, 40], atol=0.05)
             self.assertGreater(protected[4], 10)
             self.assertLess(protected[4], 40)
+
+    def test_horizon_tile_runs_preserve_zoom_revisits_and_signed_cells(self):
+        world = np.repeat([[0., 0.], [1., .5], [-.01, .5], [0., 0.]], 512, axis=0)
+        zoom = np.full(len(world), 7)
+        zoom[100:200] = 8
+        self.assertEqual(_horizon_tiles(world, zoom), [(7, -2, 64), (7, 0, 0), (7, 128, 64), (8, 0, 0)])
+        self.assertEqual(_horizon_tiles(world, 6), [(6, -1, 32), (6, 0, 0), (6, 64, 32)])
+        self.assertEqual(_horizon_tiles(world[:0], 6), [])
 
     def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
         lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])
