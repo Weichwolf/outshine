@@ -62,6 +62,7 @@ from outshine.terrain.ground_surface import (
     _route_nodes,
     _terminal_cuts,
     _walk_crossing,
+    _walk_cut_unions,
     at_grade_routes,
     carriageway_footprint,
     dirt_road_weights,
@@ -3000,6 +3001,27 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(support_height(meshes["grass"], (0, 1))), 0)
         self.assertAlmostEqual(support_height(meshes["road"], (0, 1)).max(), 0.08)
         self.assertAlmostEqual(support_height(meshes["ground"], (0, 7)).max(), 0.56)
+
+    def test_walk_cut_unions_preserve_arm_order_and_snap_grid(self):
+        groups = [
+            [box(i + j * 0.7, 0, i + j * 0.7 + 1.0000004, 2) for j in range(1 + i % 3)]
+            for i in range(40)
+        ]
+        groups[7].extend([box(7, 1, 8, 3), shapely.LineString([(7, 3), (7, 5)])])
+        groups[12] = [shapely.Polygon()]
+        expected = [shapely.union_all(parts, grid_size=1e-6) for parts in groups]
+        np.testing.assert_array_equal(shapely.to_wkb(_walk_cut_unions(groups)), shapely.to_wkb(expected))
+
+    def test_crossing_reuses_clips_when_tracing_back_through_shared_tips(self):
+        road = LineString([(-10, 0), (10, 0)])
+        area = box(-10, -3, 10, 3)
+        arms = [LineString([(0, a), (0, b)]) for a, b in pairwise((-5, 1, 2, 5))]
+        paths = [("sidewalk", arm, 1.5, None) for arm in arms]
+        clipped = arms[0].intersection(area)
+        with patch.object(LineString, "intersection", autospec=True, side_effect=LineString.intersection) as clip:
+            cuts = list(_walk_crossing(paths, _route_nodes(paths), 0, road, area, clipped=clipped))
+        self.assertEqual([i for i, _ in cuts], [0, 1, 2])
+        self.assertEqual(clip.call_count, 2)
 
     def test_batched_walk_cuts_keep_split_arms_and_source_order(self):
         axes = (LineString([(-10, 0), (1600, 0)]),)

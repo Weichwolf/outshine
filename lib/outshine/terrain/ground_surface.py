@@ -516,12 +516,19 @@ def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None):
     """Follow the crossing across material splits until it exits the carriageway."""
     pending = [(path, axis)]
     visited = set()
+    # A junction can bring the trace back to the same arm from either end.
+    # Its clipped parts are fixed for this carriageway, even when the
+    # transverse test depends on the direction of arrival.
+    pieces = {}
     while pending:
         index, contact = pending.pop()
         _, line, width, _ = paths[index]
-        segment = clipped if contact is axis and clipped is not None else line.intersection(area)
-        for part in shapely.get_parts(segment):
-            if part.geom_type != "LineString" or not part.intersects(contact):
+        if index not in pieces:
+            segment = clipped if index == path and clipped is not None else line.intersection(area)
+            pieces[index] = shapely.get_parts(segment)
+        for part in pieces[index]:
+            key = index, part
+            if key in visited or part.geom_type != "LineString" or not part.intersects(contact):
                 continue
             if contact is not axis:
                 outer = (
@@ -533,9 +540,6 @@ def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None):
                     axis, contact, shapely.Point(outer), part.length
                 ):
                     continue
-            key = index, part
-            if key in visited:
-                continue
             visited.add(key)
             yield (
                 index,
@@ -588,6 +592,17 @@ def _crossing_cuts(paths, nodes, lines, widths, axes, areas):
                     yield walk, cuts[j]
 
 
+def _walk_cut_unions(groups):
+    """Dissolve each arm independently without padding rare high-degree junctions."""
+    if len(groups) < 32:
+        return [shapely.union_all(parts, grid_size=1e-6) for parts in groups]
+    cuts = np.empty(len(groups), dtype=object)
+    sizes = np.fromiter(map(len, groups), dtype=np.intp, count=len(groups))
+    for _, rows in grouped_rows(sizes):
+        cuts[rows] = shapely.union_all([groups[i] for i in rows], axis=1, grid_size=1e-6)
+    return cuts
+
+
 def _path_footprints(paths, nodes, carriageways, restricted):
     if not paths:
         return
@@ -605,7 +620,7 @@ def _path_footprints(paths, nodes, carriageways, restricted):
             strips[index] = strips[index].difference(blocked, grid_size=1e-6)
     if cutouts:
         rows = np.asarray(list(cutouts))
-        cuts = [shapely.union_all(parts, grid_size=1e-6) for parts in cutouts.values()]
+        cuts = _walk_cut_unions(list(cutouts.values()))
         strips[rows] = shapely.difference(strips[rows], cuts, grid_size=1e-6)
     for (material, *_), strip in zip(paths, strips, strict=True):
         yield material, strip
