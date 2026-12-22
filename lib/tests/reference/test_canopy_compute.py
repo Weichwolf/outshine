@@ -69,6 +69,7 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(crown_grid_kernel.get())
             self.assertIsNone(stem_spacing_kernel.get())
             self.assertIsNone(_cell_streams.cell_seed_kernel.get())
+            self.assertIsNone(_cell_streams.site_draw_kernel.get())
 
     def test_patterns_cross_dateline_and_match_cpu_on_strided_inputs(self):
         ctx = self.context()
@@ -119,7 +120,37 @@ class CanopyComputeTest(unittest.TestCase):
                 for key in expected:
                     np.testing.assert_array_equal(actual[key], expected[key])
             self.assertIsNone(_cell_streams.cell_seed_kernel.get())
+            self.assertIsNone(_cell_streams.site_draw_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_plant_draws_replay_counts_and_attributes_in_cell_order(self):
+        ctx = self.context()
+        if "GL_ARB_gpu_shader_int64" not in ctx.extensions:
+            self.skipTest("64-bit shader integers unavailable")
+        cells = np.random.default_rng(3999).integers(-40000000, 40000000, (8193, 2), dtype="<i8")
+        for mean in (.25, 3.072, 9.999):
+            plan = GroundCoverPlan(2**64 - 1, mean)
+            expected = _cell_streams.counts(plan._prefix, cells, mean)
+            attributes = _cell_streams.site_draws(plan._prefix, cells, expected)
+            with self.compute(ctx), patch.object(_cell_streams, "draw", side_effect=AssertionError):
+                actual = _cell_streams.counts(plan._prefix, cells, mean)
+                np.testing.assert_array_equal(actual, expected)
+                draws = _cell_streams.site_draws(plan._prefix, cells, actual)
+                np.testing.assert_array_equal(draws, attributes)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_long_plant_stream_falls_back_without_truncating_the_cell(self):
+        ctx = self.context()
+        if "GL_ARB_gpu_shader_int64" not in ctx.extensions:
+            self.skipTest("64-bit shader integers unavailable")
+        cells = np.column_stack((np.arange(1025), np.zeros(1025, dtype=int)))
+        counts = np.ones(len(cells), dtype=np.int64)
+        counts[-1] = 129
+        plan = GroundCoverPlan(3999, 1.)
+        expected = _cell_streams.site_draws(plan._prefix, cells, counts)
+        with self.compute(ctx):
+            actual = _cell_streams.site_draws(plan._prefix, cells, counts)
+            np.testing.assert_array_equal(actual, expected)
 
     def test_bad_cell_seed_readback_reverts_to_cpu_for_the_view(self):
         ctx = self.context()
