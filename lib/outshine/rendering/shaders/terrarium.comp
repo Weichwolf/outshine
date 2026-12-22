@@ -1,23 +1,24 @@
 #version 430
-// Only handle the finest resident Terrarium level. Leave misses and
-// incomplete interpolation footprints to the ordinary coverage search.
+// Directory entries are (tile x, tile y, level side, raster offset).
+// A negative offset reserves a declared tile for CPU resolution.
 layout(local_size_x = 128) in;
 layout(std430, binding = 0) readonly buffer Tiles { double raster[]; };
 layout(std430, binding = 1) readonly buffer Sites { dvec2 world[]; };
 layout(std430, binding = 2) writeonly buffer Output { double heights[]; };
-uniform int side, count, width;
-uniform ivec2 dims, tiles[16];
+uniform int count, width;
+uniform ivec2 dims;
+uniform ivec4 tiles[64];
 
-int base(ivec2 tile) {
+int base(ivec2 tile, int side) {
     tile.x = tile.x & (side - 1);
     for (int j = 0; j < count; ++j)
-        if (tiles[j] == tile) return j * dims.x * dims.y;
+        if (tiles[j].xyz == ivec3(tile, side)) return tiles[j].w;
     return -1;
 }
 
-int tap(ivec2 tile, ivec2 p) {
+int tap(ivec2 tile, ivec2 p, int side) {
     ivec2 step = ivec2(greaterThanEqual(p, dims)) - ivec2(lessThan(p, ivec2(0)));
-    int start = base(tile + step);
+    int start = base(tile + step, side);
     p -= step * dims;
     return start < 0 ? -1 : start + p.y * dims.x + p.x;
 }
@@ -39,16 +40,27 @@ void main() {
         else site.y = offset.y;
     }
     heights[i] = packDouble2x32(uvec2(0u, 0x7ff80000u));
-    dvec2 pos = site * double(side);
-    ivec2 tile = ivec2(floor(pos));
-    int start = base(tile);
+    int start = -1, side = 0;
+    dvec2 pos;
+    ivec2 tile;
+    for (int j = 0; j < count; ++j) {
+        if (side != tiles[j].z) {
+            side = tiles[j].z;
+            pos = site * double(side);
+            tile = ivec2(floor(pos));
+        }
+        if (tiles[j].xy == ivec2(tile.x & (side - 1), tile.y)) {
+            start = tiles[j].w;
+            break;
+        }
+    }
     if (start < 0) return;
     precise dvec2 pixel = (pos - dvec2(tile)) * dvec2(dims) - 0.5lf;
     ivec2 p = ivec2(floor(pixel));
     precise double height;
     if (any(lessThan(pixel, dvec2(0))) || any(greaterThan(pixel, dvec2(dims - 1)))) {
-        int a = tap(tile, p), b = tap(tile, p + ivec2(1, 0));
-        int c = tap(tile, p + ivec2(0, 1)), d = tap(tile, p + ivec2(1));
+        int a = tap(tile, p, side), b = tap(tile, p + ivec2(1, 0), side);
+        int c = tap(tile, p + ivec2(0, 1), side), d = tap(tile, p + ivec2(1), side);
         if (min(min(a, b), min(c, d)) < 0) return;
         dvec2 f = pixel - dvec2(p);
         precise dvec4 w = dvec4(1.0lf - f.x, f.x, 1.0lf - f.x, f.x)

@@ -113,6 +113,77 @@ class ElevationComputeTest(unittest.TestCase):
         self.assertIsNone(terrarium_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_packed_probes_use_finest_declared_tile_and_same_level_taps(self):
+        ctx = self.context()
+        dem = Elevation([])
+
+        def add(key, value):
+            dem.receipts[key] = {}
+            raster = np.full((8, 8), float(value))
+            raster.flags.writeable = False
+            dem._rasters[key] = raster
+
+        add((2, 0, 0), 20)
+        add((1, 0, 0), 10)
+        add((1, 1, 0), 14)
+        add((0, 0, 0), 3)
+        # The middle site straddles two coarse rasters. The fine tile
+        # has the same directory coordinates as a coarse one.
+        world = np.array([
+            [[.125, .125], [.11, .14], [.14, .11]],
+            [[.5, .25], [.49, .26], [.51, .24]],
+            [[.75, .75], [.74, .76], [.76, .74]],
+        ])
+        taps = world[:, [0, 1, 2, 0, 0], 0], world[:, [0, 0, 0, 1, 2], 1]
+        expected = dem._sample_world(np.stack(taps, axis=-1).reshape(-1, 2))[0].reshape(-1, 5)
+        with self.compute(ctx), patch.object(dem, "_sample_world", side_effect=AssertionError):
+            np.testing.assert_array_equal(dem.cardinal_heights(world), expected)
+            add((1, 1, 0), 18)
+            self.assertEqual(dem.cardinal_heights(world)[1, 0], 14)
+            # A new higher-resolution owner must supersede the old coarse hit.
+            add((2, 3, 3), 22)
+            world[2] = .875
+            np.testing.assert_array_equal(dem.cardinal_heights(world)[2], 22)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_unavailable_fine_slot_never_exposes_a_coarser_raster(self):
+        ctx = self.context()
+        dem = Elevation([])
+        for tile in ((2, 0, 0), (2, 1, 0), (1, 0, 0)):
+            dem.receipts[tile] = {}
+            raster = np.full((8, 8), float(tile[0]))
+            raster.flags.writeable = False
+            dem._rasters[tile] = raster
+        fine = dem._rasters.pop((2, 1, 0))
+        world = np.tile([.375, .125], (4, 3, 1))
+        with self.compute(ctx), patch.object(dem, "raster", return_value=fine) as load:
+            np.testing.assert_array_equal(dem.cardinal_heights(world), 2)
+            load.assert_called_once_with((2, 1, 0))
+            dem._rasters[(2, 1, 0)] = fine
+            np.testing.assert_array_equal(dem.cardinal_heights(world), 2)
+            load.assert_called_once()
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_directory_limit_preserves_missing_taps_and_lower_level_fallback(self):
+        ctx = self.context()
+        dem = Elevation([])
+        for tile in ((2, 0, 0), (1, 0, 0), (1, 1, 0), (0, 0, 0)):
+            dem.receipts[tile] = {}
+            raster = np.full((8, 8), float(tile[0] + tile[1]))
+            raster.flags.writeable = False
+            dem._rasters[tile] = raster
+        # Restrict the atlas to two slots. The remaining coarse tile
+        # participates in an edge blend and the last level owns the south.
+        world = np.repeat(np.array([[[.125, .125]], [[.484375, .25]], [[.75, .75]]]), 3, axis=1)
+        with (
+            patch("outshine.rendering.elevation_compute.MAX_BYTES", 2 * raster.nbytes),
+            self.compute(ctx),
+            patch.object(dem, "_sample_world", wraps=dem._sample_world) as fallback,
+        ):
+            result = dem.cardinal_heights(world)
+            np.testing.assert_array_equal(result, np.repeat([[2.], [1.25], [0.]], 5, axis=1))
+            self.assertEqual(len(fallback.call_args.args[0]), 10)
+
     def test_no_speculative_reads_or_mutable_reuse(self):
         ctx = self.context()
         dem = Elevation([])
