@@ -37,6 +37,10 @@ def walking_grade_bands(course, walk, width):
 
 def clip_grade_cells(areas, regions):
     region, face = shapely.STRtree(areas).query(regions, "intersects")
+    return clip_grade_pairs(areas, regions, region, face)
+
+
+def clip_grade_pairs(areas, regions, region, face):
     pieces = shapely.intersection(areas[face], regions[region])
     keep = shapely.area(pieces) > AREA_TOLERANCE_M2
     return region[keep], face[keep], pieces[keep]
@@ -56,6 +60,27 @@ def walk_needs_fit(surfaces, bands, limits):
     return False
 
 
+def _road_band_pairs(panels, bands):
+    """Find positive-area overlaps of road triangles with station rectangles."""
+    band, face = shapely.STRtree(panels).query(bands, "intersects")
+    keep = np.zeros(len(face), dtype=bool)
+    if len(face) >= 128:
+        left, bottom, right, top = shapely.bounds(panels)[face].T
+        x0, y0, x1, y1 = shapely.bounds(bands)[band].T
+        # A triangle within the band's Y limits contains a similar copy
+        # spanning the common X interval. Its area scales with width squared.
+        # Leave a factor of four at the cutoff for roundoff and slivers.
+        width = np.minimum(right, x1) - np.maximum(left, x0)
+        lower = shapely.area(panels)[face] * width**2
+        keep = (bottom >= y0) & (top <= y1) & (width > 0)
+        keep &= lower > 4 * AREA_TOLERANCE_M2 * (right - left)**2
+    check = ~keep
+    if check.any():
+        pieces = shapely.intersection(panels[face[check]], bands[band[check]])
+        keep[check] = shapely.area(pieces) > AREA_TOLERANCE_M2
+    return band[keep], face[keep]
+
+
 def grade_intervals(
     stations,
     road,
@@ -67,7 +92,7 @@ def grade_intervals(
 ):
     bands = shapely.box(stations[:-1], -road_width / 2, stations[1:], road_width / 2)
     road_xyz, road_faces, road_panels = road
-    at, face, _ = clip_grade_cells(road_panels, bands)
+    at, face = _road_band_pairs(road_panels, bands)
     grade = _face_gradients(road_xyz[:, :2], road_faces[face], road_xyz[:, 2])[:, 0]
     # Existing overshoots may remain, but the correction may never increase them.
     cap = np.maximum(road_grade, abs(grade))
