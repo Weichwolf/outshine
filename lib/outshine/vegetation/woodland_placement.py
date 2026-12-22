@@ -117,7 +117,8 @@ def _nearby_pavement(parts, parents, widths, selected):
         # Follow possible strip contacts to closure so GEOS dissolves whole
         # junctions before offsetting. Overlapping boxes alone can connect
         # distant diagonal roads. Test the axes within one guarded width.
-        index = shapely.STRtree(parts)
+        remaining = np.flatnonzero(relevant & ~used)
+        index = shapely.STRtree(parts[remaining])
         pending = selected
         budget = 1 << 19
         while len(pending):
@@ -129,6 +130,7 @@ def _nearby_pavement(parts, parents, widths, selected):
                 used = relevant
                 break
             rows, hits = pairs
+            hits = remaining[hits]
             budget -= len(hits)
             candidate = ~used[hits] & (parents[hits] == parents[pending[rows]])
             rows, hits = rows[candidate], hits[candidate]
@@ -166,8 +168,22 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         road = owner[segment]
         distance = segment_distance(*xy[hit].T, *a[segment].T, *b[segment].T)
         keep[hit[distance < (1 - OFFSET_GUARD) * setbacks[road]]] = False
-        # Only the remaining boundary pairs need the full round offset.
-        near = keep[hit] & (distance <= (1 + OFFSET_GUARD) * reach[road])
+        # Away from both ends a flat strip extends to either side by half
+        # its width plus the root margin. Require one full reach along the
+        # axis as well, so end caps and corner chords stay on the exact path.
+        near = (distance <= (1 + OFFSET_GUARD) * reach[road]) & keep[hit]
+        rows = np.flatnonzero(near & wide[road])
+        if len(rows):
+            indices = segment[rows]
+            delta = b[indices] - a[indices]
+            along = np.einsum("ij,ij->i", xy[hit[rows]] - a[indices], delta)
+            length = np.hypot(*delta.T)
+            margin = widths[road[rows]] / 2 + ROOT_MARGIN_M
+            interior = (along > margin * length) & (along < (length - margin) * length)
+            inside = interior & (distance[rows] < (1 - OFFSET_GUARD) * margin)
+            keep[hit[rows[inside]]] = False
+            near &= keep[hit]
+
         uncertain = near & (distance <= (1 + OFFSET_GUARD) * setbacks[road])
         if uncertain.any():
             exact, rows = np.unique(line[segment[uncertain]], return_inverse=True)
