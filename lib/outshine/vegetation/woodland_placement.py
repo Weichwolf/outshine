@@ -141,6 +141,22 @@ def _nearby_pavement(parts, parents, widths, selected):
     return route_strips(shapely.multilinestrings(parts[used], indices=groups), widths[owners])
 
 
+def _stable_axes(parts, coords, lines, radius):
+    """Keep the full offset guard on lines with potentially simplified bends."""
+    # Closed lines can lose their first corner as well.
+    stable = ~shapely.is_closed(parts)
+    # A round buffer may drop shallow vertices on the inside of a bend.
+    # If no initial chord can replace a vertex, simplification cannot start.
+    middle = np.flatnonzero(lines[:-2] == lines[2:]) + 1
+    if len(middle):
+        gap = segment_distance(
+            *coords[middle].T, *coords[middle - 1].T, *coords[middle + 1].T,
+        )
+        ids = lines[middle]
+        stable[ids[gap <= OFFSET_GUARD * radius[ids]]] = False
+    return stable
+
+
 def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
     """Test the inner setback once and keep full geometry for boundary cases."""
     parts, parents = shapely.get_parts(axes, return_index=True)
@@ -168,21 +184,24 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         road = owner[segment]
         distance = segment_distance(*xy[hit].T, *a[segment].T, *b[segment].T)
         keep[hit[distance < (1 - OFFSET_GUARD) * setbacks[road]]] = False
-        # Away from both ends a flat strip extends to either side by half
-        # its width plus the root margin. Require one full reach along the
-        # axis as well, so end caps and corner chords stay on the exact path.
+        # Away from both ends the nearest edge follows the segment.
+        # On unsimplified axes only the second offset around the pavement
+        # needs a simplification guard. Keep the full guard at caps and joins.
         near = (distance <= (1 + OFFSET_GUARD) * reach[road]) & keep[hit]
-        rows = np.flatnonzero(near & wide[road])
-        if len(rows):
-            indices = segment[rows]
-            delta = b[indices] - a[indices]
-            along = np.einsum("ij,ij->i", xy[hit[rows]] - a[indices], delta)
-            length = np.hypot(*delta.T)
-            margin = widths[road[rows]] / 2 + ROOT_MARGIN_M
-            interior = (along > margin * length) & (along < (length - margin) * length)
-            inside = interior & (distance[rows] < (1 - OFFSET_GUARD) * margin)
-            keep[hit[rows[inside]]] = False
-            near &= keep[hit]
+        rows = np.flatnonzero(near)
+        if not len(rows):
+            return
+        indices = segment[rows]
+        delta = b[indices] - a[indices]
+        along = np.einsum("ij,ij->i", xy[hit[rows]] - a[indices], delta)
+        length = np.hypot(*delta.T)
+        margin = reach[road[rows]]
+        interior = (along > margin * length) & (along < (length - margin) * length)
+        stable = _stable_axes(parts, coords, lines, reach[parents])[line[indices]]
+        guard = np.where(stable, OFFSET_GUARD * ROOT_MARGIN_M, OFFSET_GUARD * margin)
+        inside = interior & (distance[rows] < margin - guard)
+        keep[hit[rows[inside]]] = False
+        near[rows] &= keep[hit[rows]] & (~interior | (distance[rows] <= margin + guard))
 
         uncertain = near & (distance <= (1 + OFFSET_GUARD) * setbacks[road])
         if uncertain.any():
