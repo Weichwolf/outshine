@@ -1,6 +1,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -220,6 +221,38 @@ class CoastalShorelineTest(TestCase):
             )
             self.assertIs(bodies[0], body)
             self.assertEqual(changes, ())
+
+    def test_neighbouring_water_and_overlapping_reservations_protect_the_same_bank(self):
+        source = self.source()
+        source.lat, source.lon = 12., 22.
+        source.metres = metres_at(source.lat)
+        source.covered_height = lambda xy: -0.09 * xy[:, 1]
+        extent = shapely.box(-10, -15, 170, 8)
+        lake = WaterBody(shapely.box(0, 0, 160, 100), 0, water_class="lake")
+        pond = WaterBody(shapely.box(35, -8, 55, -1), 0, water_class="pond")
+        road = shapely.box(95, -2, 115, 2)
+        pier = shapely.box(107, -3, 120, 1)
+        combined = shapely.union_all([road, pier, pond.footprint])
+        (expected,), _ = refine_natural_shorelines(source, (lake,), extent, reservations=(combined,))
+        with (
+            patch("outshine.water.coastal_shoreline._civil_surfaces", return_value=((road,), pier)),
+            patch.object(shapely, "union_all", side_effect=AssertionError),
+        ):
+            (actual, untouched), (change,) = refine_natural_shorelines(
+                source, (lake, pond), extent, observed={("pond", "")},
+            )
+        self.assertIs(untouched, pond)
+        self.assertEqual(actual.footprint.wkb, expected.footprint.wkb)
+        self.assertTrue(actual.footprint.boundary.covers(shapely.LineString([(35, 0), (55, 0)])))
+        self.assertGreater(change.dry.area + change.wet.area, 1)
+
+    def test_observed_shores_skip_civil_geometry(self):
+        with patch("outshine.water.coastal_shoreline.at_grade_routes", side_effect=AssertionError):
+            bodies, changes = refine_natural_shorelines(
+                self.source(), (self.body,), self.body.footprint.envelope, observed={("ocean", "coast")},
+            )
+        self.assertIs(bodies[0], self.body)
+        self.assertEqual(changes, ())
 
     def test_sand_follows_the_new_contact_across_a_precision_gap(self):
         original = shapely.box(0, 0, 10, 10)

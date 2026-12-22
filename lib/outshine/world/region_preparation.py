@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import islice
 
 import numpy as np
 import shapely
@@ -174,15 +175,18 @@ def reference_water(
                 waterway_tiles[tuple(row["tile"])] = data["waterway"]
             nw, se = tile_rect(source, row["tile"])
             bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
-            for name, shape, tags in source.metric_features(
-                row, layers, data, select=is_water_feature,
-            ):
-                if name == "waterway" and shape.geom_type in ("LineString", "MultiLineString"):
-                    continue
-                local = shapely.make_valid(shape).intersection(bounds)
-                if inventory and name == "water" and local.area:
-                    mapped.append(local)
-                yield name, local, tags
+            features = source.metric_features(row, layers, data, select=is_water_feature)
+            selected = (
+                (name, shape, tags) for name, shape, tags in features
+                if name != "waterway" or shape.geom_type not in ("LineString", "MultiLineString")
+            )
+            while batch := tuple(islice(selected, 512)):
+                names, shapes, properties = zip(*batch, strict=True)
+                clipped = shapely.intersection(shapely.make_valid(shapes), bounds)
+                for name, local, tags in zip(names, clipped, properties, strict=True):
+                    if inventory and name == "water" and local.area:
+                        mapped.append(local)
+                    yield name, local, tags
         yield from waterway_features(waterway_tiles, source.metric)
         if inventory:
             yield from inventory_water_features(source, inventory, domain, mapped)

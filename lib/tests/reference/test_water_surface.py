@@ -70,6 +70,7 @@ from outshine.water.water_surface import (
     clipped_water,
     project_still_caps,
     water_bodies,
+    water_footprints,
     with_still_water_beds,
 )
 from outshine.water.waves import (
@@ -98,6 +99,24 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_single_basins_skip_union_and_parts_join_across_batch_boundary(self):
+        features = [
+            (box(4 * i, 0, 4 * i + 1, 1), {"class": "pond", "id": i})
+            for i in range(511)
+        ]
+        tag = {"class": "lake", "id": 41}
+        features.extend([(box(-4, 0, -3, 1), tag), (box(-3, 0, -2, 1), tag)])
+        features.append((GeometryCollection([Point(3, 3), box(-3, 0, -1, 1)]), {"class": "river"}))
+        with patch.object(shapely, "union_all", wraps=shapely.union_all) as union:
+            entries = list(water_footprints(iter(features)))
+        # One dissolve across tiles and one mask for the overlapping river.
+        self.assertEqual(union.call_count, 2)
+        self.assertEqual(len(entries), 513)
+        self.assertEqual(entries[0][0], ("lake", "41"))
+        self.assertTrue(entries[0][1].equals(box(-4, 0, -2, 1)))
+        self.assertTrue(entries[-1][1].equals(box(-2, 0, -1, 1)))
+        self.assertTrue(all(shape.exterior.is_ccw for _, shape in entries))
+
     def test_indexed_bank_search_keeps_islands_holes_and_long_roads(self):
         lake = shapely.segmentize(box(-300, -300, 300, 300) - box(-90, -90, 90, 90), 6)
         water = [lake, box(1800, 0, 1810, 10), box(5000, 4000, 5010, 4010)]
