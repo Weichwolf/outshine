@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef
+from outshine.geometry.point_grid import PolygonGrid
 from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.site_cache import load_sites, site_slot, store_sites
@@ -205,6 +206,7 @@ def tile_sites(
             shapely.prepare(footprint)
         else:
             component_index = shapely.STRtree(shapely.get_parts(footprint))
+    grid = PolygonGrid(footprint) if footprint is not None and component_index is None else None
     if tiles is None:
         receipts = source.receipts if receipts is None else receipts
         tiles = (receipt["tile"] for receipt in receipts if receipt["kind"] == "vector")
@@ -243,6 +245,8 @@ def tile_sites(
                     )
                     keep[:] = False
                     keep[candidates[matches]] = True
+                elif grid is not None and len(xy) >= 65536 and np.count_nonzero(keep) >= len(xy) // 2:
+                    keep &= grid.test(xy, strict=True)
                 elif footprint is not None:
                     shapely.contains_xy(footprint, *xy.T, out=keep, where=keep)
                 if len(keep) and keep.all():
