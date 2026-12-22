@@ -248,7 +248,14 @@ class ShoreGrade:
     def breaks(self, wet, extent):
         if not self.contacts or extent.is_empty:
             return []
-        shore = shapely.union_all(self.contacts)
+        # A regional tile only needs contours along its narrow window seam.
+        # Keep complete contacts so that clipping cannot introduce end caps.
+        # The query halo extends beyond the largest offset and snap tolerance.
+        contacts = np.asarray(self.contacts, dtype=object)
+        nearby = shapely.dwithin(contacts, extent, SHORE_QUERY_M)
+        if not nearby.any():
+            return []
+        shore = shapely.union_all(contacts[nearby])
         offsets = (0.8, STEEP_BANK_CONTACT_M, 6.0, SHORE_REACH_M)
         contours = shapely.boundary(shapely.buffer(shore, offsets, quad_segs=3))
         dry = extent.difference(wet, grid_size=1e-6)
