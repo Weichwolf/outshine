@@ -10,9 +10,11 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.materials.canopy_material import (
+    CANOPY_LIGHT_HEIGHT_M,
     CANOPY_RAY_STEPS,
     ROOTED_SHADOW_SUBDIVISIONS,
     _sky_visibility,
+    _sun_visibility,
     crown_sky_kernel,
     rooted_crown_horizon,
 )
@@ -339,6 +341,36 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(kernel(height, pad - 2, pitch))
             self.assertIsNone(kernel(height[:-1], pad, pitch))
         self.assertIsNone(crown_sky_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_crown_light_matches_interleaved_receiver_mean(self):
+        ctx = self.context()
+        rng = np.random.default_rng(314)
+        pad = (CANOPY_RAY_STEPS[-1] + 1) * ROOTED_SHADOW_SUBDIVISIONS
+        rows, cols = 82, 178
+        height = rng.uniform(0., 24., (rows + 2 * pad, cols + 2 * pad)).astype(np.float32)
+        centre = height[pad:-pad, pad:-pad]
+        weight = rng.random((rows, cols), dtype=np.float32)
+        weight[::3] = 0.
+        # In full shade the weighted sum lands exactly halfway between two float32 values.
+        centre[:2, :2] = 0.
+        height[pad + 2:pad + 5, pad - 4:pad + 2] = 24.
+        weight[:2, :2] = ((0.00039612004, 2.6628162e-05), (0.00070181274, 0.00013894089))
+        pitch = np.float64(6.)
+        direction = (-0.8, 0.6)
+        with self.compute(ctx):
+            kernel = crown_sky_kernel.get()
+            sky = kernel(height, pad, pitch)
+            horizon = kernel(height, pad, pitch, direction)
+            for slope in (0.03, 0.65, 4.):
+                sun = _sun_visibility(centre, (*direction, slope), lambda _: horizon)
+                channels = sun * weight, sky * weight, centre * (weight / CANOPY_LIGHT_HEIGHT_M), weight
+                packed = np.stack(channels, axis=-1).reshape(rows // 2, 2, cols // 2, 2, 4)
+                actual = kernel(height, pad, pitch, direction, receivers=(sky, weight, slope))
+                np.testing.assert_array_equal(actual, packed.mean(axis=(1, 3)).astype(np.float32))
+            np.testing.assert_array_equal(kernel(height, pad, pitch), sky)
+            self.assertIsNone(kernel(height[:-1], pad, pitch, direction, receivers=(sky[:-1], weight[:-1], slope)))
+            self.assertIsNone(kernel(height, pad, pitch, direction, receivers=(sky, weight[:, :-1], slope)))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_generated_projection_matches_quarter_sampling_and_partial_refresh(self):

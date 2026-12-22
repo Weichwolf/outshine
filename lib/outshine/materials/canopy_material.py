@@ -22,6 +22,7 @@ CANOPY_HEIGHT_M = 1.4
 CANOPY_WARP_STRETCH = 192.0
 # Convert the packed height channel into the relief of a crown envelope.
 CANOPY_LIGHT_HEIGHT_M = 19.0
+CANOPY_TRANSMISSION = 0.16
 WOODLAND_LUMA_SCALE = 4.0
 CANOPY_SHARED_PATH_COS = 0.96
 CANOPY_VIEW_MIN_COSINE = 0.12
@@ -157,7 +158,7 @@ def _sun_visibility(receiver, beam, horizon):
         slope = horizon(np.asarray(beam[:2]) / horizontal)
         edge = np.clip(0.5 + 5 * (beam[2] / horizontal - slope), 0, 1)
         # Leave some transmission through the foliage represented by the envelope.
-        sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
+        sun = CANOPY_TRANSMISSION + (1 - CANOPY_TRANSMISSION) * edge**2 * (3 - 2 * edge)
     return sun
 
 
@@ -271,12 +272,27 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
         key = cover_key(source, recipe, (envelope.plan.xy, envelope.plan.area, envelope.crown_height))
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
+    kernel = crown_sky_kernel.get()
+    horizontal = np.linalg.norm(beam[:2])
+    direction = None
+    if kernel is not None and horizontal > 1e-6 and beam[2] > 0:
+        slope = beam[2] / horizontal
+        # The fused shader accumulates channels at the promoted solar precision.
+        if isinstance(slope, np.float64):
+            direction = np.asarray(beam[:2]) / horizontal
     for tile, weight in _receiver_tiles(envelope, subdivisions, source, receiver_radius):
         row, bottom = tile[0].start, tile[0].stop
         col, right = tile[1].start, tile[1].stop
         if shadows is not None:
             shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
         height, centre, sky = _crown_sky(envelope, tile, pitch, source, key)
+        if direction is not None:
+            light = kernel(
+                height, centre[0].start, pitch, direction, receivers=(sky, weight, slope),
+            )
+            if light is not None:
+                result[tile] = light
+                continue
         horizon = partial(_solar_horizon, height, centre, pitch)
         sun = _sun_visibility(height[centre], beam, horizon)
         channels = sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight

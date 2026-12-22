@@ -12,26 +12,57 @@ layout(std430, binding=2) readonly buffer Rays { RaySample rays[]; };
 uniform ivec2 dims;
 uniform int pad, steps;
 uniform double inversePitch;
-uniform bool direct;
+uniform bool direct, resolveLight;
+uniform double solarSlope;
+uniform dvec2 transmission;
+uniform float heightScale;
+layout(std430, binding=3) readonly buffer Visibility { float diffuse[]; };
+layout(std430, binding=4) readonly buffer Support { float weights[]; };
 
-void main() {
-    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(p, dims))) return;
+float traceHorizon(ivec2 p, int i) {
     int stride = dims.x + 2 * pad;
     int base = (p.y + pad) * stride + p.x + pad;
     float height = heights[base];
+    precise float horizon = 0.;
+    for (int j = 0; j < steps; ++j) {
+        RaySample ray = rays[i * steps + j];
+        int k = base + ray.offset.y * stride + ray.offset.x;
+        vec4 w = ray.weights;
+        precise float a = w.x * heights[k] + w.y * heights[k + 1];
+        precise float b = w.x * heights[k + stride] + w.y * heights[k + stride + 1];
+        precise float rise = (w.z * a + w.w * b) - height;
+        horizon = max(horizon, float(double(rise) * (ray.inverseStep * inversePitch)));
+    }
+    return horizon;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (resolveLight) {
+        if (any(greaterThanEqual(p, dims / 2))) return;
+        // Preserve row-major accumulation and the original channel precisions.
+        precise dvec4 sum = dvec4(0);
+        for (int i = 0; i < 4; ++i) {
+            ivec2 samplePos = 2 * p + ivec2(i % 2, i / 2);
+            int j = samplePos.y * dims.x + samplePos.x;
+            float weight = weights[j];
+            if (weight == 0.) continue;
+            float slope = traceHorizon(samplePos, 0);
+            precise double edge = clamp(0.5lf + 5.0lf * (solarSlope - double(slope)), 0.0lf, 1.0lf);
+            precise double sun = transmission.x + transmission.y * (edge * edge) * (3.0lf - 2.0lf * edge);
+            int base = (samplePos.y + pad) * (dims.x + 2 * pad) + samplePos.x + pad;
+            precise float height = heights[base] * float(double(weight) / double(heightScale));
+            precise double directLight = sun * double(weight);
+            sum += dvec4(directLight, diffuse[j] * weight, height, weight);
+        }
+        int index = 4 * (p.y * (dims.x / 2) + p.x);
+        for (int k = 0; k < 4; ++k) sky[index + k] = float(sum[k] * 0.25lf);
+        return;
+    }
+    if (any(greaterThanEqual(p, dims))) return;
     precise float total = 0.;
     for (int i = 0; i < 8; ++i) {
-        precise float horizon = 0.;
-        for (int j = 0; j < steps; ++j) {
-            RaySample ray = rays[i * steps + j];
-            int k = base + ray.offset.y * stride + ray.offset.x;
-            vec4 w = ray.weights;
-            precise float a = w.x * heights[k] + w.y * heights[k + 1];
-            precise float b = w.x * heights[k + stride] + w.y * heights[k + stride + 1];
-            precise float rise = (w.z * a + w.w * b) - height;
-            horizon = max(horizon, float(double(rise) * (ray.inverseStep * inversePitch)));
-        }
+        float horizon = traceHorizon(p, i);
         if (direct) {
             sky[p.y * dims.x + p.x] = horizon;
             return;
