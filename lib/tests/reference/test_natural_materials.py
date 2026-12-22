@@ -167,6 +167,7 @@ from outshine.vegetation import bryophytes, default_cover, open_ground
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
 from outshine.vegetation.canopy_light import CanopyLight
+from outshine.vegetation.grass_season import sward_response
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
     _open_ground_optics,
@@ -249,6 +250,18 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_sparse_grass_cures_earlier_without_changing_season_endpoints(self):
+        patches = np.linspace(0, 1, 21)[:, None]
+        season = np.linspace(0, 1, 11)
+        cover, dry = sward_response(patches, patches, season)
+        self.assertTrue(np.all(np.diff(cover[:, 0]) > 0))
+        self.assertTrue(np.all(np.diff(dry, axis=1) > 0))
+        self.assertTrue(np.all(np.diff(dry[:, 1:-1], axis=0) < 0))
+        np.testing.assert_array_equal(dry[:, 0], 0)
+        np.testing.assert_array_equal(dry[:, -1], 1)
+        np.testing.assert_allclose(dry[10], season)
+        self.assertTrue(np.all(dry[:10] <= season + 0.31 * (0.5 - patches[:10]) + 1e-15))
+
     def test_walk_soil_follows_grains_and_leaves_the_tread_clear(self):
         self.assertEqual(set(WALK_COVER), {"sidewalk", "paving"})
         target = GROUND_BLENDS["sidewalk"]
