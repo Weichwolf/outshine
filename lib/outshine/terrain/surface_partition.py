@@ -118,7 +118,7 @@ def _repair_building_group(group):
 def _repair_buildings(buildings):
     buildings = np.asarray(buildings, dtype=object)
     grouped = (shapely.get_type_id(buildings) == shapely.GeometryType.MULTIPOLYGON) & (
-        shapely.get_num_geometries(buildings) >= 64
+        shapely.get_num_geometries(buildings) >= 16
     )
     repaired = np.empty_like(buildings)
     repaired[~grouped] = shapely.make_valid(buildings[~grouped])
@@ -131,7 +131,7 @@ def repaired_footprints(buildings, *, cache):
     """Keep source order and individual parts when reusing repaired obstacles."""
     if cache is None or not len(buildings):
         return _repair_buildings(buildings)
-    recipe = ("obstacles-v5", shapely.__version__, shapely.geos_version)
+    recipe = ("obstacles-v6", shapely.__version__, shapely.geos_version)
     repaired = cached_layout(
         cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
     )

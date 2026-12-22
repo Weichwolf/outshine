@@ -264,6 +264,18 @@ class RegionalPartitionTest(TestCase):
         self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=self.cache)[0].wkb)
         self.assertEqual(actual.wkb, regional.repaired_footprints([group], cache=None)[0].wkb)
 
+    def test_medium_building_group_limits_repairs_to_shared_walls(self):
+        isolated = [shapely.box(i, 8, i + 1, 9) for i in range(0, 28, 2)]
+        court = shapely.box(0, 0, 6, 6) - shapely.box(1, 1, 5, 5)
+        wing = shapely.box(6, 2, 8, 4)
+        group = shapely.MultiPolygon([court, *isolated, wing])
+        expected = shapely.make_valid(group)
+        with patch.object(regional, "_repair_clusters", wraps=regional._repair_clusters) as repair:
+            actual = regional.repaired_footprints([group], cache=None)
+        repair.assert_called_once()
+        np.testing.assert_array_equal(shapely.get_num_geometries(repair.call_args.args[0]), [2])
+        self.check_obstacles(actual, [expected])
+
     def test_paired_building_repairs_preserve_wall_lines_and_overlap_parity(self):
         square = shapely.box(0, 0, 4, 4)
         courtyard = square - shapely.box(1, 1, 3, 3)
