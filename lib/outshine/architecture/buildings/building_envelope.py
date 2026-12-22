@@ -35,6 +35,14 @@ def building_neighbours(footprints, volumes):
     return result
 
 
+def _coverage(child_shapes, parent_shapes):
+    child_area = shapely.area(child_shapes)
+    overlap = shapely.area(shapely.intersection(child_shapes, parent_shapes))
+    return np.divide(
+        overlap, child_area, out=np.zeros_like(overlap), where=child_area > 0
+    )
+
+
 def outline_matches(geometries, parents, children):
     if not parents or not children:
         return
@@ -43,13 +51,7 @@ def outline_matches(geometries, parents, children):
     child_ids, parent_ids = index.query(shapes[children], predicate="intersects")
     child_ids = np.asarray(children)[child_ids]
     parent_ids = np.asarray(parents)[parent_ids]
-    child_shapes = shapes[child_ids]
-    parent_shapes = shapes[parent_ids]
-    child_area = shapely.area(child_shapes)
-    overlap = shapely.area(shapely.intersection(child_shapes, parent_shapes))
-    coverage = np.divide(
-        overlap, child_area, out=np.zeros_like(overlap), where=child_area > 0
-    )
+    coverage = _coverage(shapes[child_ids], shapes[parent_ids])
     eligible = coverage >= MIN_PARENT_COVERAGE
     child_ids, parent_ids = child_ids[eligible], parent_ids[eligible]
     coverage = coverage[eligible]
@@ -84,15 +86,27 @@ def stacked_facade_bases(outlines, groups, lots, eligible, low, tops):
             members.setdefault(groups[lot], []).append(i)
 
     bases = low.copy()
-    for parts in members.values():
-        if len(parts) < 2:
-            continue
-        plans = [outlines[lots[i]] for i in parts]
-        ids = list(range(len(parts)))
-        for child, parent, _ in outline_matches(plans, ids, ids):
-            i, j = parts[child], parts[parent]
-            if bases[i] < tops[j] < tops[i] and tops[j] - low[j] < tops[i] - low[i]:
-                bases[i] = tops[j]
+    # Only a lower, shorter volume in the same complex can support a
+    # facade. Reject self contacts and impossible heights before overlay.
+    shared = [parts for parts in members.values() if len(parts) > 1]
+    if not shared:
+        return bases
+    rows = np.concatenate(shared)
+    group = np.repeat(np.arange(len(shared)), list(map(len, shared)))
+    plans = np.asarray(outlines, dtype=object)[np.asarray(lots)[rows]]
+    index = shapely.STRtree(plans)
+    height = tops - low
+    batch = max(1, (1 << 16) // len(rows))
+    for start in range(0, len(rows), batch):
+        child, parent = index.query(plans[start:start + batch])
+        child += start
+        i, j = rows[child], rows[parent]
+        use = (group[child] == group[parent]) & (low[i] < tops[j])
+        use &= (tops[j] < tops[i]) & (height[j] < height[i])
+        if use.any():
+            coverage = _coverage(plans[child[use]], plans[parent[use]])
+            supported = coverage >= MIN_PARENT_COVERAGE
+            np.maximum.at(bases, i[use][supported], tops[j[use][supported]])
     return bases
 
 

@@ -80,13 +80,20 @@ def _repair_building_group(group, windows=None):
     links = []
     # Bound pair storage even for pathological stacks of coincident outlines.
     budget = 16 * len(parts)
-    for start in range(0, len(parts), 64):
-        pairs = index.query(parts[start:start + 64], predicate="intersects")
-        budget -= pairs.shape[1]
+    batch = max(1, (1 << 16) // len(parts))
+    for start in range(0, len(parts), batch):
+        rows, cols = index.query(parts[start:start + batch])
+        rows += start
+        # The contact graph is undirected. Test each pair once, but charge
+        # both directions and nonempty self contacts to the original limit.
+        budget -= np.count_nonzero(rows == cols)
+        upper = rows < cols
+        rows, cols = rows[upper], cols[upper]
+        hit = shapely.intersects(parts[rows], parts[cols])
+        budget -= 2 * np.count_nonzero(hit)
         if budget < 0:
             return shapely.make_valid(group)
-        pairs[0] += start
-        links.append(pairs)
+        links.append((rows[hit], cols[hit]))
     rows, cols = np.concatenate(links, axis=1)
     graph = csr_matrix((np.ones(len(rows), bool), (rows, cols)), shape=(len(parts), len(parts)))
     count, labels = connected_components(graph, directed=False)
