@@ -886,7 +886,11 @@ class HorizonCoverTest(unittest.TestCase):
         faces = np.concatenate([sw[:, None] + offsets for offsets in (
             [0, 1, width + 1], [0, width + 1, width],
         )])
-        for values in (score, -score, np.where((x + y) % 2, 1, -1)):
+        # Exercise both matching fringe edges and cuts collapsing on the millimetre grid.
+        for values in (
+            score, -score, np.where((x + y) % 2, 1, -1),
+            np.where(score == 0, .5, score), np.where(score == 0, 1e-8, score),
+        ):
             with self.subTest(field=values.tolist()):
                 vertices, clipped = clip_triangles(xy, faces, values.ravel())
                 vertices = np.rint(vertices * 1000) / 1000

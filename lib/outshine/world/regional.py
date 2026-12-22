@@ -934,7 +934,10 @@ def tile_surface(
         domain = tile.difference(local)
         decks = outside & (land == REGIONAL_CODES["regional deck"])
         if decks.any():
-            domain = domain.difference(shapely.union_all(shapely.polygons(ground[faces[decks], :2])))
+            # These are intact cells of one rectilinear grid, including
+            # inserted seam rows. Their shared edges already match exactly.
+            deck_cells = shapely.polygons(ground[faces[decks], :2])
+            domain = domain.difference(shapely.coverage_union_all(deck_cells))
         cover = regional_cover_footprints(
             data, nw, se, domain, woodland_prior, woodland_openings,
             infer_floodplain_wood=floodplain_forest is not None,
