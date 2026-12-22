@@ -95,7 +95,7 @@ def _probe_heights(height_at, latitude, longitude, offsets):
             east = np.repeat(east, repeats)
         if (
             isinstance(height_at, DEMHeights) and type(height_at.elevation) is Elevation
-            and terrarium_kernel.get() is not None and len(offsets) in (5, 9)
+            and terrarium_kernel.get() is not None and len(offsets) in (5, 9, 13)
             and 32768 <= len(longitude) * len(offsets) <= 1 << 23
         ):
             packed = height_at.packed(latitude, longitude, east, north, offsets, repeats)
@@ -121,10 +121,8 @@ def _probe_heights(height_at, latitude, longitude, offsets):
     return np.where(covered, height_at(np.clip(lat, -limit, limit), lon), np.nan)
 
 
-def _local_slope(heights, slope_m):
-    height = heights[:, 0]
-    local = heights[:, 1:5]
-    if heights.dtype == np.float64 and slope_m > 0 and np.isfinite(local).all():
+def _local_slope(height, local, slope_m):
+    if local.dtype == np.float64 and slope_m > 0 and np.isfinite(local).all():
         west, east, south, north = local.T
         return local, (east - west) / (2 * slope_m), (north - south) / (2 * slope_m)
     available = np.isfinite(local)
@@ -150,8 +148,11 @@ def sample_grade(height_at, latitude, longitude, slope_m):
     """Read only the centre and four neighbours for a slope decision."""
     offsets = np.vstack((np.zeros((1, 2)), slope_m * DIRECTIONS))
     heights = _probe_heights(height_at, latitude, longitude, offsets)
-    filled, east, north = _local_slope(heights, slope_m)
-    height = heights[:, 0]
+    return _grade(heights[:, 0], heights[:, 1:5], slope_m)
+
+
+def _grade(height, neighbours, slope_m):
+    filled, east, north = _local_slope(height, neighbours, slope_m)
     return height, np.hypot(east, north), _hollow(filled, height)
 
 
@@ -174,8 +175,20 @@ def sample_site(height_at, latitude, longitude, slope_m, *, landform_m=None):
     if landform_m is not None:
         offsets = np.vstack((offsets, landform_m * DIRECTIONS))
     heights = _probe_heights(height_at, latitude, longitude, offsets)
+    return _site(heights, latitude, slope_m, landform_m)
+
+
+def site_and_grade(height_at, latitude, longitude, slope_m, landform_m, grade_m):
+    """Share the centre and metric frame across three cardinal probe radii."""
+    offsets = np.vstack((np.zeros((1, 2)), slope_m * DIRECTIONS, landform_m * DIRECTIONS, grade_m * DIRECTIONS))
+    heights = _probe_heights(height_at, latitude, longitude, offsets)
+    site = _site(heights[:, :9], latitude, slope_m, landform_m)
+    return site, _grade(site.height, heights[:, 9:13], grade_m)
+
+
+def _site(heights, latitude, slope_m, landform_m):
     height = heights[:, 0]
-    filled, east_grade, north_grade = _local_slope(heights, slope_m)
+    filled, east_grade, north_grade = _local_slope(height, heights[:, 1:5], slope_m)
     exposure = np.clip(north_grade / 0.3, -1, 1) * np.sin(np.deg2rad(latitude))
     hollow = _hollow(filled, height)
     shelter = hollow.copy() if landform_m is None else _shelter(heights[:, 5:], height)

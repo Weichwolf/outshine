@@ -6,7 +6,12 @@ import numpy as np
 
 from outshine.geometry.geodesy import ecef
 from outshine.sources.elevation import Elevation
-from outshine.terrain.site import DEMHeights, sample_grade, sample_shelter
+from outshine.terrain.site import (
+    DEMHeights,
+    sample_grade,
+    sample_shelter,
+    site_and_grade,
+)
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
 
@@ -17,6 +22,7 @@ SUBSTRATE_SURFACES = {
 }
 SUBSTRATE_PARENTS = {surface: parent for parent, surface in SUBSTRATE_SURFACES.items()}
 SUBSTRATE_MINERALS = ("bare rock", "scree")
+SUBSTRATE_PROBE_M = 22.0
 BEDROCK_DETAIL = "exposed bedrock"
 
 
@@ -30,7 +36,14 @@ class NaturalSubstrate:
         lon = (lon + 180) % 360 - 180
 
         heights = DEMHeights(self.elevation)
-        height, grade, hollow = sample_grade(heights, lat, lon, 22.0)
+        return self._fractions(lat, lon, *sample_grade(heights, lat, lon, SUBSTRATE_PROBE_M))
+
+    def sample_with_site(self, lat, lon, slope_m, landform_m):
+        """Sample the same normalized positions for woodland and substrate."""
+        site, grade = site_and_grade(DEMHeights(self.elevation), lat, lon, slope_m, landform_m, SUBSTRATE_PROBE_M)
+        return site, self._fractions(lat, lon, *grade)
+
+    def _fractions(self, lat, lon, height, grade, hollow):
         # Patches lie in [-0.5, 0.5]. Even the maximum additions to grade
         # (0.34 for rock and 0.185 for fragments) cannot expose flat sites.
         # Above 1.30 even the maximum reduction (0.22) leaves saturated rock.
@@ -41,7 +54,7 @@ class NaturalSubstrate:
         if not len(selected):
             return result
         lat, lon, grade = lat[selected], lon[selected], grade[selected]
-        shelter = sample_shelter(heights, lat, lon, height[selected], 95.0)
+        shelter = sample_shelter(DEMHeights(self.elevation), lat, lon, height[selected], 95.0)
         convex = np.clip(-hollow[selected] / 2.5, 0, 1)
         accumulation = np.clip(shelter / 10, 0, 1)
         patches = earth_pattern(ecef(lat, lon, 0), self.seed ^ 0x9689, 65.0) - 0.5

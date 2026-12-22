@@ -6,9 +6,14 @@ from unittest.mock import Mock
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
-from outshine.sources.elevation import dem_longitude
+from outshine.sources.elevation import Elevation, dem_longitude
 from outshine.terrain.natural_substrate import NaturalSubstrate
-from outshine.terrain.site import sample_grade, sample_shelter, sample_site
+from outshine.terrain.site import (
+    sample_grade,
+    sample_shelter,
+    sample_site,
+    site_and_grade,
+)
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.woodland_habitat import WoodlandHabitat, woodland_establishment
 from outshine.weather.climate_normals import (
@@ -120,6 +125,54 @@ class ClimateNormalsTests(unittest.TestCase):
         np.testing.assert_array_equal(grade, site.grade)
         np.testing.assert_array_equal(hollow, site.hollow_m)
         np.testing.assert_array_equal(shelter, site.shelter_m)
+
+    def test_shared_site_matches_separate_probes_across_dateline_and_polar_limit(self):
+        lat = np.array([0., 69., -58., 85.0511, -85.0511])
+        lon = np.array([179.9999, -179.9999, 10., 20., 30.])
+
+        def height(y, x):
+            return np.where(x < -179.999, np.nan, 50 * np.sin(y) + np.cos(x))
+
+        site, grade = site_and_grade(height, lat, lon, 140., 380., 22.)
+        expected = sample_site(height, lat, lon, 140., landform_m=380.) + sample_grade(height, lat, lon, 22.)
+        for a, b in zip(site + grade, expected, strict=True):
+            np.testing.assert_array_equal(a, b, strict=True)
+
+    def test_shared_elevation_preserves_woodland_on_rolling_and_steep_ground(self):
+        x, y = np.indices((256, 256))
+        heights = (300. + 240. * np.sin(x / 8.) + 100. * np.cos(y / 16.)).astype(np.float32)
+
+        def terrain():
+            dem = Elevation([])
+            tile = (12, 2048, 2047)
+            dem.receipts[tile] = {}
+            dem._rasters[tile] = heights
+            return dem
+
+        dem = terrain()
+        lat, lon = np.meshgrid(np.linspace(.01, .08, 65), np.linspace(.02, .06, 64))
+        shared = NaturalSubstrate(dem, 17)
+        separate = NaturalSubstrate(terrain(), 17)
+        expected = WoodlandHabitat(dem, climate_normals(), 17, substrate=separate).sample(lat, lon)
+        dem.sample_with_zoom = Mock(wraps=dem.sample_with_zoom)
+        actual = WoodlandHabitat(dem, climate_normals(), 17, substrate=shared).sample(lat, lon)
+        self.assertEqual([call.args[0].shape[1] for call in dem.sample_with_zoom.call_args_list], [13, 4])
+        self.assertGreater(np.ptp(expected.score), 0.)
+        for a, b in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(a, b, strict=True)
+
+    def test_woodland_keeps_detail_provider_probe_groups_separate(self):
+        widths = []
+
+        def blend(world, heights, zoom):
+            widths.append(len(world))
+            heights[:] = 10.
+
+        elevation = Elevation([], detail=SimpleNamespace(blend=blend))
+        substrate = NaturalSubstrate(elevation, 17)
+        woodland = WoodlandHabitat(elevation, climate_normals(), 17, substrate=substrate)
+        woodland.sample(np.zeros(4), np.zeros(4))
+        self.assertEqual(widths, [4 * 9, 4 * 5])
 
     def test_large_probe_batches_keep_wrapped_and_clipped_coordinates(self):
         latitude = np.resize([85.0511, -85.0511, 41.7, -2.], 2048)

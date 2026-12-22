@@ -221,8 +221,8 @@ class Elevation:
 
     def cardinal_heights(self, world):
         """Sample centre, west/east and south/north pairs from packed axes."""
-        if world.ndim != 3 or world.shape[1:] not in ((3, 2), (5, 2)):
-            raise ValueError("Expected three or five packed coordinate pairs per site")
+        if world.ndim != 3 or world.shape[1:] not in ((3, 2), (5, 2), (7, 2)):
+            raise ValueError("Expected three, five or seven packed coordinate pairs per site")
         kernel = terrarium_kernel.get()
         if kernel is None or self.detail is not None or not self.receipts:
             return None
