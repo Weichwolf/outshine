@@ -64,6 +64,7 @@ from outshine.terrain.forest_roadside import (
     OCHRE_ROADSIDE,
     PAVEMENT_MARGIN,
     ROADSIDE_AGGREGATE,
+    WALK_DUST_FRACTION,
 )
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
@@ -728,7 +729,11 @@ SECONDARY_GROUND_BLENDS = {
         if profile.vegetation_margin_m and profile.tread_transition_m
     },
 }
+# Fade the adjacent low cover over the outer third of a dusty walk margin.
+# The fitted soil contact supplies the mask. Hard joints have zero dust.
+WALK_COVER = dict.fromkeys(("sidewalk", "paving"), (3 / WALK_DUST_FRACTION, -2))
 LANDSCAPE_BLEND = {
+    **WALK_COVER,
     CLAY_FOOTPATH: (0.19, 0.81),
     NATIVE_ROAD: (-1, 0),
     **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
