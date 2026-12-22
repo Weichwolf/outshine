@@ -20,6 +20,7 @@ from outshine.vegetation.woodland_habitat import (
 )
 from outshine.vegetation.woodland_placement import (
     _nearby_pavement,
+    _pavement_hits,
     habitat,
     woodland_stem_filter,
     woodland_surface_reservations,
@@ -341,6 +342,22 @@ class WoodlandSitesTest(unittest.TestCase):
         expected = route_strips(shapely.multilinestrings(parts[:3]), 8.)
         self.assertEqual(len(pavement), 1)
         self.assertTrue(pavement[0].equals(expected))
+
+    def test_root_margin_retains_only_relevant_courtyards_across_street_networks(self):
+        from outshine.vegetation.woodland_prior import ROOT_MARGIN_M
+
+        streets = []
+        for x in (0, 100):
+            holes = [shapely.box(x + i, 2, x + i + 4, 6).exterior for i in range(2, 62, 6)]
+            streets.append(shapely.Polygon(shapely.box(x, 0, x + 64, 8).exterior, holes))
+        pavement = [shapely.MultiPolygon(streets), shapely.box(67, 0, 69, 4)]
+        xy = np.array([
+            (4, 4), (2, 4), (2.6, 4), (2.600001, 4), (68, 2),
+            (99.4, 2), (116, 4), (116, 4), (159.5, 5), (165, 8),
+        ])
+        offsets = shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
+        expected = shapely.STRtree(shapely.points(xy)).query(offsets, predicate="intersects")[1]
+        np.testing.assert_array_equal(np.sort(_pavement_hits(pavement, xy)), np.sort(expected))
 
     def test_dense_stems_keep_round_chords_and_flat_pavement_ends(self):
         woods = shapely.box(-100, -100, 100, 100)

@@ -140,6 +140,25 @@ def _nearby_pavement(parts, parents, widths, selected):
     return route_strips(shapely.multilinestrings(parts[used], indices=groups), widths[owners])
 
 
+def _pavement_hits(pavement, xy):
+    """Find stems inside the root margin of a connected street network."""
+    parts = shapely.get_parts(pavement)
+    index = shapely.STRtree(shapely.points(xy))
+    # A positive offset shrinks courtyard holes. Filling one cannot change
+    # membership outside it. Keep every ring whose bounds touch a candidate.
+    perforated = shapely.get_num_interior_rings(parts) >= 8
+    if perforated.any():
+        rings, owner = shapely.get_rings(parts[perforated], return_index=True)
+        retain = np.r_[True, owner[1:] != owner[:-1]]
+        holes = np.flatnonzero(~retain)
+        pairs = bounded_pairs(index, rings[holes], 1 << 19)
+        if pairs is not None:
+            retain[holes[pairs[0]]] = True
+            parts[perforated] = shapely.polygons(rings[retain], indices=owner[retain])
+    offsets = shapely.buffer(parts, ROOT_MARGIN_M, quad_segs=2)
+    return index.query(offsets, predicate="intersects")[1]
+
+
 def _stable_axes(parts, coords, lines, radius):
     """Keep the full offset guard on lines with potentially simplified bends."""
     # Closed lines can lose their first corner as well.
@@ -214,10 +233,8 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         if candidate.any():
             exact = np.unique(line[segment[candidate]])
             pavement = _nearby_pavement(parts, parents, widths, exact)
-            offsets = shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
             points = np.unique(hit[candidate])
-            index = shapely.STRtree(shapely.points(xy[points]))
-            keep[points[index.query(offsets, predicate="intersects")[1]]] = False
+            keep[points[_pavement_hits(pavement, xy[points])]] = False
         return
     if len(parts):
         yield shapely.buffer(parts, setbacks[parents], quad_segs=16)
