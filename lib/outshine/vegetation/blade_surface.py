@@ -1,6 +1,6 @@
 """Metre-scale cupped leaves and folded grass ribbons with analytical normals."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from functools import lru_cache
 
 import numpy as np
@@ -10,7 +10,7 @@ from .quadrature import quadrature
 
 
 @dataclass(frozen=True)
-class Blade:
+class _BladeSurface:
     length: float = 0.12
     width: float = 0.06
     widest: float = 0.62
@@ -22,50 +22,6 @@ class Blade:
     fold_power: int = 2
     twist: float = 0.1
     petiole: float = 0.004
-
-    def __post_init__(self):
-        if not all(
-            np.isfinite(v)
-            for v in (
-                self.length,
-                self.width,
-                self.widest,
-                self.lobe_depth,
-                self.base_fill,
-                self.bend,
-                self.fold,
-                self.twist,
-                self.petiole,
-            )
-        ):
-            raise ValueError("finite blade parameters required")
-        if self.length <= 0 or self.width <= 0 or not 0 < self.widest < 1:
-            raise ValueError(
-                "positive blade dimensions and interior width maximum required"
-            )
-        if (
-            isinstance(self.lobes, (bool, np.bool_))
-            or not isinstance(self.lobes, (int, np.integer))
-            or not 0 <= self.lobes <= 32
-        ):
-            raise ValueError("bounded nonnegative integer lobe count required")
-        if (
-            isinstance(self.fold_power, (bool, np.bool_))
-            or not isinstance(self.fold_power, (int, np.integer))
-            or self.fold_power not in (1, 2)
-        ):
-            raise ValueError("linear fold or quadratic cup required")
-        if (
-            not 0 <= self.lobe_depth < 1
-            or not 0 <= self.base_fill <= 1
-            or self.petiole < 0
-        ):
-            raise ValueError("valid margin, base and petiole required")
-        if (
-            abs(self.bend) > np.pi
-            or abs(self.bend) * self.width / 2 * (1 + abs(self.fold)) >= self.length
-        ):
-            raise ValueError("blade curvature must preserve a regular ribbon")
 
     def width_profile(self, t):
         p = self.widest
@@ -134,7 +90,7 @@ class Blade:
             + (profile * width * self.fold)[..., None] * normal
         )
         dt = (
-            self.length * tangent
+            np.asarray(self.length)[..., None] * tangent
             + (s * derivative)[..., None] * lateral
             + (s * width)[..., None] * dt_lateral
         )
@@ -147,6 +103,53 @@ class Blade:
         normals /= magnitude[..., None]
         return position, normals, width * magnitude, 2 * width[..., None] * ds, dt
 
+
+@dataclass(frozen=True)
+class Blade(_BladeSurface):
+    def __post_init__(self):
+        if not all(
+            np.isfinite(v)
+            for v in (
+                self.length,
+                self.width,
+                self.widest,
+                self.lobe_depth,
+                self.base_fill,
+                self.bend,
+                self.fold,
+                self.twist,
+                self.petiole,
+            )
+        ):
+            raise ValueError("finite blade parameters required")
+        if self.length <= 0 or self.width <= 0 or not 0 < self.widest < 1:
+            raise ValueError(
+                "positive blade dimensions and interior width maximum required"
+            )
+        if (
+            isinstance(self.lobes, (bool, np.bool_))
+            or not isinstance(self.lobes, (int, np.integer))
+            or not 0 <= self.lobes <= 32
+        ):
+            raise ValueError("bounded nonnegative integer lobe count required")
+        if (
+            isinstance(self.fold_power, (bool, np.bool_))
+            or not isinstance(self.fold_power, (int, np.integer))
+            or self.fold_power not in (1, 2)
+        ):
+            raise ValueError("linear fold or quadratic cup required")
+        if (
+            not 0 <= self.lobe_depth < 1
+            or not 0 <= self.base_fill <= 1
+            or self.petiole < 0
+        ):
+            raise ValueError("valid margin, base and petiole required")
+        if (
+            abs(self.bend) > np.pi
+            or abs(self.bend) * self.width / 2 * (1 + abs(self.fold)) >= self.length
+        ):
+            raise ValueError("blade curvature must preserve a regular ribbon")
+
     def mesh(self, segments=32, across=1):
         """Return owned Float64 positions/parameters/corner normals and Int32 faces.
 
@@ -155,20 +158,7 @@ class Blade:
         Coarse facets inconsistent with the analytic orientation are rejected.
         Parameter samples are nested; subdivision alone is not an LOD error bound.
         """
-        if (
-            isinstance(segments, (bool, np.bool_))
-            or not isinstance(segments, (int, np.integer))
-            or not 2 <= segments <= 1024
-        ):
-            raise ValueError(
-                "integer blade segment count between two and 1024 required"
-            )
-        if (
-            isinstance(across, (bool, np.bool_))
-            or not isinstance(across, (int, np.integer))
-            or not 1 <= across <= 32
-        ):
-            raise ValueError("transverse segment count between one and 32 required")
+        _check_grid(segments, across)
         petiole = self.petiole > 0 and self.base_fill > 0
         t, s, side, joint, vertices, faces, corners = _blade_grid(
             int(segments), int(across), petiole, self.base_fill == 0
@@ -212,6 +202,50 @@ class Blade:
             )
             total += width * self.petiole * cross_length
         return total
+
+
+def blade_mesh_batch(blades, segments):
+    """Evaluate petiole-free blades on one grid, in input order."""
+    _check_grid(segments, 1)
+    if not blades:
+        raise ValueError("at least one blade required")
+    pointed = blades[0].base_fill == 0
+    if any(b.petiole or (b.base_fill == 0) != pointed for b in blades):
+        raise ValueError("matching blade bases without petioles required")
+    # Each Blade has already validated its parameters. Broadcast per-blade
+    # columns against one row of samples, keeping both sides of the fold.
+    surface = _BladeSurface(**{
+        field.name: np.asarray([getattr(b, field.name) for b in blades])[:, None]
+        for field in fields(_BladeSurface)
+    })
+    t, s, side, joint, vertices, faces, corners = _blade_grid(int(segments), 1, False, pointed)
+    positions, normals, _ = surface.evaluate(np.broadcast_to(t, (len(blades), len(t))), s, side, joint)
+    offsets = np.arange(len(blades), dtype=np.int32) * len(vertices)
+    result = {
+        "vertices": positions[:, vertices].reshape(-1, 3),
+        "faces": (faces + offsets[:, None, None]).reshape(-1, 3),
+        "normals": normals[:, corners].reshape(-1, 3),
+        "parameters": np.tile(np.column_stack((t[vertices], s[vertices])), (len(blades), 1)),
+    }
+    _validate_mesh(result)
+    return result
+
+
+def _check_grid(segments, across):
+    if (
+        isinstance(segments, (bool, np.bool_))
+        or not isinstance(segments, (int, np.integer))
+        or not 2 <= segments <= 1024
+    ):
+        raise ValueError(
+            "integer blade segment count between two and 1024 required"
+        )
+    if (
+        isinstance(across, (bool, np.bool_))
+        or not isinstance(across, (int, np.integer))
+        or not 1 <= across <= 32
+    ):
+        raise ValueError("transverse segment count between one and 32 required")
 
 
 @lru_cache(maxsize=16)

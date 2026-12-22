@@ -5,10 +5,28 @@ from dataclasses import replace
 
 import numpy as np
 from outshine.vegetation import Blade
-from outshine.vegetation.blade_surface import quadrature
+from outshine.vegetation.blade_surface import blade_mesh_batch, quadrature
 
 
 class BladeTests(unittest.TestCase):
+    def test_shared_grid_preserves_individual_blade_meshes(self):
+        for base in (0, 0.6):
+            blades = [
+                Blade(base_fill=base, petiole=0, fold_power=1, bend=-0.25),
+                Blade(base_fill=base, petiole=0, twist=-0.7, length=0.31, lobes=0),
+            ]
+            batch = blade_mesh_batch(blades, 8)
+            individual = [blade.mesh(8) for blade in blades]
+            individual[1]["faces"] += len(individual[0]["vertices"])
+            for key, values in batch.items():
+                expected = np.concatenate([part[key] for part in individual])
+                np.testing.assert_array_equal(values, expected, strict=True)
+
+    def test_shared_grid_rejects_incompatible_bases(self):
+        for blades in ([], [Blade()], [Blade(petiole=0), Blade(petiole=0, base_fill=0)]):
+            with self.assertRaises(ValueError):
+                blade_mesh_batch(blades, 4)
+
     def test_flat_unlobed_area_has_an_analytic_reference(self):
         blade = Blade(
             widest=0.5, lobes=0, base_fill=0, bend=0, fold=0, twist=0, petiole=0

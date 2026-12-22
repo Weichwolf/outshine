@@ -8,6 +8,7 @@ from scipy.spatial.transform import Rotation
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.blade_surface import blade_mesh_batch
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.template_cache import template_meshes
@@ -29,17 +30,17 @@ def reed_shoot(meshes, rng, length, phase, flowering, detailed):
     segments = 6
     centres = arc_frame(length, bend, 0, np.linspace(0, 1, segments + 1))[0]
 
-    def add(name, part, t=0, frame=None):
-        vertices = part["vertices"]
-        if frame is not None:
-            u = t * segments
-            i = min(int(u), segments - 1)
-            origin = centres[i] + (u - i) * (centres[i + 1] - centres[i])
-            vertices = vertices @ frame.T + origin
-        meshes.add(name, vertices @ upright.T, part["faces"])
+    def add(name, blades, samples, stations, frames):
+        part = blade_mesh_batch(blades, samples)
+        u = stations * segments
+        i = np.minimum(u.astype(int), segments - 1)
+        origins = centres[i] + (u - i)[:, None] * (centres[i + 1] - centres[i])
+        vertices = part["vertices"].reshape(len(blades), -1, 3)
+        vertices = vertices @ np.swapaxes(frames, 1, 2) + origins[:, None, :]
+        meshes.add(name, vertices.reshape(-1, 3) @ upright.T, part["faces"])
 
     culm = axis_mesh(length, bend, 0.005, 0.0018, segments, 5 if detailed else 3)
-    add("reed culms", culm)
+    meshes.add("reed culms", culm["vertices"] @ upright.T, culm["faces"])
     shoot = Shoot(
         seed=int(rng.integers(2**32)),
         length=length,
@@ -52,8 +53,8 @@ def reed_shoot(meshes, rng, length, phase, flowering, detailed):
     )
     leaves = shoot.detail(shoot.count)
     # Upper blades are shorter and more upright than the older leaves below.
-    for t, frame in zip(leaves["stem_parameter"], leaves["frames"], strict=True):
-        blade = Blade(
+    blades = [
+        Blade(
             length=rng.uniform(0.35, 0.51) * (1.15 - 0.55 * t),
             width=rng.uniform(0.023, 0.038),
             lobes=0,
@@ -64,13 +65,16 @@ def reed_shoot(meshes, rng, length, phase, flowering, detailed):
             fold=0.24,
             petiole=0,
         )
-        add("reed leaves", blade.mesh(5 if detailed else 2), t, frame)
+        for t in leaves["stem_parameter"]
+    ]
+    add("reed leaves", blades, 5 if detailed else 2, leaves["stem_parameter"], leaves["frames"])
 
     if not flowering:
         return
     stations = np.linspace(0.86, 1, 11)
     _, tangent, lateral, normal = arc_frame(length, bend, 0, stations)
-    for i, t in enumerate(stations):
+    plumes, frames = [], []
+    for i in range(len(stations)):
         angle = i * 2.4
         radial = np.cos(angle) * lateral[i] + np.sin(angle) * normal[i]
         spread = rng.uniform(0.28, 0.58)
@@ -86,7 +90,9 @@ def reed_shoot(meshes, rng, length, phase, flowering, detailed):
             fold=0.5,
             petiole=0,
         )
-        add("reed seed heads", plume.mesh(3 if detailed else 2), t, frame)
+        plumes.append(plume)
+        frames.append(frame)
+    add("reed seed heads", plumes, 3 if detailed else 2, stations, frames)
 
 
 def reed(form=0, detailed=True):
