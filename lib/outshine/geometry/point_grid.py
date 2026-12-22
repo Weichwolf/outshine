@@ -16,7 +16,8 @@ class PointGrid:
             # materializing an interleaved pair of cells for every point.
             x, y = xy.T.copy()
             self.origin = np.array([x.min(), y.min()])
-            span = np.array([x.max(), y.max()]) - self.origin
+            self.maximum = np.array([x.max(), y.max()])
+            span = self.maximum - self.origin
             self.scale = self.side / np.maximum(span, 1e-6)
             i, j = self._cells(x, y)
             keys = i * self.side + j
@@ -45,9 +46,18 @@ class PointGrid:
         budget = 1 << 19
         if not self.side or not np.isfinite(lower).all() or not np.isfinite(upper).all():
             return None
+        # Clamping an external box to a crowded edge can exhaust the pair
+        # budget even when the whole box lies outside the stand.
+        x, y = lower.T
+        u, v = upper.T
+        outside = (x > self.maximum[0]) | (u < self.origin[0])
+        outside |= (y > self.maximum[1]) | (v < self.origin[1])
+        if outside.all():
+            return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
         a, b = self.cell(lower)
         c, d = self.cell(upper)
         widths = c - a + 1
+        widths[outside] = 0
         if widths.sum() > budget:
             return None
         owners = np.repeat(np.arange(len(a)), widths)

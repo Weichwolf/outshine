@@ -8,6 +8,22 @@ from outshine.geometry.point_grid import PointGrid, PolygonGrid, rectangle_cover
 
 
 class PointGridTest(unittest.TestCase):
+    def test_external_boxes_do_not_spend_the_budget_on_edge_points(self):
+        xy = np.repeat([[0., 0.], [2., 2.]], 1024, axis=0)
+        grid = PointGrid(xy)
+        ends = np.tile([[-1., 0.], [0., -1.], [3., 2.], [2., 3.]], (256, 1))
+        rows, hits = grid.pairs(ends, ends)
+        self.assertEqual((rows.size, hits.size), (0, 0))
+        # Retain original row numbers and inclusive contacts on both sides.
+        lower = ends.copy()
+        upper = ends.copy()
+        upper[100] = 0
+        lower[902] = 2
+        rows, hits = grid.pairs(lower, upper)
+        np.testing.assert_array_equal(rows, np.repeat([100, 902], 1024))
+        np.testing.assert_array_equal(hits, np.arange(len(xy)))
+        self.assertIsNone(grid.pairs(np.zeros_like(ends), np.zeros_like(ends)))
+
     def test_sparse_samples_in_a_dense_panel_grid(self):
         xy = np.array([[0., 0.], [0., 1.], [1., 1.], [.5, .5], [.5, .5]])
         grid = PointGrid(xy, target_cells=65536)
