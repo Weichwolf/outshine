@@ -191,14 +191,14 @@ class Elevation:
         kernel = terrarium_kernel.get()
         if kernel is None or self.detail is not None or not self.receipts:
             return None
-        zoom, tiles = self._levels()[0]
+        levels = self._levels()
         width = 2 * world.shape[1] - 1
         block = COMPUTE_BLOCK // width
         result = np.empty((len(world), width))
         for first in range(0, len(world), block):
             batch = slice(first, first + block)
             values = result[batch]
-            if not kernel(world[batch], zoom, tiles, self._rasters, values, width=width):
+            if not kernel(world[batch], levels, self._rasters, values, width=width):
                 return None
             # Expand only missing taps for edge and lower-level resolution.
             valid = np.isfinite(values)
@@ -243,16 +243,17 @@ class Elevation:
             for first in range(0, len(latitude), block):
                 batch = slice(first, first + block)
                 world = mercator_samples(latitude[batch], longitude[batch], row_width=width)
-                if kernel is not None and len(world) >= 32768:
-                    zoom, tiles = levels[0]
-                    if kernel(world, zoom, tiles, self._rasters, result[batch]):
-                        # Missing taps must retain the exact edge and lower-level
-                        # coverage rules, including points on retained boundaries.
-                        used_zoom[batch] = zoom
-                        missing = np.flatnonzero(~np.isfinite(result[batch]))
-                        if len(missing):
-                            result[first + missing], used_zoom[first + missing] = self._sample_world(world[missing])
-                        continue
+                if (
+                    kernel is not None and len(world) >= 32768
+                    and kernel(world, levels, self._rasters, result[batch])
+                ):
+                    # Missing taps must retain the exact edge and lower-level
+                    # coverage rules, including points on retained boundaries.
+                    used_zoom[batch] = levels[0][0]
+                    missing = np.flatnonzero(~np.isfinite(result[batch]))
+                    if len(missing):
+                        result[first + missing], used_zoom[first + missing] = self._sample_world(world[missing])
+                    continue
                 self._fill_world(world, levels, result[batch], used_zoom[batch])
         if not allow_missing and not np.isfinite(result).all():
             raise ValueError(
