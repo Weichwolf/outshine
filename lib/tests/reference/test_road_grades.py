@@ -22,6 +22,7 @@ from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
     GRADE_BUDGET,
     GradeMesh,
+    _incompatible_contacts,
     _patch_heights,
     _patches,
     _reserved_cells,
@@ -104,6 +105,42 @@ class AxialGradeTest(unittest.TestCase):
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_pinned_rise_is_bounded_along_connected_face_edges(self):
+        xyz = np.array([
+            [0., 0., -10.], [1., 0., 20.], [0., 1., -40.], [1., 1., -8.],
+            [3., 0., -100.], [4., 0., 0.], [3., 1., 0.],
+        ])
+        faces = np.array([[0, 1, 2], [2, 1, 3], [4, 5, 6]])
+        fixed = np.array([True, False, False, True, True, False, False])
+        caps = np.ones(3)
+        # Neither pin shares a face with the other. A third, much lower
+        # pin is disconnected. Interior heights remain free to move.
+        self.assertFalse(_incompatible_contacts(xyz, faces, caps, fixed))
+        xyz[3, 2] += 1e-7
+        self.assertFalse(_incompatible_contacts(xyz, faces, caps, fixed))
+        xyz[3, 2] += .01
+        for oriented in (faces, faces[:, ::-1]):
+            self.assertTrue(_incompatible_contacts(xyz, oriented, caps, fixed))
+        fixed[0] = False
+        self.assertFalse(_incompatible_contacts(xyz, faces, caps, fixed))
+
+    def test_infeasible_subset_skips_full_hard_fit_but_keeps_soft_fit(self):
+        vertices = np.array([[0., 0., 0.], [1., 0., 2.], [0., 1., 0.]])
+        faces = np.tile([0, 1, 2], (100, 1))
+        coefficients = _gradient_weights(vertices[:, :2], faces)
+        frames = np.tile(np.eye(2) / 5, (len(faces), 1, 1))
+        frames[0] = np.eye(2)
+        fixed = np.array([True, True, False])
+        args = faces, vertices, frames, coefficients, fixed, np.ones(3)
+        excess = np.zeros(len(faces))
+        excess[0] = 1.
+        with patch("outshine.architecture.transport.road_grades.solve", wraps=solve) as fit:
+            self.assertIsNone(_patch_heights(*args, {}))
+            fit.assert_called_once()
+            heights = _patch_heights(*args, {"excess_limits": excess})
+        self.assertEqual([len(call.args[0]) for call in fit.call_args_list], [1, 100])
+        np.testing.assert_allclose(heights, vertices[:, 2], atol=1e-6)
+
     def test_grade_fit_adds_limits_that_become_binding_after_the_first_cut(self):
         vertices, quads = lattice(
             np.arange(61, dtype=float), np.arange(2, dtype=float),

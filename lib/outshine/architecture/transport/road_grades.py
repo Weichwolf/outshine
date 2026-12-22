@@ -255,6 +255,35 @@ def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_
         yield _GradePatch(selected, regions, region)
 
 
+def _incompatible_contacts(xyz, faces, caps, fixed):
+    """Prove a hard grade conflict along a path between pinned vertices."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import dijkstra
+
+    pinned = np.flatnonzero(fixed)
+    if len(pinned) < 2:
+        return False
+    heights = xyz[pinned, 2]
+    target = heights - heights.min()
+    # The circular face limit bounds the absolute rise along each edge.
+    # Either adjacent face suffices. Duplicate directed edges summed by
+    # CSR only weaken the bound since every rise is nonnegative.
+    a = faces.ravel()
+    b = faces[:, [1, 2, 0]].ravel()
+    delta = xyz[a, :2] - xyz[b, :2]
+    rise = np.hypot(*delta.T) * np.repeat(caps + GRADE_TOLERANCE, 3)
+    # One extra source starts every pinned vertex at its relative height.
+    # A shorter path to a pin proves that even the allowed cumulative
+    # rise from another pin cannot reach its required height.
+    source = len(xyz)
+    graph = csr_matrix(
+        (np.r_[rise, target], (np.r_[a, np.full(len(pinned), source)], np.r_[b, pinned])),
+        shape=(source + 1, source + 1),
+    )
+    upper = dijkstra(graph, directed=False, indices=source)
+    return np.any(upper[pinned] + 1e-6 < target)
+
+
 def _patch_heights(faces, xyz, frames, coefficients, fixed, weights, options):
     pinned = np.flatnonzero(fixed)
     target = xyz[:, 2]
@@ -279,6 +308,9 @@ def _patch_heights(faces, xyz, frames, coefficients, fixed, weights, options):
             if active.all():
                 break
             heights, report = fit(active)
+            # Adding constraints cannot repair an infeasible subset.
+            if report["solver_status"] == "PrimalInfeasible":
+                return None
             if report["solver_status"] != "Solved" or heights is None or not np.isfinite(heights).all():
                 break
             heights[pinned] = target[pinned]
@@ -339,6 +371,8 @@ def _fit_patch(vertices, faces, patch, incidence, prior, limits, directions):
         weight=smoothing_length**4 / area,
     )
     for fallback in (False, True):
+        if not fallback and face_count >= 100 and _incompatible_contacts(xyz, local[:face_count], caps, fixed):
+            continue
         options = {"bending": bending}
         if fallback:
             # A cut or fill moves part of the grade from the road onto its banks.
