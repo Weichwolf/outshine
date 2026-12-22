@@ -7,6 +7,7 @@ import shapely
 
 from outshine.geometry.cut_samples import CutSamples
 
+lift_kernel = ContextVar("lift_kernel", default=None)
 triangle_kernel = ContextVar("triangle_kernel", default=None)
 
 
@@ -222,6 +223,14 @@ def _project(cells, ground, corner_tolerance, rows=None):
         xy, owner = _cell_triangles(cells if rows is None else cells[rows])
     fields = ground.shape[2]
     vertices = np.empty((len(owner), 3, fields), dtype=np.result_type(xy, ground))
+    lift = lift_kernel.get()
+    if (
+        lift is not None and 4096 <= len(owner) <= 1 << 20 and len(ground) <= 1 << 20
+        and ground.shape[1:] == (3, 3) and xy.dtype == ground.dtype == np.float64
+        and owner.min() >= 0 and owner.max() < len(ground)
+    ):
+        lift(vertices, xy, ground, owner, corner_tolerance)
+        return vertices.reshape(-1, fields), owner
     # Bound temporary plane and snap arrays independently of the tile size.
     for start in range(0, len(owner), 8192):
         batch = slice(start, start + 8192)

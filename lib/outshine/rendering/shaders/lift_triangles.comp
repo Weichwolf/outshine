@@ -1,0 +1,38 @@
+#version 430
+// Packed XYZ triples have a 24-byte stride, unlike std430 dvec3 arrays.
+layout(local_size_x = 128) in;
+layout(std430, binding=0) readonly buffer Corners { dvec2 xy[]; };
+layout(std430, binding=1) readonly buffer Terrain { double ground[]; };
+layout(std430, binding=2) readonly buffer Parents { uint owner[]; };
+layout(std430, binding=3) writeonly buffer Vertices { double xyz[]; };
+uniform double tolerance;
+
+dvec3 point(uint i) {
+    return dvec3(ground[i], ground[i+1u], ground[i+2u]);
+}
+
+bool matches(dvec2 offset) {
+    return tolerance > 0.0lf && all(lessThanEqual(abs(offset), dvec2(tolerance)));
+}
+
+void main() {
+    uint row = gl_GlobalInvocationID.x;
+    if (row >= uint(owner.length())) return;
+    uint base = 9u * owner[row];
+    dvec3 a = point(base), b = point(base+3u), c = point(base+6u);
+    // Preserve the NumPy plane evaluation, including rounding before subtraction.
+    precise dvec3 u = b - a, v = c - a;
+    precise dvec3 n = u.yzx * v.zxy - u.zxy * v.yzx;
+    for (uint i = 3u * row; i < 3u * row + 3u; ++i) {
+        dvec2 p = xy[i];
+        precise dvec2 d = p - a.xy;
+        precise double z = a.z + (-(d.x * n.x + d.y * n.y) / n.z);
+        bool first = matches(d), second = matches(p - b.xy), third = matches(p - c.xy);
+        dvec3 result = dvec3(p, z);
+        if (int(first) + int(second) + int(third) == 1)
+            result = first ? a : (second ? b : c);
+        xyz[3u*i] = result.x;
+        xyz[3u*i+1u] = result.y;
+        xyz[3u*i+2u] = result.z;
+    }
+}

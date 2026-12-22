@@ -28,6 +28,8 @@ from outshine.geometry.segment_crossings import (
 )
 from outshine.geometry.triangle_projection import (
     _cut_triangles,
+    lift_kernel,
+    project_triangles,
     triangle_kernel,
     triangulate_polygons,
 )
@@ -63,9 +65,36 @@ class SegmentComputeTest(unittest.TestCase):
             self.assertIsNone(point_distance_kernel.get())
             self.assertIsNone(simple_ring_kernel.get())
             self.assertIsNone(successor_kernel.get())
+            self.assertIsNone(lift_kernel.get())
             self.assertIsNone(triangle_kernel.get())
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_lift_matches_terrain_planes_and_only_snaps_unique_corners(self):
+        ctx = self.context()
+        rng = np.random.default_rng(49)
+        count = 4103
+        terrain = rng.uniform(-5., 5., (count, 3, 4))[:, :, :3]
+        terrain[:, :, :2] += rng.uniform(-4000., 4000., (count, 1, 2))
+        # Two nearby source corners must not snap the same query point.
+        terrain[0] = [[0., 0., 2.], [8e-7, 0., 3.], [0., 1., 4.]]
+        points = terrain[:, :, :2].copy()
+        points[:, 0, 0] += 4e-7
+        points[:, 1, 1] += 6e-7
+        cells = shapely.polygons(points)
+        cells[1] = shapely.Polygon()
+        cells[2] = shapely.box(*shapely.bounds(cells[2]))
+        for tolerance in (0., 5e-7):
+            expected = project_triangles(cells, terrain, corner_tolerance=tolerance)
+            with (
+                self.subTest(tolerance=tolerance), self.compute(ctx),
+                patch("outshine.geometry.triangle_projection._lift", side_effect=AssertionError),
+            ):
+                actual = project_triangles(cells, terrain, corner_tolerance=tolerance)
+            for result, reference in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(result, reference, strict=True)
+        self.assertIsNone(lift_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_cut_triangles_preserve_ears_flips_and_deferred_rows(self):
         ctx = self.context()
