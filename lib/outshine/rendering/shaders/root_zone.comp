@@ -6,6 +6,8 @@ layout(std430, binding = 0) readonly buffer Weather { float rates[]; };
 layout(std430, binding = 1) readonly buffer Surface { float heights[]; };
 layout(std430, binding = 2) readonly buffer Sites { double sites[]; };
 layout(std430, binding = 3) writeonly buffer Output { double fields[]; };
+layout(std430, binding = 4) readonly buffer Normals { vec2 normals[]; };
+uniform bool growingOnly;
 uniform int count;
 uniform ivec2 dims, months;
 uniform double fraction, lapse;
@@ -58,7 +60,8 @@ void main() {
             + ivec4(cell.y, cell.y, north, north) * dims.x;
     precise double height = interpolate(dvec4(heights[k.x], heights[k.y], heights[k.z], heights[k.w]), w);
     double capacity = sites[i + 2 * count], elevation = sites[i + 3 * count];
-    double infiltration = sites[i + 4 * count], exposure = sites[i + 5 * count], runon = sites[i + 6 * count];
+    double infiltration = sites[i + 4 * count], exposure = sites[i + 5 * count];
+    double runon = growingOnly ? 0.0lf : sites[i + 6 * count];
     precise double offset = isnan(elevation) || isinf(elevation) ? 0.0lf : lapse * (height - elevation);
     uvec2 temp[12], warm[12], heat[12], activity[12], demand[12], need[12];
     uvec2 snowfall[12], melt[12], liquid[12], net[12], unmet[12], deficit[12];
@@ -114,6 +117,19 @@ void main() {
     }
     MONTHS(BALANCE)
     double loss = annual(deficit), potential = annual(need), thermal = annual(warm);
+    if (growingOnly) {
+        // Interpolate the annual grid itself. The warmest month may differ
+        // between corners, so the peak of interpolated months is insufficient.
+        dvec2 a = normals[k.x], b = normals[k.y], c = normals[k.z], d = normals[k.w];
+        fields[i] = interpolate(dvec4(a.x, b.x, c.x, d.x), w);
+        fields[i + count] = interpolate(dvec4(a.y, b.y, c.y, d.y), w) + offset;
+        fields[i + 2 * count] = loss;
+        fields[i + 3 * count] = loss / max(potential, 1.0lf);
+        fields[i + 4 * count] = potential - loss;
+        fields[i + 5 * count] = thermal;
+        fields[i + 6 * count] = annual(heat) / max(thermal, 1.0lf);
+        return;
+    }
     fields[i] = peak;
     fields[i + count] = seasonal(temp);
     fields[i + 2 * count] = loss;

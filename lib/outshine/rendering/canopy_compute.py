@@ -402,9 +402,9 @@ class CanopyCompute:
     def root_zone(self, climate, phase, fields):
         """Keep monthly weather resident across terrain and vegetation batches."""
         count = len(fields[0])
-        # Nine binary64 channels must fit in one storage block. Keep
-        # unsupported weather providers and exceptional inputs on the CPU.
-        if count > (128 << 20) // (9 * 8) or climate is not climate_normals():
+        # Annual growth needs no seasonal supply or temperature channels.
+        channels = 7 if phase is None else 9
+        if count > (128 << 20) // (channels * 8) or climate is not climate_normals():
             return None
         if any(not np.isfinite(a).all() for i, a in enumerate(fields) if i != 3) or np.any(fields[2] < 0):
             return None
@@ -416,23 +416,27 @@ class CanopyCompute:
             self.weather = (
                 program, self._buffer(self.resources, data=climate.rates),
                 self._buffer(self.resources, data=climate.surface_height.astype(np.float32)),
+                self._buffer(self.resources, data=climate.annual),
             )
-        program, rates, surface = self.weather
-        program["months"].value = phase[:2]
-        program["fraction"].value = phase[2]
+        program, rates, surface, annual = self.weather
+        program["growingOnly"].value = phase is None
+        if phase is not None:
+            program["months"].value = phase[:2]
+            program["fraction"].value = phase[2]
         program["count"].value = count
-        inputs = np.empty((7, count))
+        inputs = np.empty((6 if phase is None else 7, count))
         inputs[:2] = weather_coordinates(*fields[:2])
-        inputs[2:] = fields[2:]
+        inputs[2:] = fields[2:len(inputs)]
         rates.bind_to_storage_buffer(0)
         surface.bind_to_storage_buffer(1)
+        annual.bind_to_storage_buffer(4)
         with ExitStack() as batch:
             self._buffer(batch, data=inputs).bind_to_storage_buffer(2)
-            result = self._buffer(batch, reserve=9 * 8 * count)
+            result = self._buffer(batch, reserve=channels * 8 * count)
             result.bind_to_storage_buffer(3)
             program.run((count + 127) // 128)
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
-            output = np.empty((9, count))
+            output = np.empty((channels, count))
             result.read_into(output)
             return output
 
