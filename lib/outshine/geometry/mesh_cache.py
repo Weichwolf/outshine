@@ -9,6 +9,7 @@ import numpy as np
 
 from outshine.geometry.packed_arrays import add_mesh_buffer, read_mesh_buffer
 from outshine.geometry.partition_cache import store_partition
+from outshine.geometry.triangle_indices import is_sequential, sequential_faces
 
 
 def store_surface(directory, key, products, *, shared_vertices=None):
@@ -22,7 +23,8 @@ def store_surface(directory, key, products, *, shared_vertices=None):
     parts = [
         (
             int(name) if isinstance(name, np.integer) else name, isinstance(name, np.str_),
-            None if vertices is shared_vertices else describe(vertices), describe(faces),
+            None if vertices is shared_vertices else describe(vertices),
+            None if vertices is not shared_vertices and is_sequential(faces, vertices) else describe(faces),
         )
         for name, vertices, faces in products
     ]
@@ -59,10 +61,16 @@ def read_surface(directory, key, *, shared_vertices=None):
                     raise ValueError("missing shared terrain vertices")
                 return shared_vertices
 
-            products = [
-                (np.str_(name) if scalar else name, points(vertices), take(faces))
-                for name, scalar, vertices, faces in json.loads(saved["parts"].item())
-            ]
+            products = []
+            for name, scalar, vertices, faces in json.loads(saved["parts"].item()):
+                xyz = points(vertices)
+                if faces is None:
+                    if vertices is None or len(xyz) % 3:
+                        return None
+                    indices = sequential_faces(len(xyz) // 3)
+                else:
+                    indices = take(faces)
+                products.append((np.str_(name) if scalar else name, xyz, indices))
             if any(len(data) for data in remaining.values()):
                 return None
             with suppress(OSError):
