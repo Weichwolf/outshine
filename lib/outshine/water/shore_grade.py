@@ -257,9 +257,24 @@ class ShoreGrade:
         nearby = shapely.dwithin(contacts, extent, SHORE_QUERY_M)
         if not nearby.any():
             return []
-        shore = shapely.union_all(contacts[nearby])
+        # A single lake may span many tiles. Filter whole component lines,
+        # preserving the original joins and caps inside the query halo.
+        parts = contacts[nearby]
+        if shapely.get_num_geometries(parts).sum() > 32:
+            parts = shapely.get_parts(parts)
+            parts = parts[shapely.dwithin(parts, extent, SHORE_QUERY_M)]
+        shore = shapely.union_all(parts)
         offsets = (0.8, STEEP_BANK_CONTACT_M, 6.0, SHORE_REACH_M)
-        contours = shapely.boundary(shapely.buffer(shore, offsets, quad_segs=3))
+        if len(parts) > 32:
+            # Buffer distributes over union. Dissolve the overlapping strips
+            # hierarchically instead of noding all offset curves at once.
+            segments = shapely.get_parts(shore)
+            contours = [
+                shapely.union_all(shapely.buffer(segments, width, quad_segs=3)).boundary
+                for width in offsets
+            ]
+        else:
+            contours = shapely.boundary(shapely.buffer(shore, offsets, quad_segs=3))
         dry = extent.difference(wet, grid_size=1e-6)
         return shapely.intersection(contours, dry, grid_size=1e-6).tolist()
 
