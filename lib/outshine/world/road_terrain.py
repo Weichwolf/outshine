@@ -147,17 +147,29 @@ def _shifted_lattice(tiles, project):
     return lattice(axes[:, 0], axes[:, 1], np.vstack((south[:-1], north)))
 
 
+def _reserved_feature(name, tags):
+    return name in {"building", "water"} or (
+        name == "transportation" and (
+            tags.get("brunnel") or tags.get("layer") or tags.get("class") in {"rail", "transit"}
+        )
+    )
+
+
 def _reservations(features, *, mercator=False, fit_tram=False, plazas=None, joints=None):
+    buildings = []
     for feature, (name, geometry, tags) in enumerate(features):
         if name == "building":
-            yield from individual_polygons(geometry)[0]
-        elif name == "water":
+            buildings.append(geometry)
+            if len(buildings) == 4096:
+                yield from individual_polygons(buildings)[0]
+                buildings.clear()
+            continue
+        if buildings:
+            yield from individual_polygons(buildings)[0]
+            buildings.clear()
+        if name == "water":
             yield shapely.make_valid(geometry)
-        elif name == "transportation" and (
-            tags.get("brunnel")
-            or tags.get("layer")
-            or tags.get("class") in {"rail", "transit"}
-        ):
+        elif _reserved_feature(name, tags):
             street_tram = (
                 tags.get("class") == "transit"
                 and tags.get("subclass") == "tram"
@@ -191,6 +203,9 @@ def _reservations(features, *, mercator=False, fit_tram=False, plazas=None, join
                 area = area.difference(joints[feature])
             if not area.is_empty:
                 yield area
+
+    if buildings:
+        yield from individual_polygons(buildings)[0]
 
 
 def _below_ground(value):
@@ -436,6 +451,7 @@ class RoadTerrain:
                 ROAD_LAYERS,
                 self.vectors[parent],
                 project=frame.project,
+                select=_reserved_feature,
             )
             self.reservations[parent] = tuple(
                 geom
