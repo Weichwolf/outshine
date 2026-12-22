@@ -732,6 +732,9 @@ SECONDARY_GROUND_BLENDS = {
 # Fade the adjacent low cover over the outer third of a dusty walk margin.
 # The fitted soil contact supplies the mask. Hard joints have zero dust.
 WALK_COVER = dict.fromkeys(("sidewalk", "paving"), (3 / WALK_DUST_FRACTION, -2))
+# Dust persists around raised soil grains and in patches of loose material.
+# Exponent at zero texture value, texture gain, relief gain per metre, lower bound.
+WALK_DUST_FALLOFF = (3.95, -3.6, -138., 0.55)
 LANDSCAPE_BLEND = {
     **WALK_COVER,
     CLAY_FOOTPATH: (0.19, 0.81),

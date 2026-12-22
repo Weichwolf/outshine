@@ -96,6 +96,8 @@ from outshine.materials.palette import (
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
     SURFACES,
+    WALK_COVER,
+    WALK_DUST_FALLOFF,
     WATER_IOR,
     WATER_MATERIALS,
     surface_emission,
@@ -1862,6 +1864,7 @@ def _surface_parameters(
         values["overlayScale"] = surface_detail_scale(overlay, target)
         overlay_colour, overlay_roughness = SURFACES[target]
         values["overlayResponse"] = detail_response(overlay, overlay_roughness)
+        values["walkDustFalloff"] = WALK_DUST_FALLOFF if base in WALK_COVER else (0, 0, 0, 0)
         values["overlayAggregate"] = aggregate_tint_slope(overlay)
         values["overlayColour"] = overlay_colour
         values["overlayRoughness"] = overlay_roughness

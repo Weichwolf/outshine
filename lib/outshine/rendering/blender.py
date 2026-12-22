@@ -87,6 +87,8 @@ from outshine.materials.palette import (
     SURFACE_EMISSION,
     SURFACES,
     TREAD_EDGE_BLEND,
+    WALK_COVER,
+    WALK_DUST_FALLOFF,
     WATER_IOR,
     WATER_MATERIALS,
     surface_emission,
@@ -233,6 +235,7 @@ SUN_SHADOW_MIN_TEXEL_M = 0.016
 CYCLES_REFERENCE_SAMPLES = 128
 CYCLES_NOISE_THRESHOLD = 0.025
 DETAIL_DOMAIN = "Outshine natural material coordinates"
+WALK_DEPOSIT_NODE = "Walk soil cover"
 LANDSCAPE_SUBSTRATE_NODE = "Landscape substrate"
 
 
@@ -641,25 +644,25 @@ def ground_blend_mask(material, attribute, *, area_weighted=False):
     return edge.outputs[0]
 
 
-def ground_blend_fields(material, target, edge, *, area_weighted=False):
-    nodes = material.node_tree.nodes
-    link = material.node_tree.links.new
+def ground_blend_fields(material, target, edge, *, area_weighted=False, walk=False):
     colour, roughness = SURFACES[target]
     ground, ground_roughness, ground_height, variation = detail_nodes(
         material, SURFACE_DETAIL[target], colour, roughness, target
     )
     if area_weighted:
         return (ground, ground_roughness, ground_height), edge
-    exponent = nodes.new("ShaderNodeMath")
-    exponent.operation = "MULTIPLY_ADD"
-    link(variation, exponent.inputs[0])
-    exponent.inputs[1].default_value = -0.70
-    exponent.inputs[2].default_value = 1.35
-    factor = nodes.new("ShaderNodeMath")
-    factor.operation = "POWER"
-    link(edge, factor.inputs[0])
-    link(exponent.outputs[0], factor.inputs[1])
-    return (ground, ground_roughness, ground_height), factor.outputs[0]
+    tree = material.node_tree
+    if walk:
+        base, gain, relief, minimum = WALK_DUST_FALLOFF
+        exponent = math_node(tree, "MULTIPLY_ADD", variation, gain, base)
+        exponent = math_node(tree, "MULTIPLY_ADD", ground_height, relief, exponent)
+        exponent = math_node(tree, "MAXIMUM", minimum, exponent)
+    else:
+        exponent = math_node(tree, "MULTIPLY_ADD", variation, -0.70, 1.35)
+    weight = math_node(tree, "POWER", edge, exponent)
+    if walk:
+        weight.node.name = WALK_DEPOSIT_NODE
+    return (ground, ground_roughness, ground_height), weight
 
 
 def mix_ground_fields(material, factor, interior, exterior):
@@ -697,7 +700,9 @@ def blend_ground(material, target, colour, roughness, height, surface):
         litter = ground_blend_mask(material, "litter cover", area_weighted=True)
         fields, _ = ground_blend_fields(material, "forest floor", litter, area_weighted=True)
         interior = mix_ground_fields(material, litter, interior, fields)
-    exterior, weight = ground_blend_fields(material, target, edge, area_weighted=area_weighted)
+    exterior, weight = ground_blend_fields(
+        material, target, edge, area_weighted=area_weighted, walk=surface in WALK_COVER,
+    )
     if secondary is None:
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
     target, mode = secondary
@@ -1304,7 +1309,10 @@ def apply_landscape_cover(
             regrowth.operation = "MULTIPLY_ADD"
             regrowth.inputs[1].default_value, regrowth.inputs[2].default_value = affine
             regrowth.use_clamp = True
-            link(masks.outputs["Fac"], regrowth.inputs[0])
+            shoulder = masks.outputs["Fac"]
+            if deposit := tree.nodes.get(WALK_DEPOSIT_NODE):
+                shoulder = math_node(tree, "MINIMUM", shoulder, deposit.outputs[0])
+            link(shoulder, regrowth.inputs[0])
             tint = tree.nodes.new("ShaderNodeVectorMath")
             tint.operation = "SCALE"
             link(colour, tint.inputs[0])
