@@ -265,12 +265,17 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     targets = np.roll(origins, -1)
     targets[stops - 1] = end
     valid = origins != targets
-    groups = np.repeat(owner, counts)
-    if not valid.all():
-        origins, targets, groups = origins[valid], targets[valid], groups[valid]
-    if not len(origins):
+    if not valid.any():
         return None
-    same = groups[:-1] == groups[1:]
+    if valid.all():
+        # Splits never change line ownership. Only original segment
+        # boundaries can start a different line.
+        same = np.ones(len(origins) - 1, dtype=bool)
+        same[stops[:-1] - 1] = owner[:-1] == owner[1:]
+    else:
+        groups = np.repeat(owner, counts)[valid]
+        origins, targets = origins[valid], targets[valid]
+        same = groups[:-1] == groups[1:]
     nodes[targets[:-1][same & (origins[:-1] == targets[1:])]] = True
     first = np.flatnonzero(nodes[origins] | np.r_[True, ~same])
     last = np.r_[first[1:], len(origins)] - 1
@@ -278,15 +283,25 @@ def _paths(pixels, nodes, owner, start, end, direction, edge, point):
     # Duplicate runs have shared vertices at both ends of every segment.
     # As in the overlay, keep only the first direction of each such edge.
     single = first == last
-    a, b = origins[first[single]], targets[last[single]]
-    keep = ~single
-    keep[single] = first_edges(a, b, len(pixels))
-    first, last = first[keep], last[keep]
+    slots = first[single]
+    duplicate = ~first_edges(origins[slots], targets[slots], len(pixels))
+    if duplicate.any():
+        # A discarded single-edge run removes exactly one origin. All
+        # intermediate bends of longer runs stay in traversal order.
+        used = np.ones(len(origins), dtype=bool)
+        used[slots[duplicate]] = False
+        keep = used[first]
+        origins = origins[used]
+        first, last = first[keep], last[keep]
+
+    # Interleave one final target per run without expanding an integer
+    # gather index for every output coordinate.
     sizes = last - first + 2
     ends = sizes.cumsum() - 1
-    slots = np.arange(sizes.sum()) - np.repeat(ends + 1 - sizes - first, sizes)
-    slots[ends] = 0
-    indices = origins[slots]
+    indices = np.empty(len(origins) + len(ends), dtype=np.intp)
+    from_origin = np.ones(len(indices), dtype=bool)
+    from_origin[ends] = False
+    indices[from_origin] = origins
     indices[ends] = targets[last]
     return pixels.take(indices, axis=0), sizes, indices
 
