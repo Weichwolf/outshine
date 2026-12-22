@@ -891,9 +891,12 @@ def tile_surface(
     ) if needs_reservations else {}
     shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in nearby_water)
     buildings = ()
-    if shore_contacts or has_incision or has_hillslope_relief or granite_relief or rock_face is not None:
+    full_obstacles = shore_contacts or has_incision or has_hillslope_relief or granite_relief
+    if full_obstacles or rock_face is not None:
+        full_obstacles = full_obstacles or roadside_edges is not None
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
-        buildings = repaired_footprints(buildings, cache=cache)
+        if full_obstacles:
+            buildings = repaired_footprints(buildings, cache=cache)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
         earthworks = [(a, "road") for a in adjoining] + [
@@ -941,13 +944,22 @@ def tile_surface(
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
-        obstacles = (
-            water_area(), *routes.values(), *buildings,
-            *(work.footprint for work, _ in graded.values()),
-        )
+        wet = water_area()
+
+        def relief_obstacles(samples=None):
+            lots = buildings
+            if not full_obstacles:
+                windows = None
+                if samples is not None:
+                    reach = np.nextafter(diagonal + ROCK_FACE_CONTACT_M, np.inf)
+                    x, y = samples.T
+                    windows = shapely.box(x - reach, y - reach, x + reach, y + reach)
+                lots = repaired_footprints(lots, cache=cache, windows=windows)
+            return wet, *routes.values(), *lots, *(work.footprint for work, _ in graded.values())
 
         @lru_cache(maxsize=1)
         def reservation():
+            obstacles = relief_obstacles()
             indexed = ReliefObstacles.build(obstacles, diagonal, source=source)
             if indexed is not None:
                 return indexed
@@ -963,8 +975,9 @@ def tile_surface(
             elevation = height + (points * points).sum(axis=1) / (2 * 6371000.0)
             recess = rock_face_recess(source, points, elevation, rock_face)
             if sparse and np.count_nonzero(recess) <= 256:
+                samples = points[recess != 0]
                 protection = relief_reservation(
-                    obstacles, points[recess != 0], margin=float(diagonal),
+                    relief_obstacles(samples), samples, margin=float(diagonal),
                     fade=ROCK_FACE_CONTACT_M, cache=cache,
                 )
             else:
