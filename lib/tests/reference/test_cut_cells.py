@@ -147,6 +147,27 @@ class CutCellsTest(unittest.TestCase):
             self.assertLess(len(polygonize.call_args.args[0]), len(lines) * .75)
             np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(expected))
 
+    def test_remote_exteriors_skip_polygonization_but_nested_walks_remain(self):
+        # Most components are complete. One shell needs a detached hole
+        # and another has a bridge leading to a loop and a second island.
+        x = np.arange(160) * 12.
+        corners = shapely.get_coordinates(shapely.box(x, 0, x + 10, 10)).reshape(-1, 5, 2)
+        edges = np.stack((corners[:, :-1], corners[:, 1:]), axis=2)
+        lines = list(shapely.linestrings(edges.reshape(-1, 2, 2)))
+        lines.extend([
+            shapely.box(2, 2, 3, 3).boundary,
+            shapely.LineString([(12, 0), (13, 1), (14, 2)]),
+            shapely.box(14, 2, 15, 3).boundary,
+            shapely.box(17, 5, 18, 6).boundary,
+            shapely.LineString([(24, 0), (23, -1)]),
+        ])
+        order = np.random.default_rng(3999).permutation(len(lines))
+        with patch.object(shapely, "polygonize", wraps=shapely.polygonize) as polygonize:
+            result = self.check_network([lines[i] for i in order])
+        self.assertEqual(shapely.get_num_interior_rings(result).sum(), 3)
+        self.assertEqual(polygonize.call_count, 2)
+        self.assertLess(len(polygonize.call_args.args[0]), 32)
+
     def test_nearly_coincident_rays_defer_to_geos(self):
         border = shapely.MultiLineString([
             [(0, 0), (100, 1)], [(0, 0), (100, 1 + 1e-13)], [(0, 0), (-1, 0)],
