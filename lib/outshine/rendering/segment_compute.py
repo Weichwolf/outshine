@@ -164,7 +164,7 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
     shader["origin"].value = tuple(origin)
     shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
     shader["side"].value = side
-    # Spread long segment envelopes over eight lanes, as in pair queries.
+    # Spread long segment envelopes over eight lanes during insertion.
     build_shift = 0 if parents else 3
     shader["laneShift"].value = build_shift
     shader["parents"].value = parents
@@ -225,8 +225,9 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         # Keep atomics on a fresh counter after each host readback.
         state = bind(5, data=bytes(12))
         shader["build"].value = False
-        # Only segment crossings have wide queries without early face exits.
-        shift = 0 if parents or sample_count or faces or ends else 3
+        # Four lanes share wide segment queries. Short cuts leave most of an
+        # eight-lane group idle. Point and face queries keep one lane each.
+        shift = 0 if parents or sample_count or faces or ends else 2
         shader["laneShift"].value = shift
         shader.run(((count << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
