@@ -9,14 +9,8 @@ import numpy as np
 import scipy
 import shapely
 
+from outshine.geometry.packed_arrays import add_field, read_field
 from outshine.geometry.partition_cache import cache_digest, store_partition
-
-try:
-    import imagecodecs
-except ImportError:
-    _blosc = None
-else:
-    _blosc = imagecodecs if imagecodecs.BLOSC.available else None
 
 
 def cover_key(source, recipe, inputs):
@@ -30,57 +24,13 @@ def cover_key(source, recipe, inputs):
     return digest.hexdigest()
 
 
-def _packed_name(name, shape, dtype):
-    # The packed bytes no longer carry an ndarray header. Bind the member
-    # to its exact layout so a same-size field cannot be reinterpreted.
-    dimensions = "x".join(map(str, shape))
-    return f"{name}.{np.dtype(dtype).str}.{dimensions}.blosc"
-
-
 def _store(path, key, **fields):
     """Keep overlapping terrain and canopy fields in the bounded cache."""
     arrays = {}
     for name, field in fields.items():
-        if _blosc is not None and 32768 <= field.nbytes < 1 << 30 and field.dtype.kind in "buif":
-            # Shuffle matching bytes across adjacent samples, including
-            # interleaved channels. Keep high-entropy fields uncompressed.
-            channels = field.shape[-1] if field.ndim > 1 and field.shape[-1] <= 16 else 1
-            try:
-                packed = _blosc.blosc_encode(
-                    np.ascontiguousarray(field).view(np.uint8), 5, compressor="lz4", shuffle="shuffle",
-                    typesize=channels * field.itemsize, numthreads=1,
-                )
-            except _blosc.BloscError:
-                pass
-            else:
-                if len(packed) < field.nbytes:
-                    arrays[_packed_name(name, field.shape, field.dtype)] = np.frombuffer(packed, np.uint8)
-                    continue
-        arrays[name] = field
+        channels = field.shape[-1] if field.ndim > 1 and field.shape[-1] <= 16 else 1
+        add_field(arrays, name, field, level=5, typesize=channels * field.itemsize)
     store_partition(path, key, **arrays)
-
-
-def _field(data, name, shape, dtype):
-    if name in data:
-        field = data[name]
-    elif _blosc is not None:
-        packed = data[_packed_name(name, shape, dtype)]
-        if packed.dtype != np.uint8 or packed.ndim != 1:
-            raise ValueError("invalid packed terrain field")
-        # Only the requested layout determines the size of the output buffer.
-        output = np.empty(shape, dtype=dtype)
-        try:
-            raw = _blosc.blosc_decode(packed, out=output.view(np.uint8).ravel(), numthreads=1)
-        except _blosc.BloscError as error:
-            raise ValueError("invalid compressed terrain field") from error
-        if raw.nbytes != output.nbytes:
-            raise ValueError("incomplete terrain field")
-        return output
-    else:
-        raise KeyError(name)
-    if field.shape != shape or field.dtype != dtype:
-        raise ValueError("invalid terrain field")
-    return field
 
 
 def _pack_roots(depth, weights):
@@ -97,10 +47,10 @@ def _pack_roots(depth, weights):
 def _unpack_roots(data, shape):
     size = 4 * shape[0] * shape[1]
     width = gcd(64, size)
-    active = _field(data, "active", (size // width,), np.bool_)
+    active = read_field(data, "active", (size // width,), np.bool_)
     count = np.count_nonzero(active)
     for name, dtype in (("depth", np.float64), ("weights", np.float32)):
-        spans = _field(data, name, (count, width), dtype)
+        spans = read_field(data, name, (count, width), dtype)
         field = np.zeros((len(active), width), dtype=dtype)
         field[active] = spans
         yield field.reshape(shape[0], 2, shape[1], 2)
@@ -111,7 +61,7 @@ def _read(path, key, fields, *, root_shape=None):
         with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
             if data["key"].item() != key:
                 return None
-            result = [_field(data, *spec) for spec in fields]
+            result = [read_field(data, *spec) for spec in fields]
             if root_shape is not None:
                 result.extend(_unpack_roots(data, root_shape))
             with suppress(OSError):

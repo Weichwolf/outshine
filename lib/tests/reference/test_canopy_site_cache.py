@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry import packed_arrays
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.cover_cache import root_heights
 from outshine.terrain.ground_surface import at_grade_width, ground_heights
@@ -21,7 +22,11 @@ from outshine.vegetation.open_ground import (
     surface_weights,
 )
 from outshine.vegetation.plant_sites import tile_sites
-from outshine.vegetation.template_cache import cached_template, woodland_templates
+from outshine.vegetation.template_cache import (
+    cached_template,
+    template_meshes,
+    woodland_templates,
+)
 from outshine.vegetation.woodland_placement import woodland_stem_filter
 
 
@@ -128,6 +133,30 @@ class CanopySiteCacheTest(unittest.TestCase):
             for material, mesh in first.items():
                 for a, b in zip(mesh, second[material], strict=True):
                     np.testing.assert_array_equal(a, b, strict=True)
+
+    @unittest.skipIf(packed_arrays._blosc is None, "Requires Blosc in imagecodecs")
+    def test_tree_templates_restore_unsigned_triangle_tables_and_regenerate_without_codec(self):
+        points = np.eye(3)
+        faces = np.tile(np.array([0, 1, 2], dtype=np.uint64), (4096, 1))[:, ::-1]
+        builds = []
+
+        def build():
+            builds.append(True)
+            return MeshBuffers({"bark": (points, faces)})
+
+        with woodland_templates(self.cache):
+            template_meshes("tree", (), build)
+            path, = self.cache.rglob("*.npz")
+            self.assertLess(path.stat().st_size, faces.nbytes)
+            restored = template_meshes("tree", (), build)
+            self.assertEqual(len(builds), 1)
+            np.testing.assert_array_equal(restored["bark"][1], faces, strict=True)
+            restored["bark"][1][:] = 0
+            with patch.object(packed_arrays, "_blosc", None):
+                template_meshes("tree", (), build)
+            plain = template_meshes("tree", (), build)
+            self.assertEqual(len(builds), 2)
+            np.testing.assert_array_equal(plain["bark"][1], faces, strict=True)
 
     def test_tree_templates_replay_independent_arrays_for_one_recipe_and_detail(self):
         builds = []

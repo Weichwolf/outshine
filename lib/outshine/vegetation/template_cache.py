@@ -13,6 +13,7 @@ import numpy as np
 import scipy
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.packed_arrays import add_mesh_buffer, read_mesh_buffer
 from outshine.geometry.partition_cache import store_partition
 
 _directory = ContextVar("woodland_templates", default=None)
@@ -38,7 +39,7 @@ def _read(path, key):
         if materials.ndim != 1 or materials.dtype.kind != "U":
             return None
         for i, name in enumerate(materials.tolist()):
-            points, faces = data[f"points{i}"], data[f"faces{i}"]
+            points, faces = data[f"points{i}"], read_mesh_buffer(data, f"faces{i}")
             if (
                 points.ndim != 2 or points.shape[1] != 3 or points.dtype.kind != "f"
                 or faces.ndim != 2 or faces.shape[1] != 3 or faces.dtype.kind not in "iu"
@@ -74,7 +75,7 @@ def template_meshes(family, parameters, build):
     arrays = {}
     for i, (name, (points, faces)) in enumerate(meshes.items()):
         arrays[f"points{i}"] = np.asarray(points)
-        arrays[f"faces{i}"] = np.asarray(faces)
+        add_mesh_buffer(arrays, f"faces{i}", np.asarray(faces))
         if name in getattr(meshes, "surface_blends", {}):
             arrays[f"blend{i}"] = np.asarray(meshes.surface_blends[name])
     store_partition(path, key, materials=np.asarray(list(meshes), dtype=str), **arrays)
