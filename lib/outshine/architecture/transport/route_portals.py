@@ -84,20 +84,24 @@ def _spokes(paths, ends, modes_in=_public_modes_in):
     spokes = defaultdict(dict)
     points = {node.point for node in ends}
     for path in paths:
-        forward = modes_in(path.attributes, 1)
-        backward = modes_in(path.attributes, -1)
-        for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
-            for node, peer, incoming, outgoing in (
-                (a, b, backward, forward),
-                (b, a, forward, backward),
-            ):
-                if node.cut is not None or node.point not in points:
-                    continue
-                if node.domain[1:] != (0, "", "", False) and node not in ends:
-                    continue
-                arrival, departure = spokes[node].setdefault(peer.point, (set(), set()))
-                arrival.update(incoming)
-                departure.update(outgoing)
+        directions = None
+        for i, node in enumerate(path.nodes):
+            if node.cut is not None or node.point not in points:
+                continue
+            if node.domain[1:] != (0, "", "", False) and node not in ends:
+                continue
+            if directions is None:
+                directions = modes_in(path.attributes, 1), modes_in(path.attributes, -1)
+            forward, backward = directions
+            peers = spokes[node]
+            if i:
+                arrival, departure = peers.setdefault(path.nodes[i - 1].point, (set(), set()))
+                arrival.update(forward)
+                departure.update(backward)
+            if i + 1 < len(path.nodes):
+                arrival, departure = peers.setdefault(path.nodes[i + 1].point, (set(), set()))
+                arrival.update(backward)
+                departure.update(forward)
     return spokes
 
 

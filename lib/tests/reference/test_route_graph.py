@@ -1497,6 +1497,20 @@ class RouteGraphTest(unittest.TestCase):
         without_vertex = way(2, [(8, 2), (8, 14)], RAIL)
         self.assertEqual(route_graph({WEST: layer(road, without_vertex)}).contacts, ())
 
+    def test_split_surface_ways_share_alignment_only_with_both_neighbours(self):
+        left, centre, right = (2, 8), (8, 8), (14, 8)
+        roads = [way(1, [left, centre], ROAD), way(2, [centre, right], ROAD)]
+        tracks = [way(3, [centre, left], RAIL), way(4, [centre, right], RAIL)]
+        duplicate = way(5, [left, centre], RAIL)
+        self.assertFalse(route_graph({WEST: layer(*roads, tracks[0], duplicate)}).contacts)
+        (contact,) = route_graph({WEST: layer(*roads, *tracks, duplicate)}).contacts
+        self.assertTrue(contact.shared_alignment)
+        branch = way(6, [(8, 2), centre], ROAD)
+        (crossing,) = route_graph({WEST: layer(*tracks, *roads, branch)}).contacts
+        self.assertEqual(crossing.road, contact.road)
+        self.assertEqual(crossing.rail, contact.rail)
+        self.assertFalse(crossing.shared_alignment)
+
     def test_parallel_tram_tunnel_courses_use_their_own_surface_tracks(self):
         tram = {"class": "transit", "subclass": "tram"}
         buried = {"layer": -1, "brunnel": "tunnel"}
