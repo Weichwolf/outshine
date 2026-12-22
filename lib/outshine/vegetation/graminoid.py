@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from .blade_surface import Blade
+from .blade_surface import Blade, blade_mesh_batch
 
 GRAMINOID_BLADE = Blade(
     length=0.45,
@@ -40,9 +40,8 @@ def graminoid_tuft_mesh(
     ):
         raise ValueError("uint64 seed and one to 64 authored tuft blades required")
     rng = np.random.Generator(np.random.PCG64(seed))
-    vertices, faces, normals, uv, blade_ids = [], [], [], [], []
-    offset = 0
-    for blade_index in range(blades):
+    recipes, frames, origins = [], [], []
+    for _ in range(blades):
         blade = replace(
             GRAMINOID_BLADE,
             length=rng.uniform(*length_m),
@@ -50,27 +49,25 @@ def graminoid_tuft_mesh(
             bend=rng.uniform(*bend_rad),
             twist=rng.uniform(-0.2, 0.2),
         )
-        mesh = blade.mesh(segments, across=1)
+        recipes.append(blade)
         # Uppercase intrinsic axes give world-Z azimuth after upright lean.
         frame = Rotation.from_euler(
             "ZX", (rng.uniform(0, 2 * np.pi), np.pi / 2 - rng.uniform(*lean_rad))
         ).as_matrix()
         angle, radius = rng.uniform(0, 2 * np.pi), 0.06 * np.sqrt(rng.random())
         origin = np.array((radius * np.cos(angle), radius * np.sin(angle), -0.008))
-        vertices.append(mesh["vertices"] @ frame.T + origin)
-        blade_ids.append(np.full(len(mesh["vertices"]), blade_index, dtype=np.uint8))
-        faces.append(mesh["faces"] + offset)
-        normals.append(mesh["normals"] @ frame.T)
-        uv.append(
-            np.column_stack(
-                ((mesh["parameters"][:, 1] + 1) / 2, mesh["parameters"][:, 0])
-            )
-        )
-        offset += len(mesh["vertices"])
+        frames.append(frame.T)
+        origins.append(origin)
+    mesh = blade_mesh_batch(recipes, segments)
+    frames = np.asarray(frames)
+    vertices = mesh["vertices"].reshape(blades, -1, 3) @ frames
+    vertices += np.asarray(origins)[:, None, :]
+    normals = mesh["normals"].reshape(blades, -1, 3) @ frames
+    t, s = mesh["parameters"].T
     return {
-        "vertices": np.concatenate(vertices),
-        "faces": np.concatenate(faces),
-        "normals": np.concatenate(normals),
-        "uv": np.concatenate(uv),
-        "blade_index": np.concatenate(blade_ids),
+        "vertices": vertices.reshape(-1, 3),
+        "faces": mesh["faces"],
+        "normals": normals.reshape(-1, 3),
+        "uv": np.column_stack(((s + 1) / 2, t)),
+        "blade_index": np.repeat(np.arange(blades, dtype=np.uint8), vertices.shape[1]),
     }
