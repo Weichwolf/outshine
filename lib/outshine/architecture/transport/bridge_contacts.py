@@ -37,6 +37,16 @@ def above_deck(ground, difference):
     return shapely.union_all(polygons, grid_size=1e-6)
 
 
+def _grid_quads(quads, grid, bounds):
+    """Closed cell window on a regional grid, east increasing and north decreasing."""
+    east, north, outside = grid
+    left, bottom, right, top = bounds
+    # Include both neighbours of an exact grid line, in original face order.
+    cols = slice(east[1:].searchsorted(left), east[:-1].searchsorted(right, side="right"))
+    rows = slice((-north[1:]).searchsorted(-top), (-north[:-1]).searchsorted(-bottom, side="right"))
+    return quads[rows, cols][outside[rows, cols]]
+
+
 def bank_cuts(
     vertices,
     quads,
@@ -46,12 +56,14 @@ def bank_cuts(
     joined_ground=None,
     approaches=(),
     deck_limits=None,
+    grid=None,
 ):
     if not crossings:
         return
-    cells = vertices[quads]
-    xy = cells[:, :, :2]
-    minimum, maximum = xy.min(axis=1), xy.max(axis=1)
+    if grid is None:
+        cells = vertices[quads]
+        xy = cells[:, :, :2]
+        minimum, maximum = xy.min(axis=1), xy.max(axis=1)
     for crossing in crossings:
         footprint = crossing.footprint
         limit = None if deck_limits is None else deck_limits.get(crossing.outline_id)
@@ -60,9 +72,15 @@ def bank_cuts(
         region = footprint.intersection(extent)
         if region.is_empty:
             continue
-        lo, hi = np.asarray(region.bounds).reshape(2, 2)
-        hits = (maximum >= lo).all(axis=1) & (minimum <= hi).all(axis=1)
-        triangles = cells[hits][:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3, 3)
+        if grid is None:
+            lo, hi = np.asarray(region.bounds).reshape(2, 2)
+            hits = (maximum >= lo).all(axis=1) & (minimum <= hi).all(axis=1)
+            selected = cells[hits]
+        else:
+            selected = vertices[_grid_quads(quads, grid, region.bounds)]
+        if not len(selected):
+            continue
+        triangles = selected[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3, 3)
         xy = triangles[:, :, :2]
         surface = crossing.span.height(xy.reshape(-1, 2)).reshape(-1, 3)
         difference = triangles[:, :, 2] - surface + 0.01

@@ -906,7 +906,7 @@ def tile_surface(
         earthworks = [(a, "road") for a in adjoining] + [
             (cut, "regional soil")
             for cut in bank_cuts(
-                ground, faces[outside], crossings, tile, approaches=adjoining
+                ground, faces, crossings, tile, approaches=adjoining, grid=(xx, yy, outside)
             )
         ]
         graded = dict(enumerate(earthworks, start=len(names) + len(tile_water)))
