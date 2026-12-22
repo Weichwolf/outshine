@@ -1,6 +1,6 @@
 """Grade terrain into the mapped WGS84 water contact."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -13,6 +13,7 @@ from outshine.geometry.mesh_buffers import (
     grouped_rows,
     ordered_rows,
 )
+from outshine.geometry.partition_cache import cached_layout
 from outshine.geometry.polygons import covered_samples, polygonal_area, simple_parts
 from outshine.geometry.segment_crossings import (
     bounded_pairs,
@@ -136,13 +137,18 @@ def bank_reservations(obstacles, water):
     return parts[keep]
 
 
-def bank_paving(routes, contacts):
+def bank_paving(routes, contacts, *, cache=None):
     """Keep complete paving parts within the revetment search radius.
 
     Clipping the parts would introduce artificial nearest edges.
     """
     surfaces = [routes[name] for name in ("road", "paving", "sidewalk")]
-    return shapely.union_all(_near_bank(surfaces, contacts, SHORE_REACH_M))
+
+    def dissolve():
+        return shapely.union_all(_near_bank(surfaces, contacts, SHORE_REACH_M))
+
+    recipe = ("bank-paving-v1", shapely.__version__, shapely.geos_version, SHORE_REACH_M, CONTACT_TOLERANCE_M)
+    return cached_layout(cache, recipe, [*surfaces, *contacts], dissolve)
 
 
 def bank_walks(routes, crests):
@@ -530,21 +536,30 @@ def segment_index(geometries):
 
 def paved_revetments(shore, source, decks, paving, ground):
     """Retain a bank where a fitted hard surface leaves too little dry run."""
+    # A flowing or intermittent bank is eligible only beside a bridge.
+    # Resolve those limits before constructing the nearby pavement union.
+    bridges = None
+    active = []
+    for body, contact in zip(shore.bodies, shore.contacts, strict=True):
+        lake = body.water_class in STILL_WATER and not body.intermittent and body.control is None
+        if not lake:
+            if bridges is None:
+                bridges = shapely.union_all([deck.footprint for deck in decks]).buffer(SHORE_REACH_M)
+            contact = contact.intersection(bridges)
+        if not contact.is_empty:
+            active.append((body, contact, lake))
+    if not active:
+        return None
+    if isinstance(paving, Mapping):
+        paving = bank_paving(
+            paving, [contact for _, contact, _ in active], cache=getattr(source, "partition_cache", None),
+        )
     if paving.is_empty:
         return None
-    bridges = shapely.union_all([deck.footprint for deck in decks]).buffer(SHORE_REACH_M)
     edge_index, _ = segment_index((paving.boundary,))
     shapely.prepare(paving)
     result = []
-    for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-        lake = (
-            body.water_class in STILL_WATER
-            and not body.intermittent and body.control is None
-        )
-        if not lake:
-            contact = contact.intersection(bridges)
-        if contact.is_empty:
-            continue
+    for body, contact, lake in active:
         index, _ = segment_index((shapely.segmentize(contact, 1.0),))
         segments = index.geometries
         feet = shapely.line_interpolate_point(segments, 0.5, normalized=True)

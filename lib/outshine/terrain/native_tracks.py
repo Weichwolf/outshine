@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.partition_cache import cached_layout
 from outshine.geometry.triangulation import split_edges
 from outshine.materials.aeolian_sand import mapped_sand
 from outshine.vegetation.plant_sites import patch_density
@@ -18,7 +19,7 @@ from .ground_surface import (
     path_material,
     route_area,
 )
-from .surface_partition import cached_layout, partition_tile
+from .surface_partition import partition_tile
 
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
 NATIVE_ROAD = "native wheel track"

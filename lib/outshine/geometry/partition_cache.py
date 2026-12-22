@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from contextlib import suppress
+from hashlib import sha256
 from os import scandir, utime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -69,6 +70,21 @@ def store_partition(path, key, **arrays):
         _usage[parent] = _stamp(parent), used
     except OSError:
         pass
+
+
+def geometry_key(digest, shapes):
+    digest.update(shapely.get_precision(shapes))
+    for data in shapely.to_wkb(shapes, include_srid=True):
+        digest.update(len(data).to_bytes(8, "little"))
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def cached_layout(cache, recipe, shapes, build):
+    if cache is None or not len(shapes):
+        return build()
+    key = geometry_key(sha256(repr(recipe).encode()), shapes)
+    return cached_boundary(cache, key, build)
 
 
 def cached_boundary(directory, key, build):

@@ -135,7 +135,6 @@ from outshine.water.shore_grade import (
     SHORE_QUERY_M,
     SHORE_REACH_M,
     ShoreProtection,
-    bank_paving,
     bank_reservations,
     bank_walks,
     join_revetments,
@@ -926,8 +925,7 @@ def tile_surface(
         retaining_height=retaining_height,
     )
     if detail and shore.contacts:
-        paving = bank_paving(routes, shore.contacts)
-        walls = paved_revetments(shore, source, crossings, paving, terrain_height_at)
+        walls = paved_revetments(shore, source, crossings, routes, terrain_height_at)
         if near_bank is not None:
             walls = join_revetments(walls, local_shore, local)
         shore = replace(shore, revetments=walls)
