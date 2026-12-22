@@ -35,6 +35,7 @@ from outshine.geometry.segment_crossings import (
     crossing_mask,
     first_containing_parts,
     grid_crossings,
+    line_margin_distance,
     surface_part_kernel,
     triangle_parents,
 )
@@ -338,7 +339,7 @@ def boundary_contact(footprint, boundary):
 
 def margin_weights(edge, vertices, width):
     xy = np.asarray(vertices)[:, :2]
-    distance = shapely.distance(shapely.points(xy), edge)
+    distance = line_margin_distance(edge, xy, width)
     return np.clip(1 - distance / width, 0, 1).astype("f4")
 
 

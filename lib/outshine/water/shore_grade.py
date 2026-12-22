@@ -19,6 +19,7 @@ from outshine.geometry.segment_crossings import (
     bounded_pairs,
     grid_distances,
     segment_clearance,
+    segment_index,
 )
 
 from .channel_shore import ChannelShore
@@ -523,15 +524,6 @@ def coast_feet(segments, points):
     return shapely.line_interpolate_point(
         segments, shapely.line_locate_point(segments, points)
     )
-
-
-def segment_index(geometries):
-    parts, owners = shapely.get_parts(geometries, return_index=True)
-    parts, parent = shapely.get_parts(parts, return_index=True)
-    points, lines = shapely.get_coordinates(parts, return_index=True)
-    starts = np.flatnonzero(lines[:-1] == lines[1:])
-    edges = shapely.linestrings(points[starts[:, None] + [0, 1]])
-    return shapely.STRtree(edges), owners[parent[lines[starts]]]
 
 
 def paved_revetments(shore, source, decks, paving, ground):

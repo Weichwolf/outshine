@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.segment_crossings import segment_index
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import TRAIL_LITTER_REACH_M, margin_weights
 from outshine.terrain.natural_relief import (
@@ -14,7 +15,6 @@ from outshine.terrain.surface_relief import refine_surface_relief
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.woodland_prior import TREE_COVER, coherent_tree_cover
-from outshine.water.shore_grade import segment_index
 
 TROPICAL_MOIST_BROADLEAF_BIOME = 1
 TEMPERATE_BROADLEAF_BIOME = 4

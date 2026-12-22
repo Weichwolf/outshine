@@ -7,12 +7,13 @@ import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter
 
+from outshine.geometry.segment_crossings import segment_index
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.materials.channel_bank import CHANNEL_BANK, SOIL_WET_ALBEDO_FACTOR
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.substrates.sediment.carbonate import MICRITE_BED, MICRITE_SURFACE
 from outshine.vegetation.plant_sites import patch_density
-from outshine.water.shore_grade import ShoreProtection, segment_index, smoothstep
+from outshine.water.shore_grade import ShoreProtection, smoothstep
 
 MARGIN_REACH_M = 9.0
 BARE_WIDTH_M = 7.0

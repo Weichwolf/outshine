@@ -27,6 +27,7 @@ from outshine.geometry.normals import (
 )
 from outshine.geometry.point_grid import PolygonGrid
 from outshine.geometry.polygons import mesh_footprint, obstacle_union
+from outshine.geometry.segment_crossings import line_margin_distance
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -4516,7 +4517,7 @@ class SceneView:
         woodland = self.woodland_floor
         if woodland is None or woodland.is_empty:
             return np.zeros(len(xy))
-        inset = shapely.distance(woodland.boundary, shapely.points(xy))
+        inset = line_margin_distance(woodland.boundary, xy, 4.0)
         shelter = np.clip(inset / 4.0, 0, 1)
         return self.ground_vegetation_prior.moss * (0.31 + 0.69 * shelter)
 

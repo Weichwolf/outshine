@@ -12,6 +12,7 @@ from outshine.geometry.segment_crossings import (
     first_containing_parts,
     grid_crossings,
     grid_distances,
+    line_margin_distance,
     point_distance_kernel,
     polygon_clearance,
     segment_clearance,
@@ -144,6 +145,16 @@ class SegmentComputeTest(unittest.TestCase):
         points = shapely.points(np.ones((4096, 2)))
         with self.compute(ctx):
             self.assertIsNone(first_containing_parts(points, parts))
+
+    def test_margin_distances_keep_separate_rings_and_exact_reach(self):
+        rings = shapely.MultiLineString([
+            [(offset + x, 0) for x in range(20)] for offset in (0, 50)
+        ])
+        xy = np.tile([[3., 0.], [17., 2.], [35., 0.], [49., 1.], [59., 3.]], (1800, 1))
+        expected = np.minimum(shapely.distance(rings, shapely.points(xy)), 2.)
+        with self.compute(self.context()):
+            actual = line_margin_distance(rings, xy, 2.)
+        np.testing.assert_array_equal(np.minimum(actual, 2.), expected)
 
     def test_grid_distances_include_exact_reach_and_degenerate_edges(self):
         ctx = self.context()
