@@ -7,6 +7,7 @@ import struct
 import weakref
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import chain, compress
 from math import ceil, cos, radians, sin, sqrt, tan
 from pathlib import Path
@@ -1718,7 +1719,7 @@ def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_s
 
 
 def _surface_parameters(
-    ctx, textures, terrain, frame, bed_map, snow_depth_m, exterior_entrance_light_level, batch,
+    resolve_detail, terrain, frame, bed_map, snow_depth_m, exterior_entrance_light_level, batch,
 ):
     """Resolve one material variant without changing the current draw state."""
     values = {}
@@ -1787,7 +1788,7 @@ def _surface_parameters(
         values["secondaryFineOffset"] = tuple(frame.offset(fine))
         values["secondaryBroadOffset"] = tuple(frame.offset(broad))
         # Secondary blends and shore substrate use separate draws.
-        bindings[SHORE_TEXTURE_UNIT] = detail_texture(ctx, textures, secondary_detail)
+        bindings[SHORE_TEXTURE_UNIT] = resolve_detail(secondary_detail)
     values["beddedDetail"] = detail in BEDDED_SANDSTONE_DETAILS
     values["beddedOverlay"] = overlay in BEDDED_SANDSTONE_DETAILS
     for layer, material in (("detail", detail), ("overlay", overlay)):
@@ -1815,16 +1816,16 @@ def _surface_parameters(
     values["hasWallRunoff"] = runoff
     values["hasWoodlandLitter"] = litter
     if runoff:
-        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = detail_texture(ctx, textures, WALL_RUNOFF)
+        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = resolve_detail(WALL_RUNOFF)
     if litter:
-        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = detail_texture(ctx, textures, LEAF_LITTER_DETAIL)
+        bindings[SURFACE_DEPOSIT_TEXTURE_UNIT] = resolve_detail(LEAF_LITTER_DETAIL)
     woodland_relief = (
         float(litter or detail == LEAF_LITTER_DETAIL),
         float(overlay == LEAF_LITTER_DETAIL),
         float(secondary_detail == LEAF_LITTER_DETAIL),
     )
     if any(woodland_relief):
-        bindings[WOODLAND_RELIEF_TEXTURE_UNIT] = detail_texture(ctx, textures, WOODLAND_RELIEF)
+        bindings[WOODLAND_RELIEF_TEXTURE_UNIT] = resolve_detail(WOODLAND_RELIEF)
     values["woodlandReliefLayers"] = woodland_relief
     values["hasDetail"] = detail is not None
     values["smoothBedRelief"] = (
@@ -1847,7 +1848,7 @@ def _surface_parameters(
         values["detailScale"] = surface_detail_scale(detail, base)
         values["detailResponse"] = detail_response(detail, rough)
         values["detailAggregate"] = aggregate_tint_slope(detail)
-        bindings[2] = detail_texture(ctx, textures, detail)
+        bindings[2] = resolve_detail(detail)
         if detail in VARIED_DETAILS:
             fine, broad, _ = detail_scale(detail)
             values["detailFineOffset"] = tuple(frame.offset(fine))
@@ -1871,7 +1872,7 @@ def _surface_parameters(
             fine, broad, _ = detail_scale(overlay)
             values["overlayFineOffset"] = tuple(frame.offset(fine))
             values["overlayBroadOffset"] = tuple(frame.offset(broad))
-        bindings[12] = detail_texture(ctx, textures, overlay)
+        bindings[12] = resolve_detail(overlay)
     if shore:
         texture, transform, _ = terrain[SHORE_SUBSTRATE]
         bindings[SHORE_TEXTURE_UNIT] = texture
@@ -1890,8 +1891,9 @@ class SurfaceMaterials:
             block.bind_program(prog)
             self.pane = block.upload({"surface": (*PANE_TRANSMISSION, PANE_ROUGHNESS), "glassIor": GLASS_IOR})
         self.prog = prog
+        self.texture = partial(detail_texture, ctx, textures)
         self.inputs = (
-            ctx, textures, terrain, world.detail_frame, bed_map,
+            terrain, world.detail_frame, bed_map,
             world.weather_state.snow_depth_m if world.weather_state else 0.0,
             world.exterior_entrance_light_level,
         )
@@ -1916,8 +1918,25 @@ class SurfaceMaterials:
                 instances = self.indirect.stream
             self.depth_arrays[id(batch)] = buffers.own(shadow_vao(ctx, self.camera_depth, batch, instances))
 
+    @staticmethod
+    def _key(batch):
+        return batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
+
+    def prepare_turn(self, draws):
+        """Bake missing detail on the CPU while the opening view is in flight."""
+        seen = set(self.variants)
+        for batch in draws:
+            if batch.name == WINDOW_GLAZING:
+                continue
+            key = self._key(batch)
+            if key not in seen:
+                # ground_detail caches the pixels. Creating textures or uniform
+                # buffers here can stall until queued draws have finished.
+                _surface_parameters(ground_detail, *self.inputs, batch)
+                seen.add(key)
+
     def _prepare(self, batch):
-        values, bindings = _surface_parameters(*self.inputs, batch)
+        values, bindings = _surface_parameters(self.texture, *self.inputs, batch)
         if self.block is not None:
             return self.block.upload(values), tuple(bindings.items())
         packed = {}
@@ -1995,7 +2014,7 @@ class SurfaceMaterials:
                 if (array := self.depth_arrays.get(id(batch))) is not None:
                     self._submit(batch, indirect, array)
                     continue
-            key = batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
+            key = self._key(batch)
             if key != previous:
                 variant = self.variants.get(key)
                 if variant is None:
@@ -3727,8 +3746,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating and light_meshes:
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
+    prepare_turn = rotating
+
     def draw_frame(look, *, offset_east_north_m=None):
-        nonlocal sky_maps
+        nonlocal sky_maps, prepare_turn
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
@@ -3916,6 +3937,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 batch.release_views()
         with measure("display"):
             display = resolve() if rotating else target
+        # Use the first display pass's outstanding GPU time for material
+        # variants outside the opening view. Single PNGs stay demand driven.
+        if prepare_turn:
+            materials.prepare_turn(colour_draws)
+            prepare_turn = False
         cpu_ms = (thread_time() - cpu_start) * 1000
         submitted = perf_counter()
         if rotating:
