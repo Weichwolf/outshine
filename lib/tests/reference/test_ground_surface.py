@@ -217,16 +217,21 @@ class GroundSurfaceTest(unittest.TestCase):
         draws = [road, small, floor, coated, floor._replace(material="ground")]
         expected = list(view.shared_floor_draws(draws, substrate))
         pending = {}
-        with patch("outshine.world.scene.surface_weights", side_effect=AssertionError):
+        view.natural_substrate = substrate
+        with (
+            patch("outshine.world.scene.surface_weights", side_effect=AssertionError),
+            patch("outshine.world.scene.small_surface_weights", side_effect=AssertionError),
+        ):
             actual = list(view.shared_floor_draws(draws, substrate, deferred_floor=pending))
-        self.assertEqual(list(pending), [2, 4])
+        self.assertEqual(list(pending), [1, 2, 4])
+        weights = dict(view.visible_floor_weights(pending))
         for i, (before, after) in enumerate(zip(expected, actual, strict=True)):
             self.assertEqual(after.material, before.material)
             self.assertIs(after.vertices, before.vertices)
             self.assertIs(after.faces, before.faces)
             if i in pending:
                 self.assertIsNone(after.blend)
-                np.testing.assert_array_equal(pending[i](), before.blend, strict=True)
+                np.testing.assert_array_equal(weights[i], before.blend, strict=True)
             elif before.blend is not None:
                 np.testing.assert_array_equal(after.blend, before.blend, strict=True)
 

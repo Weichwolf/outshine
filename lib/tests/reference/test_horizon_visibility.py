@@ -198,8 +198,14 @@ class HorizonVisibilityTest(unittest.TestCase):
             # Hidden geometry remains a caster and never requests material data.
             draws = [near, far]
             weights = np.arange(12, dtype="f4").reshape(4, 3)
-            pending = {id(near): lambda: weights, id(far): lambda: self.fail("hidden floor sampled")}
-            glsl.bind_visible_floor(ctx, program, draws, pending, {id(far): far})
+            pending = {id(near): "near", id(far): "far"}
+
+            def sample(visible):
+                self.assertEqual(visible, {0: "near"})
+                yield 0, weights
+
+            glsl.bind_visible_floor(ctx, program, draws, pending, pending, self.fail)
+            glsl.bind_visible_floor(ctx, program, draws, pending, {id(far): far}, sample)
             blend = draws[0].vertex_buffers[-1]
             stack.callback(blend.release)
             self.assertEqual(blend.read(), weights.tobytes())

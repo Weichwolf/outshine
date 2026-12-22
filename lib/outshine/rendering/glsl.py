@@ -2247,13 +2247,17 @@ def finish_tracks(ctx, prog, target, draws, tracks, views):
     return result
 
 
-def bind_visible_floor(ctx, prog, draws, pending, hidden):
+def bind_visible_floor(ctx, prog, draws, pending, hidden, sample):
     """Attach mineral and litter attributes only where a colour pass can read them."""
-    for i, batch in enumerate(draws):
-        build = pending.get(id(batch))
-        if build is None or id(batch) in hidden:
-            continue
-        blend = ctx.buffer(np.ascontiguousarray(build(), dtype="f4"))
+    visible = {
+        i: pending[id(batch)] for i, batch in enumerate(draws)
+        if id(batch) in pending and id(batch) not in hidden
+    }
+    if not visible:
+        return
+    for i, weights in sample(visible):
+        batch = draws[i]
+        blend = ctx.buffer(np.ascontiguousarray(weights, dtype="f4"))
         batch.vao.bind(prog["groundBlend"].location, "f", blend, "3f", stride=12)
         batch.release_views()
         draws[i] = replace(batch, attributes=(*batch.attributes, (blend, "3f", "groundBlend")))
@@ -3322,7 +3326,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for n, (v, f) in meshes.items()
         )
     finish_stage("woody_and_aquatic_plants_and_upload")
-    pending = {id(draws[i]): build for i, build in deferred_floor.items()}
+    pending = {id(draws[i]): patch for i, patch in deferred_floor.items()}
     deferred_floor.clear()
     draws = [batch for batch in draws if batch is not None]
     shore = world.shore_appearance
@@ -3373,7 +3377,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         # the same projected geometry and log depth as the probes.
         hidden = {id(batch): batch for batch in draws if batch.name != WINDOW_GLAZING}
         include_horizon, regional_window = cover_demand(ctx, prog, target, draws, *views, hidden=hidden)
-    bind_visible_floor(ctx, prog, draws, pending, hidden)
+    if pending:
+        bind_visible_floor(ctx, prog, draws, pending, hidden, world.visible_floor_weights)
     pending.clear()
     finish_stage("visibility_and_deferred_surfaces")
     horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_window=regional_window)
