@@ -1,4 +1,5 @@
 import os
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
@@ -91,6 +92,26 @@ class RegionalPartitionTest(TestCase):
         for actual, expected in zip(warm, reference, strict=True):
             np.testing.assert_array_equal(actual[0], expected[0])
             np.testing.assert_array_equal(actual[1], expected[1])
+
+    def test_outline_walks_keep_junction_order_cycles_and_segment_votes(self):
+        from outshine.geometry.polygons import _outline_chains
+
+        # A bent open chain, a ring attached to a junction, two coincident
+        # rays and an isolated loop with equal numbers of opposing votes.
+        lines = [
+            [(0, 0), (1, 1), (2, 0), (1, -1), (0, 0)],
+            [(0, 0), (0, 1), (-1, 1), (-2, 0)],
+            [(0, 0), (0, 2), (-1, 3)],
+            [(0, 0), (2, 2 + 1e-14), (3, 2)],
+            [(6, 0), (7, 1), (8, 0), (7, -1), (6, 0)],
+        ]
+        segments = np.array([(a, b) for line in lines for a, b in pairwise(line)])
+        points, ids = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
+        edges = np.unique(np.sort(ids.reshape(-1, 2), axis=1), axis=0)
+        expected = shapely.line_merge(shapely.multilinestrings(points[edges]))
+        actual = _outline_chains(points, edges)
+        self.assertIsNotNone(actual)
+        self.assertEqual(actual.wkb, expected.wkb)
 
     def test_long_outline_keeps_all_vertices_in_one_chain_before_noding(self):
         from outshine.geometry.polygons import projected_triangles

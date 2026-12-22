@@ -30,6 +30,74 @@ def mesh_footprint(mesh, *, cache=None):
     return cached_boundary(cache, digest.hexdigest(), lambda: _dissolve(xy))
 
 
+def _outline_chains(points, edges):
+    """Join unique edges of lexicographically sorted vertices as in line_merge."""
+    vertex = edges.ravel()
+    rays = np.arange(len(vertex))
+    degree = np.bincount(vertex, minlength=len(points))
+    paired = degree[vertex] == 2
+    if np.count_nonzero(paired) < len(edges):
+        return None
+    # At a degree-two vertex, summing the two outgoing indices identifies
+    # the other ray without sorting the adjacency lists.
+    total = np.bincount(vertex, weights=rays).astype(np.intp)
+    link = rays.copy()
+    link[rays[paired] ^ 1] = total[vertex[paired]] - rays[paired]
+
+    # A cycle never reaches a junction. Open it at the least vertex in
+    # lexicographic XY order, after all junction chains have been marked.
+    end = link
+    least = vertex
+    for _ in range(len(edges).bit_length()):
+        least = np.minimum(least, least[end])
+        end = end[end]
+    cycle = paired[end ^ 1]
+    heads = ~paired | (cycle & (vertex == least))
+    link[rays[heads] ^ 1] = rays[heads] ^ 1
+    steps = (link != rays).astype(np.intp)
+    while np.any(link[link] != link):
+        steps += steps[link]
+        link = link[link]
+
+    # Visit starts in XY order, then counterclockwise from the positive X
+    # axis at a common node. Keep the first traversal on orientation ties.
+    starts = rays[heads]
+    delta = points[vertex[starts ^ 1]] - points[vertex[starts]]
+    angle = np.arctan2(delta[:, 1], delta[:, 0]) % (2 * np.pi)
+    order = np.lexsort((angle, vertex[starts], cycle[starts]))
+    starts = starts[order]
+    # Preserve stable order on coincident axis-aligned rays. Defer any
+    # unresolved orientation at a junction to the robust line merger.
+    close = np.flatnonzero((np.diff(angle[order]) < 1e-12) & (np.diff(vertex[starts]) == 0))
+    if len(close):
+        a, b = starts[close], starts[close + 1]
+        corners = points[vertex[np.column_stack((a, a ^ 1, b ^ 1))]]
+        axial = (np.ptp(corners, axis=1) == 0).any(axis=1)
+        if not shapely.is_ccw(shapely.linearrings(corners[~axial])).all():
+            return None
+    rank = np.empty_like(rays)
+    rank[starts] = np.arange(len(starts))
+    other = link ^ 1
+    first = other[rays ^ 1]
+    forward = rank[first] < rank[other]
+    starts = starts[forward[starts]]
+    sizes = steps[starts] + 2
+    tails = sizes.cumsum() - 1
+    rank[starts] = tails
+    path = rays[forward]
+    slots = rank[first[path]] - steps[path] - 1
+    nodes = np.empty(tails[-1] + 1, dtype=np.intp)
+    nodes[slots] = vertex[path]
+    nodes[tails] = vertex[other[starts]]
+    # Follow the majority of original segment directions.
+    votes = np.bincount(rank[first[path]], weights=1 - 2 * (path % 2))
+    reverse = votes[tails] < 0
+    groups = np.repeat(np.arange(len(starts)), sizes)
+    flip = np.flatnonzero(reverse[groups])
+    nodes[flip] = nodes[(2 * tails - sizes + 1)[groups[flip]] - flip]
+    return shapely.multilinestrings(shapely.linestrings(points[nodes], indices=groups))
+
+
 def _triangle_outline(xy, reverse, grid_size, panels=None):
     """Cancel internal oriented edges before noding the projected boundary."""
     first, ids = ordered_rows(xy.reshape(-1, 2))
@@ -49,23 +117,25 @@ def _triangle_outline(xy, reverse, grid_size, panels=None):
     # a potentially dense arrangement for arbitrary projected sheets.
     if len(edges) > len(xy):
         return None
-    lines = points[np.column_stack(divmod(edges, len(points)))]
+    pairs = np.column_stack(divmod(edges, len(points)))
 
     # Remaining edges can still cross or meet partway along another edge.
     # Coverage is constant inside each noded face. Test against the original
     # triangles so nested overlaps remain filled and real holes stay empty.
-    network = shapely.multilinestrings(lines)
-    if len(lines) >= 128:
-        # Join through degree-two vertices before noding. Keep every corner
-        # and let GEOS split the chains at crossings and T-junctions.
-        network = shapely.line_merge(network)
+    network = _outline_chains(points, pairs) if len(pairs) >= 1024 else None
+    if network is None:
+        network = shapely.multilinestrings(points[pairs])
+        if len(pairs) >= 128:
+            network = shapely.line_merge(network)
     noded = shapely.node(network)
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
     samples = shapely.point_on_surface(faces)
     # Index the much smaller set of outline samples. Only triangles whose
     # bounds contain a sample need a polygon for the exact contact test.
     a, b, c = xy.transpose(1, 0, 2)
-    pairs = PointGrid(shapely.get_coordinates(samples)).pairs(
+    # Many small panels can share one coarse sample cell. Size the grid
+    # for the mesh as well to bound the number of spurious contacts.
+    pairs = PointGrid(shapely.get_coordinates(samples), target_cells=len(xy)).pairs(
         np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c),
     )
     if pairs is None:

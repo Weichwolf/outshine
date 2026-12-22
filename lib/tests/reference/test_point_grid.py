@@ -8,6 +8,17 @@ from outshine.geometry.point_grid import PointGrid, PolygonGrid, rectangle_cover
 
 
 class PointGridTest(unittest.TestCase):
+    def test_sparse_samples_in_a_dense_panel_grid(self):
+        xy = np.array([[0., 0.], [0., 1.], [1., 1.], [.5, .5], [.5, .5]])
+        grid = PointGrid(xy, target_cells=65536)
+        self.assertEqual(grid.side, 256)
+        low = np.array([[0., .5], [.5, .5], [1., 1.]])
+        high = np.array([[.5, 1.], [.5, .5], [2., 2.]])
+        rows, hits = grid.pairs(low, high)
+        expected = np.all((xy >= low[:, None]) & (xy <= high[:, None]), axis=2)
+        np.testing.assert_array_equal(np.sort(rows * len(xy) + hits), np.flatnonzero(expected))
+        self.assertEqual(PointGrid(xy[:0], target_cells=65536).side, 0)
+
     def test_strided_points_keep_cell_order_and_exact_window_contacts(self):
         xyz = np.zeros((4096, 3))
         xyz[:, 0] = np.arange(len(xyz)) % 65 - 32
