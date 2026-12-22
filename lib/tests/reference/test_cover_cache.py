@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase, skipIf
 from unittest.mock import patch
 
@@ -15,6 +16,22 @@ class CoverCacheTest(TestCase):
         self.path = Path(directory.name) / "cover.npz"
         self.field = np.tile([0., -0., np.inf, np.nan, np.nextafter(.5, 1.)], (4096, 1))[:, ::-1]
         self.spec = [("field", self.field.shape, self.field.dtype)]
+
+    def test_cover_key_tracks_layout_and_every_byte_of_strided_inputs(self):
+        source = SimpleNamespace(lat=0., lon=0.)
+
+        def key(values):
+            return cover_cache.cover_key(source, "recipe", (values,))
+
+        field = self.field
+        original = key(field)
+        self.assertEqual(original, key(field.copy()))
+        self.assertNotEqual(original, key(field.view(np.uint64)))
+        self.assertNotEqual(original, key(field.ravel()))
+        for row in (0, len(field) // 2, -1):
+            changed = field.copy()
+            changed[row, 1] = 0.  # Same numerical value, different sign bit.
+            self.assertNotEqual(original, key(changed))
 
     def test_plain_fields_remain_readable_with_and_without_codec(self):
         with patch.object(cover_cache, "_blosc", None):

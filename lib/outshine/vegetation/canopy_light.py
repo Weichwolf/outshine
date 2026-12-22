@@ -3,7 +3,6 @@
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
-from hashlib import sha256
 
 import numpy as np
 import scipy
@@ -11,6 +10,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from outshine.geometry.geodesy import ecef
+from outshine.geometry.partition_cache import cache_digest
 from outshine.vegetation.site_cache import reuse_ground_light
 from outshine.water.shore_grade import smoothstep
 
@@ -83,7 +83,7 @@ class CanopyLight:
         self.cache = cache
         if cache is not None:
             recipe = ("ground-light-v1", CROWN_LIGHT_RADIUS, np.__version__, scipy.__version__)
-            self._stand_key = sha256(repr(recipe).encode())
+            self._stand_key = cache_digest(repr(recipe).encode())
             for stand in self.stands:
                 for values in (stand.positions, stand.height, stand.overhead):
                     self._stand_key.update(repr((values.dtype.str, values.shape)).encode())

@@ -2,13 +2,12 @@
 
 from contextlib import suppress
 from contextvars import ContextVar
-from hashlib import sha256
 
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import ordered_rows
-from outshine.geometry.partition_cache import cached_boundary
+from outshine.geometry.partition_cache import cache_digest, cached_boundary
 from outshine.geometry.point_grid import PointGrid
 
 MESH_FOOTPRINT_GRID_M = 1e-6
@@ -25,7 +24,7 @@ def mesh_footprint(mesh, *, cache=None):
         "mesh-xy-v3", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
         np.__version__, xy.shape, xy.dtype.str,
     )
-    digest = sha256(repr(recipe).encode())
+    digest = cache_digest(repr(recipe).encode())
     digest.update(np.ascontiguousarray(xy))
     return cached_boundary(cache, digest.hexdigest(), lambda: _dissolve(xy))
 

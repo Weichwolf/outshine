@@ -2,7 +2,6 @@
 
 import json
 from contextlib import suppress
-from hashlib import sha256
 from os import utime
 from zipfile import BadZipFile
 
@@ -12,7 +11,7 @@ import scipy
 import shapely
 
 from outshine.architecture.transport.crown_constraints import CrownConstraints
-from outshine.geometry.partition_cache import store_partition
+from outshine.geometry.partition_cache import cache_digest, store_partition
 
 from .crown_surface import CrownPatch
 
@@ -28,7 +27,7 @@ def patch_inputs(source, vectors):
         shapely.__version__, shapely.geos_version, elevation, detail,
         options["detail_provider"], options["detail_raster"], sorted(source.dry_intermittent_ids),
     )
-    digest = sha256(repr(recipe).encode())
+    digest = cache_digest(repr(recipe).encode())
     protection = getattr(source.dem.detail, "route_weight", None)
     if protection is not None:
         digest.update(repr((protection.shape, protection.dtype.str)).encode())
