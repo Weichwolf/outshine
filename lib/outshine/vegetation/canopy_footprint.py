@@ -27,6 +27,11 @@ GRID_BATCH_SAMPLES = 1024**2 // np.dtype(float).itemsize
 crown_grid_kernel = ContextVar("crown_grid_kernel", default=None)
 
 
+def _resolved_height(depth, area_height):
+    mean = np.divide(area_height, depth, out=np.zeros_like(depth), where=depth > 0)
+    return (-np.expm1(-depth) * mean).astype(np.float32)
+
+
 class CrownPlan:
     """Index ordered crown positions on demand for grids and irregular receivers."""
 
@@ -86,6 +91,9 @@ class CrownPlan:
 
     def grid_moments(self, origin, first, size, pitch, radius, *, height=None, metric=None):
         """Scatter crowns onto a regular grid in terrain or projected beam coordinates."""
+        return self._grid(origin, first, size, pitch, radius, height, metric, resolve=False)
+
+    def _grid(self, origin, first, size, pitch, radius, height, metric, *, resolve):
         lower = origin + (first + 0.5) * pitch
         upper = origin + (first + size - 0.5) * pitch
         extent = np.full(2, radius) if metric is None else radius * np.linalg.norm(np.linalg.inv(metric), axis=0)
@@ -106,12 +114,17 @@ class CrownPlan:
         kernel = crown_grid_kernel.get()
         # The GPU bins fixed rectangles. Keep row-dependent starts on the CPU.
         if kernel is not None and half_chord == extent[0] and len(roots) >= 1024:
-            result = kernel(
+            args = (
                 roots, self.area[candidates], origin, first, size, pitch, radius, lower,
                 None if height is None else height[candidates], extent, metric,
             )
+            if resolve:
+                field = kernel(*args, resolve=True)
+                if field is not None:
+                    return field
+            result = kernel(*args)
             if result is not None:
-                return result
+                return _resolved_height(*result) if resolve else result
         depth = np.zeros(size.prod())
         area_height = np.zeros_like(depth) if height is not None else None
         offsets_x, offsets_y = np.arange(width), np.arange(length)
@@ -155,7 +168,7 @@ class CrownPlan:
             np.add.at(depth, pixel.ravel(), weight.ravel())
             if height is not None:
                 np.add.at(area_height, pixel.ravel(), moment.ravel())
-        return depth, area_height
+        return _resolved_height(depth, area_height) if resolve else (depth, area_height)
 
     def cover(self, coverage):
         return RootedCrownCover(self, CrownSupport(coverage))
@@ -328,13 +341,10 @@ class CrownEnvelope:
         pitch = CROWN_ENVELOPE_TEXEL_M / subdivisions
         first = np.array([cols.start, rows.start]) * subdivisions
         size = np.array([cols.stop - cols.start, rows.stop - rows.start]) * subdivisions
-        depth, area_height = self.plan.grid_moments(
-            np.asarray(self.transform[:2]), first, size, pitch, CROWN_ENVELOPE_RADIUS_M, height=self.crown_height,
-        )
-        mean_height = np.divide(
-            area_height, depth, out=np.zeros_like(depth), where=depth > 0
-        )
-        return (-np.expm1(-depth) * mean_height).astype(np.float32).reshape(size[::-1])
+        return self.plan._grid(
+            np.asarray(self.transform[:2]), first, size, pitch, CROWN_ENVELOPE_RADIUS_M,
+            self.crown_height, None, resolve=True,
+        ).reshape(size[::-1])
 
     def weights(self, points):
         return self.support.weights(points.reshape(-1, 2)).reshape(points.shape[:-1])
