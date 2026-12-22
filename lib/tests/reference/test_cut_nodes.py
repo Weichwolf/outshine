@@ -92,6 +92,17 @@ class CutNodesTest(unittest.TestCase):
         ])
         self.check_paths(runs, cuts)
 
+    def test_reversed_duplicate_between_bends_preserves_later_run_offsets(self):
+        runs = shapely.linestrings([
+            [(0, 0), (1, 1), (2, 0), (3, 0)],
+            [(3, 0), (2, 0), (1, -1), (0, -1)],
+            [(4, 0), (5, 1), (6, 1), (7, 0)],
+        ])
+        # Exercise both distinct split points and a collapsed segment.
+        for width in (1., .2e-6):
+            cuts = shapely.LineString([(5.5, 0), (5.5, width), (5.5, 2)])
+            self.check_paths(runs, cuts)
+
     def test_crossings_with_turns_and_reversed_overlaps(self):
         rings = shapely.linestrings([
             [(-3, 0), (3, 0)], [(2, 0), (-1, 0)], [(0, -3), (0, 2)],
