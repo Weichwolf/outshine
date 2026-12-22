@@ -693,7 +693,7 @@ class RoadTerrain:
         adjusted = False
         if roads or trams:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
-            mesh = GradeMesh(vertices, quads)
+            mesh = GradeMesh(vertices, quads, lattice_width=CELLS_PER_TILE + 1)
             if trams and carriageways:
                 water = [shape for name, shape, _ in local if name == "water"]
                 fitted = street_datum(
@@ -812,7 +812,7 @@ class RoadTerrain:
         )
         protected, covered = _tram_reservations(local, plazas)
         original = vertices
-        mesh = GradeMesh(vertices, quads)
+        mesh = GradeMesh(vertices, quads, lattice_width=CELLS_PER_TILE + 1)
         if any(surface.street_adjusted for surface in surfaces):
             water = [shape for name, shape, _ in local if name == "water"]
             vertices = street_datum(

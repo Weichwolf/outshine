@@ -67,6 +67,58 @@ from outshine.world.road_terrain import (
 from outshine.world.view import support_height
 
 
+class GradeLatticeTest(unittest.TestCase):
+    def test_grid_contacts_match_triangle_tree(self):
+        east = 1e7 + np.array([0., 1., 2.5, 4., 8.])
+        north = np.array([-2., 0., 3., 4.])
+        grid = lattice(east, north, np.zeros((4, 5)))
+        tree = GradeMesh(*grid)
+        mesh = GradeMesh(*grid, lattice_width=len(east))
+        shapes = [
+            shapely.Point(east[1], 0),
+            shapely.Point(np.nextafter(east[1], east[0]), 0),
+            shapely.LineString([(east[2], -2), (east[2], 4)]),
+            shapely.box(east[0], -2, east[-1], 4) - shapely.box(east[1], -1, east[3], 3),
+            shapely.Point(0, 0), shapely.Polygon(),
+        ]
+        for predicate in (None, "intersects"):
+            expected = tree.index.query(shapes, predicate)
+            actual = mesh.index.query(shapes, predicate)
+            self.assertEqual(sorted(map(tuple, actual.T)), sorted(map(tuple, expected.T)))
+
+    def test_sparse_diagonal_only_builds_nearby_faces(self):
+        axis = np.arange(65.)
+        grid = lattice(axis, axis, np.zeros((65, 65)))
+        tree = GradeMesh(*grid)
+        mesh = GradeMesh(*grid, lattice_width=len(axis))
+        lines = [shapely.LineString([(0, 0), (64, 64)])]
+        for actual, expected in zip(mesh.corridor(lines, 2.), tree.corridor(lines, 2.)):
+            np.testing.assert_array_equal(actual, expected)
+        bed = shapely.buffer(lines, 1.)
+        hits = pavement_faces(mesh.index, bed, mesh.triangles)
+        expected = pavement_faces(tree.index, bed, tree.triangles)
+        np.testing.assert_array_equal(np.sort(hits), np.sort(expected))
+        self.assertLess(np.count_nonzero(~mesh.index._pending), len(mesh.faces) // 8)
+
+    def test_tile_wide_batches_preserve_route_owners(self):
+        axis = np.arange(129.)
+        grid = lattice(axis, axis, np.zeros((129, 129)))
+        mesh = GradeMesh(*grid, lattice_width=len(axis))
+        lines = shapely.linestrings([[(0., y), (128., 128. - y)] for y in range(20)])
+        faces, _, owners = mesh.corridor(lines, 2.)
+        self.assertIsNone(mesh.index._tree)
+        for i, line in enumerate(lines):
+            single, _, _ = mesh.corridor([line], 2.)
+            np.testing.assert_array_equal(faces[owners == i], single)
+        beds = shapely.buffer(lines, 1.)
+        expected = np.concatenate([
+            pavement_faces(mesh.index, beds[i:i + 1], mesh.triangles) for i in range(len(beds))
+        ])
+        actual = pavement_faces(mesh.index, beds, mesh.triangles)
+        np.testing.assert_array_equal(np.sort(actual), np.sort(expected))
+        self.assertIsNone(mesh.index._tree)
+
+
 class AxialGradeTest(unittest.TestCase):
     def fit(self, target, frames, fixed, **options):
         xy = np.array([[0., 0.], [1., 0.], [0., 1.]])
