@@ -54,8 +54,13 @@ def sward_fields(source, xy, seed, straw):
 def sward_response(fine, stand, straw):
     patch = 0.35 * fine + 0.65 * stand
     # Low-density openings cure earlier than sheltered, denser patches.
-    cover = 0.24 + 0.70 * smoothstep(patch)
-    dry = np.clip(straw + 0.31 * (0.5 - patch), 0, 1)
+    density = smoothstep(patch)
+    cover = 0.24 + 0.70 * density
+    # Stands diverge most during curing. Limit the shift by the remaining
+    # green and dry fractions so a fully cured stand stays dry.
+    shift = (1 - 2 * density) * straw * (1 - straw)
+    # Preserve the basal blade area in sparse openings.
+    dry = straw + np.minimum(shift, 0.31 * np.maximum(0.5 - patch, 0))
     return cover, dry
 
 

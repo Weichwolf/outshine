@@ -91,7 +91,7 @@ def _ground_field_key(habitat, elevation):
         return None
     # Revise when changing terrain probes, stand establishment or plant response.
     recipe = (
-        "ground-habitat-v1" if root_zone_kernel.get() is None else "ground-habitat-compute-v1",
+        "ground-habitat-v3" if root_zone_kernel.get() is None else "ground-habitat-compute-v3",
         tuple(source.metres), source.datum,
         sorted((tile, row["sha256"]) for tile, row in elevation.receipts.items()),
         habitat.climate.digest, habitat.climate.surface_digest, habitat.seed, habitat.substrate.seed,

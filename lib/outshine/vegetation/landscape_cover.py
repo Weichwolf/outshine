@@ -349,7 +349,7 @@ def open_ground_optics_recipe():
     leaves = ("grass blades", STRAW_BLADES, FORB_LEAVES, *(form.leaf for form in WOODLAND_HERB_FORMS))
     # Revise when changing the abundance, turf or optical transfer equations.
     return (
-        "open-ground-optics-v1", OPEN_ROOTS_M2, grass_optical_area(0.), grass_optical_area(1.),
+        "open-ground-optics-v2", OPEN_ROOTS_M2, grass_optical_area(0.), grass_optical_area(1.),
         HERB_OPTICAL_AREA_M2, woodland_herb_projected_depth(), SWARD_SCATTER_FRACTION,
         tuple(tuple(SURFACES[name][0]) for name in leaves),
     )
