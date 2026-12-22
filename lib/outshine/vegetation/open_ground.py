@@ -14,7 +14,7 @@ import shapely
 from outshine.geometry.geodesy import ecef, local_metric
 from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
-from outshine.geometry.segment_crossings import segment_distance
+from outshine.geometry.segment_crossings import segment_distance, segment_index
 from outshine.sources.elevation import Elevation, dem_longitude
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
@@ -35,7 +35,7 @@ from outshine.vegetation.woodland_herbs import (
     woodland_herb_mixture,
     woodland_herb_template,
 )
-from outshine.water.shore_grade import segment_index, smoothstep
+from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import ClimateNormals, root_zone_kernel
 
 OPEN_ROOTS_M2 = 30.0

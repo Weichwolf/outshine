@@ -9,9 +9,10 @@ import numpy as np
 import shapely
 from scipy.ndimage import binary_propagation, maximum_filter
 
+from outshine.geometry.segment_crossings import segment_index
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.connected_water import STILL_WATER
-from outshine.water.shore_grade import coast_feet, segment_index, smoothstep
+from outshine.water.shore_grade import coast_feet, smoothstep
 from outshine.water.water_surface import WaterBody
 
 FILM_DEPTH_M = 0.018

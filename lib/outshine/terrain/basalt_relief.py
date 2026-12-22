@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.segment_crossings import segment_index
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.natural_relief import (
     GRADE_REACH_M,
@@ -26,7 +27,6 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
-from outshine.water.shore_grade import segment_index
 
 BANK_REACH_M = 52.0
 BANK_SPAN_M = 6.2

@@ -9,7 +9,11 @@ from outshine.geometry.mesh_buffers import (
     weld_triangle_corners,
 )
 from outshine.geometry.polygons import mesh_footprint, polygonal_area
-from outshine.geometry.segment_crossings import grid_distances, segment_clearance
+from outshine.geometry.segment_crossings import (
+    grid_distances,
+    segment_clearance,
+    segment_index,
+)
 from outshine.geometry.triangulation import (
     improve_terrain_diagonals,
     split_indexed_edges,
@@ -20,7 +24,6 @@ from outshine.terrain.ground_surface import (
     partition_triangles,
 )
 from outshine.terrain.regional_tessellation import BISECTION_LEVELS, EDGE_TARGET_PX
-from outshine.water.shore_grade import segment_index
 
 FOOTPRINT_CLOSE_M = 0.002
 FOOTPRINT_ROUNDING_M = 1e-5

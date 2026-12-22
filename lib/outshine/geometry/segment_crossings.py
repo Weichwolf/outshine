@@ -280,6 +280,31 @@ def first_containing_parts(points, parts):
     return kernel(xy, vertices, edges, ranges)
 
 
+def segment_index(geometries):
+    parts, owners = shapely.get_parts(geometries, return_index=True)
+    parts, parent = shapely.get_parts(parts, return_index=True)
+    points, lines = shapely.get_coordinates(parts, return_index=True)
+    starts = np.flatnonzero(lines[:-1] == lines[1:])
+    edges = shapely.linestrings(points[starts[:, None] + [0, 1]])
+    return shapely.STRtree(edges), owners[parent[lines[starts]]]
+
+
+def line_margin_distance(edge, xy, width):
+    """Return exact distances within the transition and saturate beyond it."""
+    if (
+        len(xy) >= 256 and isinstance(edge, (shapely.LineString, shapely.MultiLineString))
+        and shapely.get_num_coordinates(edge) >= 32
+    ):
+        reach = np.max(width)
+        if 0 < reach < np.inf:
+            index, _ = segment_index((edge,))
+            gaps = grid_distances(index, xy, reach)
+            if gaps is None:
+                gaps = segment_clearance(index)(xy, reach)
+            return gaps
+    return shapely.distance(shapely.points(xy), edge)
+
+
 def grid_distances(index, xy, reach, *, owners=None, points=None):
     """Reduce bounded distance queries in the segment grid without materializing pairs."""
     grid = segment_grid.get()

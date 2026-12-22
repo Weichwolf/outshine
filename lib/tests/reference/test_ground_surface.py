@@ -2424,6 +2424,18 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(support_height(meshes["unpaved road"], (5, 0))), 0)
         self.assertAlmostEqual(support_height(meshes["road"], (5, 0)).max(), 0.60)
 
+    def test_varying_litter_width_preserves_weights_across_separate_edges(self):
+        edge = shapely.MultiLineString([
+            [(i, np.sin(i)) for i in range(30)], [(60, 0), (61, 1)],
+        ])
+        rng = np.random.default_rng(872)
+        xy = rng.uniform([0., -2.], [62., 2.], (3000, 2))
+        widths = rng.uniform(.22, .68, len(xy))
+        for shape in (edge, edge.buffer(.4)):
+            distance = shapely.distance(shapely.points(xy), shape)
+            expected = np.clip(1 - distance / widths, 0, 1).astype("f4")
+            np.testing.assert_array_equal(margin_weights(shape, xy, widths), expected)
+
     def test_meadow_litter_follows_the_woodland_edge_through_a_path_cut(self):
         source = SimpleNamespace(
             height=lambda xy: 0.12 * xy[:, 0] + 0.15 * xy[:, 1],
