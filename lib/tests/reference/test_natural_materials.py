@@ -2358,6 +2358,22 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(albedo[fresh].mean(), 0.85 * albedo[old].mean())
         self.assertLess(roughness[fresh].mean(), roughness[old].mean())
 
+    def test_sidewalk_chips_and_open_pores_have_distinct_optical_profiles(self):
+        detail = SURFACE_DETAIL["sidewalk"]
+        tone, roughness, relief, _ = ground_detail(detail).transpose(2, 0, 1)
+        height = (relief - 0.5) * detail_scale(detail)[2]
+        chips = height > 0.0008
+        pores = height < -0.0007
+        paste = abs(height) < 0.0001
+        for mask in (chips, pores, paste):
+            self.assertGreater(mask.mean(), 0.01)
+        self.assertGreater((tone[chips] < 0.30).mean(), 0.10)
+        self.assertGreater((tone[chips] > 0.60).mean(), 0.10)
+        self.assertLess(tone[pores].mean(), tone[paste].mean())
+        self.assertLess(roughness[chips].mean(), roughness[paste].mean())
+        self.assertGreater(roughness[pores].mean(), roughness[paste].mean())
+        self.assertLess(abs(height).max(), 0.003)
+
     def test_concrete_role_controls_finish_with_the_same_texture(self):
         sill, wall = "window sill", "retaining wall"
         detail = SURFACE_DETAIL[sill]
