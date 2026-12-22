@@ -2274,13 +2274,16 @@ def finish_tracks(ctx, prog, target, draws, tracks, views):
                 solid = [batch for batch in draws if id(batch) not in tracks]
                 cover_demand(ctx, prog, target, solid, *views, hidden=probes, bounds_only=True)
                 hidden = {owners[key] for key in probes}
+    visible = [
+        (vertices, faces) for key, (vertices, faces, _) in tracks.items() if key not in hidden
+    ] if hidden else None
     result = []
     for batch in draws:
         if id(batch) not in tracks or id(batch) in hidden:
             result.append(batch)
             continue
         _, _, build = tracks[id(batch)]
-        for name, vertices, faces, blend in build():
+        for name, vertices, faces, blend in build(visible=visible):
             detail = upload(ctx, prog, name, vertices, faces, batch.placements, ground_blend=blend)
             if detail is not None:
                 result.append(detail)

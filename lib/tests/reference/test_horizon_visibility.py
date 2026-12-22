@@ -170,7 +170,9 @@ class HorizonVisibilityTest(unittest.TestCase):
                     batch = glsl.upload(ctx, program, "unpaved road", vertices, faces, [(0, 0, 0, 0, 1)])
                     roads.append(batch)
 
-                    def finish(y=y, points=vertices, cells=faces):
+                    def finish(y=y, points=vertices, cells=faces, *, visible):
+                        if visible is not None:
+                            self.assertTrue(any(v is points and f is cells for v, f in visible))
                         built.append(y)
                         yield glsl.NATIVE_ROAD, points, cells, np.ones(4, dtype="f4")
 
