@@ -73,8 +73,11 @@ def body_optics(body, profiles):
     return profiles.get((body.water_class, body.source_id), DEFAULT_OPTICS)
 
 
-def water_contact(source, bodies, xy):
+def water_contact(source, bodies, xy, *, index=None):
     point = shapely.Point(xy)
+    if index is not None:
+        # Preserve plan order when overlapping surfaces tie in height.
+        bodies = [bodies[i] for i in np.sort(index.query(point))]
     contacts = [
         (float(body.heights(source, np.asarray(xy)[None])[0]), body)
         for body in bodies

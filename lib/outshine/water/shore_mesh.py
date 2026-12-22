@@ -20,16 +20,16 @@ from outshine.water.shore_grade import CONTACT_TOLERANCE_M
 WALL_WATERLINE_STATIONS_M = (0.0, 0.045, 0.10, 0.18, 0.27, 0.39, 0.54, 0.72, 0.95, 1.3, 2.0)
 
 
-def water_stage_contacts(bodies):
+def water_stage_contacts(bodies, *, index=None):
     """Find shared rims between caps with independently fitted stages."""
     if len(bodies) < 2:
         return {}
-    footprints = [body.footprint for body in bodies]
+    if index is None:
+        index = shapely.STRtree([body.footprint for body in bodies])
+    footprints = index.geometries
     contacts = {}
-    pairs = shapely.STRtree(footprints).query(footprints, predicate="intersects")
-    for i, j in pairs.T:
-        if i >= j:
-            continue
+    pairs = index.query(footprints, predicate="intersects")
+    for i, j in pairs[:, pairs[0] < pairs[1]].T:
         first, second = bodies[i], bodies[j]
         if first.control is not None and first.control is second.control:
             continue

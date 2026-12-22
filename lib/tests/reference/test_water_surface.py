@@ -1676,6 +1676,22 @@ class WaterSurfaceTests(TestCase):
         np.testing.assert_allclose(depth[seam], 1.2, atol=1e-8)
         self.assertTrue(seam.any())
 
+    def test_indexed_camera_contact_preserves_rims_holes_and_stage_priority(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.), datum=0.)
+        first = WaterBody(box(-8, -8, 8, 8).difference(box(-2, -2, 2, 2)), 3.)
+        second = WaterBody(box(4, -12, 16, 8), 3.)
+        high = WaterBody(box(8, 0, 9, 1), 5.)
+        bodies = (first, second, high)
+        for xy, expected in (
+            ((0., 0.), None), ((17., 0.), None), ((2., 0.), first),
+            ((6., 0.), first), ((8., 0.), high), ((10., 0.), second),
+        ):
+            # Force the opposite traversal order, including both equal-height bodies.
+            index = SimpleNamespace(query=lambda point: np.array([2, 1, 0]))
+            hit = water_contact(source, bodies, xy, index=index)
+            self.assertIs(hit[1] if hit else None, expected)
+            self.assertEqual(hit, water_contact(source, bodies, xy))
+
     def test_camera_contact_and_water_clarity_use_the_mapped_body(self):
         source = SimpleNamespace(
             lat=0.0, lon=0.0, metres=np.full(2, 111000.0), datum=0.0

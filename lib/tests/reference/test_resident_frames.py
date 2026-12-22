@@ -117,6 +117,34 @@ class ResidentFramesTest(unittest.TestCase):
         self.assertEqual(len(window.meshes), 1)
         self.assertEqual(len(next(iter(window.meshes.values()))[1]), 2)
 
+    def test_walking_queries_only_local_water_candidates(self):
+        import shapely
+        from outshine.world.scene import SceneView
+        from outshine.world.view import resident_eye
+
+        world = object.__new__(SceneView)
+        world.source = SimpleNamespace(datum=0.)
+        world.local = {}
+        world.eye_height_m = 1.5
+        world.submerged = None
+        world.coastal_stacks = ()
+        world.walkable_overlays = Mock(return_value=())
+        pond = SimpleNamespace(footprint=shapely.box(-1, -1, 1, 1), heights=lambda source, xy: [2.])
+        distant = SimpleNamespace(footprint=shapely.box(40, 40, 42, 42))
+        world.water_plan = (distant, pond)
+        index = world.water_index
+        with patch("shapely.STRtree", side_effect=AssertionError), patch(
+            "shapely.geometry.base.BaseGeometry.covers", autospec=True, return_value=True,
+        ) as covers:
+            place = {"id": "walk", "absolute_eye_m": 1.}
+            resident_eye(world, place, (2., 0.))
+            covers.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Entering water"):
+                resident_eye(world, place, (1., 0.))
+            covers.assert_called_once()
+            self.assertIs(covers.call_args.args[0], pond.footprint)
+            self.assertIs(world.water_index, index)
+
     def test_steps_follow_fitted_support_and_overlays(self):
         from outshine.world.view import resident_eye
 

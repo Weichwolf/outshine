@@ -1217,7 +1217,7 @@ class SceneView:
         if (relief_origin := place.get("terrain_relief_origin_east_north_m")) is not None:
             relief_anchor = locate_camera(
                 place | {"offset_east_north_m": relief_origin},
-                self.eye_height_m, self.source, self.water_plan,
+                self.eye_height_m, self.source, self.water_plan, water_index=self.water_index,
             )
         relief_centre = np.asarray(relief_anchor.xy)
         self.slab_lava = None
@@ -2478,6 +2478,7 @@ class SceneView:
             self.focal,
             LOCAL_RADIUS_M,
             self.water_plan,
+            water_index=self.water_index,
             crown_sites=crown_sites,
             sparse_stands=self.sparse_stands if crown_sites is not None else (),
             sparse_view_path=self.vegetation_detail_path,
@@ -3210,7 +3211,7 @@ class SceneView:
         return indexed_boundary_distance(trail) if trail is not None and not trail.is_empty else None
 
     @cached_property
-    def stone_water_index(self):
+    def water_index(self):
         return shapely.STRtree([body.footprint for body in self.water_plan])
 
     def stone_waters(self, points):
@@ -3219,7 +3220,7 @@ class SceneView:
             return ()
         xy = points[:, :2]
         bounds = shapely.box(*xy.min(axis=0), *xy.max(axis=0))
-        return tuple(self.water_plan[i] for i in np.sort(self.stone_water_index.query(bounds)))
+        return tuple(self.water_plan[i] for i in np.sort(self.water_index.query(bounds)))
 
     def stone_moss_on(self, name, points, faces, *, detached, wet_margin=None):
         moisture = self.ground_vegetation_prior.stone_moisture
