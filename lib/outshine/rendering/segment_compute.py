@@ -6,6 +6,7 @@ from functools import lru_cache
 import moderngl
 import numpy as np
 
+from outshine.geometry.polygons import simple_ring_kernel
 from outshine.geometry.segment_crossings import (
     point_distance_kernel,
     segment_grid,
@@ -30,7 +31,7 @@ def segment_compute(ctx):
             with ExitStack() as batch:
                 yield _build(ctx, program(), batch, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=3)
+        @lru_cache(maxsize=4)
         def part_program(name):
             return compute_program(ctx, resources, name)
 
@@ -52,9 +53,25 @@ def segment_compute(ctx):
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.frombuffer(result.read(), dtype="i4")
 
+        def simple_rings(xy, offsets):
+            count = len(offsets) - 1
+            with ExitStack() as batch:
+                for slot, data in enumerate((xy, offsets)):
+                    buffer = ctx.buffer(data=data)
+                    batch.callback(buffer.release)
+                    buffer.bind_to_storage_buffer(slot)
+                result = ctx.buffer(reserve=4 * count)
+                batch.callback(result.release)
+                result.bind_to_storage_buffer(2)
+                part_program("simple_rings.comp").run((count + 127) // 128)
+                ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                return np.frombuffer(result.read(), dtype="i4")
+
         def distances(points, xy, reach):
             return _point_distances(ctx, part_program("point_distances.comp"), points, xy, reach)
 
+        token = simple_ring_kernel.set(simple_rings)
+        resources.callback(simple_ring_kernel.reset, token)
         token = point_distance_kernel.set(distances)
         resources.callback(point_distance_kernel.reset, token)
         token = surface_part_kernel.set(classify)
