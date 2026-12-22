@@ -1,4 +1,4 @@
-"""Convex cut faces that need neither GEOS point objects nor triangulation."""
+"""Packed cut faces with known triangulations."""
 
 from dataclasses import dataclass
 
@@ -9,7 +9,7 @@ from outshine.geometry.point_grid import PointGrid
 
 
 def _scan(rings):
-    """Match the midpoint of the GEOS interior scan line on a convex ring."""
+    """Match the midpoint of the GEOS interior scan line on a single span."""
     x, y = rings.transpose(2, 1, 0).copy()
     mid = (y.max(axis=0) + y.min(axis=0)) / 2
     lo = np.where(y <= mid, y, -np.inf).max(axis=0)
@@ -23,6 +23,9 @@ def _scan(rings):
     end = np.where(cross, cut, -np.inf).max(axis=0)
     result = np.column_stack(((start + end) / 2, h))
     narrow = ~((start < end) & (lo < h) & (h < hi))
+    if len(y) >= 4:
+        # A concavity can split the scan line. Let GEOS choose the widest span.
+        narrow |= cross.sum(axis=0) != 2
     if narrow.any():
         result[narrow] = shapely.get_coordinates(shapely.point_on_surface(shapely.polygons(rings[narrow])))
     return result
@@ -52,7 +55,7 @@ def check_islands(batches, witnesses, polygons):
 
 @dataclass
 class CutSamples:
-    """Store contiguous triangles for convex cells and polygons for all other rows."""
+    """Store contiguous triangles for packed cells and polygons for all other rows."""
 
     points: np.ndarray
     polygons: np.ndarray
