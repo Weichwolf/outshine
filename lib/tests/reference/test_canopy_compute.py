@@ -275,13 +275,12 @@ class CanopyComputeTest(unittest.TestCase):
         self.assertIsNone(crown_grid_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
-    def test_crown_height_resolves_on_gpu_except_at_rounding_boundaries(self):
+    def test_crown_height_retries_only_overflowing_tiles(self):
         ctx = self.context()
         rng = np.random.default_rng(362)
         xy = rng.uniform(30., 180., (2048, 2))
         xy[0] = 1.5
         area = rng.uniform(0., 80., len(xy))
-        area[0] = 10000.  # Saturated opacity at the isolated first sample.
         height = rng.uniform(1., 40., len(xy))
         envelope = CrownPlan(xy, area).envelope(height, shapely.box(0., 0., 192., 192.))
         tile = np.s_[4:36, 4:36]
@@ -292,11 +291,15 @@ class CanopyComputeTest(unittest.TestCase):
             calls.append((kwargs.get("resolve", False), result is not None))
             return result
 
-        for level, expected_calls in (
-            (1., [(True, True)]),
-            (1. + 2.**-24, [(True, False), (False, True)]),
+        # One saturated crown fits the sparse retry buffer. A full tile
+        # of saturated crowns at the midpoint must use the dense fallback.
+        for affected, level, expected_calls in (
+            (1, 1., [(True, True)]),
+            (1, 1. + 2.**-24, [(True, True)]),
+            (len(xy), 1. + 2.**-24, [(True, False), (False, True)]),
         ):
-            height[0] = level
+            height[:affected] = level
+            area[:affected] = 10000.
             expected = envelope.height_grid(*tile, 2)
             calls.clear()
             with self.compute(ctx):
