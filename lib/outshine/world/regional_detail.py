@@ -282,15 +282,20 @@ def regional_pitched_roofs(
         overhangs=False,
     )
     batches = {}
+    panes = []
     for i, roof in roofs:
         finish = pitched_finish(props[owners[i]], polys[i], source)
         batches.setdefault(finish.field, []).append(roof.surface)
+        panes.extend(window.pane(roof.eave) for window in roof.windows)
         if len(roof.ends):
             batches.setdefault(names[owners[i]], []).append(roof.ends)
     result = []
     for material, chunks in batches.items():
         points = np.concatenate(chunks)
         result.append((str(material), points, np.arange(len(points)).reshape(-1, 3)))
+    if panes:
+        points = np.concatenate(panes)
+        result.append(("glass", points, np.arange(len(points)).reshape(-1, 4)))
     return result, eaves < tops, eaves
 
 

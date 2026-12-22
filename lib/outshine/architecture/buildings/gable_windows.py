@@ -29,6 +29,13 @@ class GableWindow:
     face: shapely.Polygon
     room_plan: shapely.Polygon | None
 
+    def pane(self, eave):
+        """Close the exact wall opening at shell scale without a reveal."""
+        left, sill, right, head = self.opening
+        _, axis, _ = edge_frame(self.a, self.b)
+        xy = self.a + np.array([left, right, right, left])[:, None] * axis
+        return np.column_stack((xy, np.array([sill, sill, head, head]) + eave))
+
 
 def fit_gable_window(footprint, a, b, crossing, plan, neighbours):
     width, tangent, normal = edge_frame(a, b)
