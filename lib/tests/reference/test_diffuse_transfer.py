@@ -45,6 +45,53 @@ class DiffuseTransferTest(unittest.TestCase):
             np.testing.assert_array_equal(image[(x >= 24) | (y >= 24), :3], 0)
             np.testing.assert_array_equal(image[..., 3], 1)
 
+    def test_filter_excludes_sky_and_outside_taps_at_both_scales(self):
+        from outshine.rendering import glsl
+        from scipy.ndimage import convolve
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        size = (7, 5)
+        y, x = np.indices(size[::-1])
+        sky = (x + 3 * y) % 5 == 2
+        light = np.zeros((*x.shape, 4), dtype="f4")
+        light[..., 3] = np.where(sky, 0., 1.)
+        normals = np.full((*x.shape, 3), (128, 0, 128), dtype="u1")
+        albedo = np.full((*x.shape, 4), 255, dtype="u1")
+        signal = np.zeros_like(light)
+        signal[..., 0] = np.where(sky, 100., x + y * 2.)
+
+        # Constant depth and normal reduce the filter to a masked B-spline.
+        expected = signal[..., 0]
+        for stride in (1, 2):
+            taps = np.zeros(4 * stride + 1)
+            taps[::stride] = [1, 4, 6, 4, 1]
+            kernel = np.outer(taps, taps)
+            weights = convolve((~sky).astype(float), kernel, mode="constant")
+            total = convolve(np.where(sky, 0., expected), kernel, mode="constant")
+            expected = np.where(sky, 0., total / weights)
+
+        with context as ctx, glsl.FrameBuffers(ctx) as buffers:
+            centre = (
+                buffers.own(ctx.texture(size, 4, light, dtype="f4")),
+                buffers.own(ctx.texture(size, 3, normals)),
+                buffers.own(ctx.texture(size, 4, albedo)),
+            )
+            transfer = buffers.own(ctx.texture(size, 4, signal, dtype="f4"))
+            scratch = buffers.own(ctx.texture(size, 4, dtype="f4"))
+            target = buffers.own(ctx.simple_framebuffer(size, components=4, dtype="f4"))
+            for hits in (None, buffers.diffuse_hits(*centre[:2])):
+                target.clear()
+                glsl.resolve_diffuse(
+                    ctx, target, centre, transfer, scratch, (0, 1, 0), (1, 0, 0), (0, 0, 1),
+                    buffers=buffers, hits=hits,
+                )
+                image = np.frombuffer(target.read(components=4, dtype="f4"), "f4").reshape(light.shape)
+                np.testing.assert_allclose(image[..., 0], expected, atol=3e-6)
+
     def test_rear_projection_keeps_the_eye_and_reverses_the_view(self):
         from types import SimpleNamespace
 
