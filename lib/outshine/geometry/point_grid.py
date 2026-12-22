@@ -99,6 +99,31 @@ def rectangle_coverage(size, lower, upper):
     return grid[:-1, :-1] > 0
 
 
+def _edge_boxes(cells, adjacent):
+    """Enclose long diagonals with short runs of cell rectangles."""
+    a, b = cells[:-1][adjacent], cells[1:][adjacent]
+    lower, upper = np.minimum(a, b), np.maximum(a, b)
+    span = upper - lower
+    long = span.min(axis=1) >= 4
+    if not long.any():
+        return lower, upper + 1
+    # Interpolate integer cell origins. Each actual endpoint lies less
+    # than one cell above its origin on each axis, as does every convex
+    # combination. Round outwards without reconstructing world positions.
+    steps = span[long].max(axis=1) // 3
+    if steps.sum() > 1 << 19:
+        return lower, upper + 1
+    owner = np.repeat(np.arange(len(steps)), steps)
+    first = np.arange(len(owner)) - (steps.cumsum() - steps)[owner]
+    delta = (b[long] - a[long])[owner]
+    count = steps[owner, None]
+    start = a[long][owner] * count + first[:, None] * delta
+    stop = start + delta
+    lo = np.minimum(start, stop) // count
+    hi = (np.maximum(start, stop) + count - 1) // count
+    return np.concatenate((lower[~long], lo)), np.concatenate((upper[~long], hi)) + 1
+
+
 class PolygonGrid:
     """Share a polygon test only across runs certified free of boundary segments."""
 
@@ -132,8 +157,7 @@ class PolygonGrid:
             return
         cells = np.column_stack(self._cells(vertices))
         adjacent = rings[:-1] == rings[1:]
-        lower = np.minimum(cells[:-1], cells[1:])[adjacent]
-        upper = np.maximum(cells[:-1], cells[1:])[adjacent] + 1
+        lower, upper = _edge_boxes(cells, adjacent)
         boundary = rectangle_coverage((self.side, self.side), lower, upper)
 
         # Every unmarked run lies on one side of every shell and hole.

@@ -570,6 +570,34 @@ class WoodlandSitesTest(unittest.TestCase):
         self.assertLess(cells, .6 * full_cells)
         np.testing.assert_array_equal(cropped, expected)
 
+    def test_dense_plant_window_reuses_interior_without_reviving_clipped_sites(self):
+        metres = np.array([111319.49, 111132.])
+        source = SimpleNamespace(lon=0., lat=0., metres=metres)
+        region = shapely.box(0, -240, 240, 0).difference(shapely.box(50, -90, 100, -20))
+        area = shapely.segmentize(region, 3.)
+        xy = np.random.default_rng(462).uniform((0., -240.), (240., 0.), (70000, 2))
+        xy[:4] = [[80., -20.], [240., -170.], [50., -90.], [80., -91.]]
+        marks = np.arange(3 * len(xy)).reshape(-1, 3)
+        centre = np.array([120., -120.])
+        tile = (14, 8192, 8192)
+        grid = plant_sites.PolygonGrid(area)
+        lat, lon = plant_sites.tile_geography([[0, 1], [1, 0]], 1, tile)
+        scale = np.array([111319.49 * np.cos(np.deg2rad(lat.mean())), 111132.0])
+        sw = np.array([lon[0], lat[0]])
+        positions = (xy / metres - sw) * scale
+        with (
+            patch.object(plant_sites, "PolygonGrid", return_value=grid),
+            patch.object(plant_sites, "_tile_batches", return_value=[(positions, marks)]),
+        ):
+            [(points, selected)] = tile_sites(
+                source, centre, 120., 11, tiles=[tile], density=2., cell_size=3, footprint=area,
+            )
+        self.assertIsNotNone(grid.table)
+        actual = (sw + positions / scale) * metres
+        keep = shapely.contains_xy(area, *actual.T) & (np.linalg.norm(actual - centre, axis=1) < 120.)
+        np.testing.assert_array_equal(points, actual[keep])
+        np.testing.assert_array_equal(selected, marks[keep])
+
     def test_dense_site_query_keeps_mapped_woodland_within_the_tile_budget(self):
         source = SimpleNamespace(
             lon=0.01095,

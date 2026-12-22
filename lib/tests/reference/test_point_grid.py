@@ -31,7 +31,11 @@ class PolygonGridTest(unittest.TestCase):
         x = np.linspace(-10, 15, 40000)
         y = 4 - (x + 10) * 24 / 25
         points = np.vstack((np.column_stack((x, y)), np.column_stack((x, y + .001))))
-        np.testing.assert_array_equal(PolygonGrid(coast).test(points), shapely.intersects_xy(coast, *points.T))
+        grid = PolygonGrid(coast)
+        np.testing.assert_array_equal(grid.test(points), shapely.intersects_xy(coast, *points.T))
+        # The two long diagonal segments span most of the bounding box.
+        # Exact queries should only be necessary in narrow bands along them.
+        self.assertLess(np.count_nonzero(grid.table == 0), grid.table.size // 10)
 
     def test_small_batches_collections_and_nonfinite_samples_use_exact_predicate(self):
         ring = shapely.segmentize(shapely.box(-10, -10, 10, 10), .5)
