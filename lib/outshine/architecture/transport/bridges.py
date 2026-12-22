@@ -365,19 +365,33 @@ def _guard_bars(meshes, polygon, start, end, height, side_mounted):
             )
 
 
-def _quad_posts(meshes, bases, height, depth):
-    """Emit the same caps and closed side rings as slab, in post order."""
-    count = len(bases)
-    caps = cap_coordinates(bases)
-    if len(caps) != 6 * count:
+def _guard_members(meshes, bases, top_at, depth):
+    """Batch simple seats in order. Keep split ends, holes and notches intact."""
+    quads = shapely.get_type_id(bases) == shapely.GeometryType.POLYGON
+    quads &= shapely.get_num_coordinates(bases) == 5
+    first = 0
+    for stop in np.append(np.flatnonzero(~quads), len(bases)):
+        if stop > first:
+            rows = slice(first, stop)
+            seats = shapely.orient_polygons(bases[rows])
+            caps = cap_coordinates(seats)
+            if len(caps) == 6 * len(seats):
+                _quad_members(meshes, seats, caps, partial(top_at, rows=rows), depth)
+                first = stop
         # A clipped ring can retain a repeated or collinear point.
-        for base in bases:
-            slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
-        return
+        for i in range(first, min(stop + 1, len(bases))):
+            for base in polygons(bases[i]):
+                slab(meshes, "bridge metal", base, lambda xy, i=i: top_at(xy, i), depth)
+        first = stop + 1
+
+
+def _quad_members(meshes, bases, caps, height, depth):
+    """Emit the same caps and closed side rings as slab, in member order."""
+    count = len(bases)
     caps = caps.reshape(count, 6, 2)
     rings = shapely.get_coordinates(bases).reshape(count, 5, 2)
-    xy = np.concatenate((caps, rings), axis=1).reshape(-1, 2)
-    top = np.column_stack((xy, height(xy) + 1.05)).reshape(count, 11, 3)
+    xy = np.concatenate((caps, rings), axis=1)
+    top = np.concatenate((xy, height(xy)[..., None]), axis=2)
     bottom = top - [0, 0, depth]
     vertices = np.concatenate((top[:, :6], bottom[:, :6], top[:, 6:], bottom[:, 6:]), axis=1)
     sides = np.arange(4)[:, None] + [12, 17, 13, 13, 17, 18]
@@ -386,30 +400,40 @@ def _quad_posts(meshes, bases, height, depth):
     meshes.add("bridge metal", vertices.reshape(-1, 3), indices.reshape(-1, 3))
 
 
+def _side_posts(polygon, positions, along, half):
+    seat = positions[:, None] + np.array([[-half], [half]]) * along[..., None, :]
+    outer = seat + half * (along[..., ::-1] * [1, -1])[..., None, :]
+    posts = shapely.polygons(np.concatenate((seat, outer[:, ::-1]), axis=1))
+    return shapely.difference(posts, polygon)
+
+
 def _guard_posts(
     meshes, polygon, positions, along, height, side_mounted, depth, *, half=GUARD_POST_HALF_WIDTH_M,
 ):
     if not len(positions):
         return
     if side_mounted:
-        seat = positions[:, None] + np.array([[-half], [half]]) * along
-        outer = seat + half * np.array([along[1], -along[0]])
-        posts = shapely.polygons(np.concatenate((seat, outer[:, ::-1]), axis=1))
-        posts = shapely.difference(posts, polygon)
+        posts = _side_posts(polygon, positions, along, half)
     else:
         x, y = positions.T
         posts = shapely.box(x - half, y - half, x + half, y + half)
-    # Retain the full clipped polygon path for notches, split seats and holes.
-    quads = shapely.get_type_id(posts) == shapely.GeometryType.POLYGON
-    quads &= shapely.get_num_coordinates(posts) == 5
-    first = 0
-    for stop in np.append(np.flatnonzero(~quads), len(posts)):
-        if stop > first:
-            _quad_posts(meshes, shapely.orient_polygons(posts[first:stop]), height, depth)
-        if stop < len(posts):
-            for base in polygons(posts[stop]):
-                slab(meshes, "bridge metal", base, lambda xy: height(xy) + 1.05, depth)
-        first = stop + 1
+
+    def top_at(xy, rows):
+        return height(xy.reshape(-1, 2)).reshape(xy.shape[:-1]) + 1.05
+
+    _guard_members(meshes, posts, top_at, depth)
+
+
+def _graded_members(meshes, xyz, tangent, grades, bases, owners, rises, depth):
+    # Each member follows its own segment, including at grade breaks.
+    def top_at(xy, rows):
+        ids = owners[rows]
+        start = xyz[ids]
+        offset = xy - start[..., None, :2]
+        along = (offset @ tangent[ids, :, None])[..., 0]
+        return start[..., 2, None] + along * grades[ids, None] + rises[rows, None]
+
+    _guard_members(meshes, bases, top_at, depth)
 
 
 def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
@@ -419,12 +443,16 @@ def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
         delta = np.diff(xyz, axis=0)
         length = np.linalg.norm(delta[:, :2], axis=1)
         tangent = delta[:, :2] / length[:, None]
-        heights = [
-            lambda xy, p=p, d=d, along=along: p[2] + (xy - p[:2]) @ along * d
-            for p, along, d in zip(xyz[:-1], tangent, delta[:, 2] / length, strict=True)
-        ]
-        for start, end, height in zip(xyz[:-1, :2], xyz[1:, :2], heights, strict=True):
-            _guard_bars(meshes, pavement, start, end, height, True)
+        grades = delta[:, 2] / length
+
+        draw = partial(_graded_members, meshes, xyz, tangent, grades)
+        edges = shapely.linestrings(np.stack((xyz[:-1, :2], xyz[1:, :2]), axis=1))
+        bars = shapely.buffer(edges, -GUARD_BAR_WIDTH_M, cap_style="flat", single_sided=True)
+        bars = shapely.difference(bars, pavement)
+        draw(
+            np.repeat(bars, 2), np.repeat(np.arange(len(bars)), 2),
+            np.tile([0.55, 1.05], len(bars)), 0.065,
+        )
         stations = np.r_[0, np.cumsum(length)]
         run_length = stations[-1]
         count = max(2, int(np.ceil(run_length / GUARD_POST_SPACING_M)) + 1)
@@ -442,25 +470,14 @@ def retaining_edge_guards(meshes, pavement, runs, *, infill=False):
             )
             members.append((balusters, 0.97, 0.010))
         for positions, depth, width in members:
-            owners = np.searchsorted(stations[1:], positions)
-            # Keep a common grade for each consecutive group on a straight segment.
-            boundaries = np.flatnonzero(np.diff(owners)) + 1
-            for first, stop in pairwise(np.r_[0, boundaries, len(owners)]):
-                if first == stop:
-                    continue
-                i = owners[first]
-                offsets = positions[first:stop] - stations[i]
-                xy = xyz[i, :2] + offsets[:, None] * tangent[i]
-                _guard_posts(
-                    meshes,
-                    pavement,
-                    xy,
-                    tangent[i],
-                    heights[i],
-                    True,
-                    depth,
-                    half=width,
-                )
+            # Bound temporary seat and cap arrays even on long, unbroken banks.
+            for first in range(0, len(positions), 1024):
+                batch = positions[first:first + 1024]
+                owners = np.searchsorted(stations[1:], batch)
+                offsets = batch - stations[owners]
+                xy = xyz[owners, :2] + offsets[:, None] * tangent[owners]
+                bases = _side_posts(pavement, xy, tangent[owners], width)
+                draw(bases, owners, np.full(len(owners), 1.05), depth)
 
 
 def edge_guards(

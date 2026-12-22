@@ -7,7 +7,14 @@ from outshine.architecture.transport.bridge_caps import (
     RoadCapJoints,
     road_cut_walls,
 )
-from outshine.architecture.transport.bridges import _guard_posts, slab
+from outshine.architecture.transport.bridges import (
+    GUARD_POST_HALF_WIDTH_M,
+    GUARD_POST_SPACING_M,
+    _guard_bars,
+    _guard_posts,
+    retaining_edge_guards,
+    slab,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers, add_polygon_cap
 from outshine.geometry.polygons import polygons
 from outshine.terrain.forest_roadside import clear_paved_approaches
@@ -15,6 +22,29 @@ from outshine.terrain.support_products import SupportProducts
 
 
 class GuardPostTests(unittest.TestCase):
+    def test_retaining_guards_keep_each_segments_grade_and_clipped_ends(self):
+        run = shapely.LineString([(0, 0, 2), (3, 0, 3), (3, 4, 1)])
+        pavement = shapely.union_all([
+            shapely.box(-1, 0, 3, 5),
+            shapely.box(1, -0.1, 1.2, 0.1),
+            shapely.box(2.9, 2, 3.015, 2.2),
+        ])
+        expected, actual = MeshBuffers(), MeshBuffers()
+        retaining_edge_guards(actual, pavement, [run])
+        half = GUARD_POST_HALF_WIDTH_M
+        stations = np.linspace(half, 7 - half, int(np.ceil(7 / GUARD_POST_SPACING_M)) + 1)
+        segments = [
+            (np.array([0., 0.]), np.array([1., 0.]), 0, 3, lambda xy: 2 + xy[:, 0] * (1 / 3)),
+            (np.array([3., 0.]), np.array([0., 1.]), 3, 7, lambda xy: 3 - xy[:, 1] * 0.5),
+        ]
+        for start, along, lo, hi, height in segments:
+            _guard_bars(expected, pavement, start, start + along * (hi - lo), height, True)
+        for start, along, lo, hi, height in segments:
+            offsets = stations[(stations > lo) & (stations <= hi)] - lo
+            _guard_posts(expected, pavement, start + offsets[:, None] * along, along, height, True, 1.21)
+        for got, want in zip(actual["bridge metal"], expected["bridge metal"], strict=True):
+            np.testing.assert_array_equal(got, want)
+
     def test_sloping_posts_preserve_caps_sides_and_clipped_seats_in_order(self):
         positions = np.column_stack((np.arange(9.), np.zeros(9)))
         along = np.array([1., 0.])
