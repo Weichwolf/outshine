@@ -19,6 +19,7 @@ from outshine.geometry.polygons import covered_samples, polygonal_area, simple_p
 from outshine.geometry.segment_crossings import (
     bounded_pairs,
     grid_distances,
+    line_segments,
     segment_clearance,
     segment_distance,
     segment_index,
@@ -570,6 +571,26 @@ def coast_feet(segments, points):
     )
 
 
+def _revetment_segments(contact, edge_index):
+    """Keep original subdivision stations wherever paving can reach the bank."""
+    if contact.geom_type not in ("LineString", "MultiLineString"):
+        return segment_index((shapely.segmentize(contact, 1.0),))[0].geometries
+    if contact.length >= 256:
+        edges = line_segments(contact)
+        pad = SHORE_REACH_M + CONTACT_TOLERANCE_M
+        lower = np.minimum(edges[:, 0], edges[:, 1]) - pad
+        upper = np.maximum(edges[:, 0], edges[:, 1]) + pad
+        boxes = shapely.box(*lower.T, *upper.T)
+        pairs = bounded_pairs(edge_index, boxes, 16 * len(edges))
+        if pairs is not None:
+            keep = np.zeros(len(edges), dtype=bool)
+            keep[pairs[0]] = True
+            if not keep.all():
+                contact = shapely.linestrings(edges[keep])
+    # Only the paving is searched. The bank needs no second spatial index.
+    return shapely.linestrings(line_segments(shapely.segmentize(contact, 1.0)))
+
+
 def paved_revetments(shore, source, decks, paving, ground):
     """Retain a bank where a fitted hard surface leaves too little dry run."""
     # A flowing or intermittent bank is eligible only beside a bridge.
@@ -596,8 +617,7 @@ def paved_revetments(shore, source, decks, paving, ground):
     shapely.prepare(paving)
     result = []
     for body, contact, lake in active:
-        index, _ = segment_index((shapely.segmentize(contact, 1.0),))
-        segments = index.geometries
+        segments = _revetment_segments(contact, edge_index)
         feet = shapely.line_interpolate_point(segments, 0.5, normalized=True)
         hits, edges = edge_index.query_nearest(
             feet, max_distance=SHORE_REACH_M, all_matches=False
