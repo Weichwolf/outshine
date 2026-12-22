@@ -690,6 +690,54 @@ def _tile_water(bodies, index, tile):
     return tuple(bodies[i] for i in np.sort(index.query(bounds)))
 
 
+def _wet_patch(vertices, triangles):
+    """Dissolve uncut water triangles on the conforming regional grid."""
+    if len(triangles) >= 128:
+        start = triangles.ravel().astype(np.int64, copy=False)
+        end = triangles[:, [1, 2, 0]].ravel()
+        keys = np.minimum(start, end) * len(vertices) + np.maximum(start, end)
+        order = keys.argsort()
+        shared = np.diff(keys[order]) == 0
+        rim = order[~(np.r_[False, shared] | np.r_[shared, False])]
+        if len(rim) <= len(triangles):
+            patch = _water_rings(vertices, start, end, rim)
+            if patch is not None and patch.is_valid:
+                return patch
+    # Small or fragmented patches and ambiguous junctions use the full coverage.
+    return shapely.coverage_union_all(shapely.polygons(vertices[triangles, :2]))
+
+
+def _water_rings(vertices, start, end, rim):
+    rim.sort()
+    # A run of exposed edges within a triangle is reversed as one chain.
+    adjacent = np.flatnonzero((np.diff(rim) == 1) & (rim[1:] % 3 != 0))
+    if np.any(np.diff(adjacent) == 1):  # Isolated triangle with all three edges exposed.
+        return None
+    rim[adjacent], rim[adjacent + 1] = rim[adjacent + 1], rim[adjacent]
+    # One incoming and one outgoing edge per vertex gives disjoint cycles.
+    links = dict(zip(start[rim].tolist(), end[rim].tolist()))
+    if len(links) != len(rim) or links.keys() != set(links.values()):
+        return None
+    rings = []
+    for first in tuple(links):
+        if first not in links:
+            continue
+        path = [first]
+        while path[-1] in links:
+            path.append(links.pop(path[-1]))
+        # Match the coverage union's winding and first exposed station. The
+        # starting vertex breaks ties in the constrained triangulation.
+        rings.append(shapely.LinearRing(vertices[path[::-1], :2]))
+    holes = shapely.is_ccw(rings)
+    if not len(rings) or holes[0]:
+        return None
+    if holes[1:].all():
+        return shapely.Polygon(rings[0], rings[1:])
+    if not holes.any():
+        return shapely.multipolygons(shapely.polygons(rings))
+    return None
+
+
 def tile_surface(
     source,
     receipt,
@@ -1081,7 +1129,7 @@ def tile_surface(
                 if vertices is terrain:
                     # Uncut wet faces share the original grid exactly. Remove
                     # its interior edges while preserving the cut patch's rim.
-                    patch = shapely.coverage_union_all(shapely.polygons(vertices[triangles, :2]))
+                    patch = _wet_patch(vertices, triangles)
                     surface = cap_mesh(patch, partial(body.heights, source))
                 else:
                     edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
