@@ -89,6 +89,7 @@ from outshine.water.navigation import navigation_axes
 STAIR_SOFFIT_THICKNESS = 0.40
 SOFFIT_EDGE_MARGIN = 0.22
 ROAD_GUARD_SHOULDER_M = 0.26
+GUARD_CONTACT_M = 2e-6
 GUARD_INSET_M = 0.08
 GUARD_BAR_WIDTH_M = 0.032
 GUARD_POST_HALF_WIDTH_M = 0.036
@@ -244,11 +245,37 @@ def slab(
         meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 
 
+def _guard_water(water):
+    """Select whole water polygons before buffering a deck's transverse edges."""
+    if (
+        not isinstance(water, shapely.MultiPolygon) or len(water.geoms) < 16
+        or shapely.get_precision(water)
+    ):
+        return lambda deck: water
+    parts = shapely.get_parts(water)
+    index = shapely.STRtree(parts)
+
+    def nearby(deck):
+        # Include just-outside contacts and retain source order and holes.
+        if shapely.get_precision(deck):
+            return water
+        west, south, east, north = deck.bounds
+        pad = 2 * GUARD_CONTACT_M
+        rows = index.query(shapely.box(west - pad, south - pad, east + pad, north + pad))
+        if not len(rows):
+            return None
+        return parts[rows[0]] if len(rows) == 1 else shapely.multipolygons(parts[np.sort(rows)])
+
+    return nearby
+
+
 def guard_segments(polygon, direction, access, water, *, carriageway=None):
-    openings = shapely.union_all(access).buffer(2e-6)
-    wet = water.difference(polygon).buffer(2e-6) if water is not None else None
-    if wet is not None and carriageway is not None:
-        wet = wet.difference(carriageway.buffer(2e-6))
+    openings = shapely.union_all(access).buffer(GUARD_CONTACT_M)
+    wet = None
+    if direction is not None and water is not None:
+        wet = water.difference(polygon).buffer(GUARD_CONTACT_M)
+        if carriageway is not None:
+            wet = wet.difference(carriageway.buffer(GUARD_CONTACT_M))
     for ring in [polygon.exterior, *polygon.interiors]:
         rails = shapely.linestrings(list(pairwise(ring.coords)))
         if not openings.is_empty:
@@ -1638,6 +1665,7 @@ def draw_water_crossings(
     deck_faces=None,
 ):
     bearing = height if footing_height is None else footing_height
+    guard_water = None
     covered = defaultdict(list)
     for crossing in crossings:
         footprint, span = crossing.footprint, crossing.span
@@ -1689,11 +1717,14 @@ def draw_water_crossings(
             )
             if limits is not None:
                 guard_outline = guard_outline.intersection(limits)
+        if guard_water is None:
+            guard_water = _guard_water(water)
+        nearby_water = guard_water(guard_outline)
         stone_guards = (
             crossing.stone_balustrade
             and crossing.steps is not None
             and _stone_edge_guards(
-                meshes, guard_outline, span, crossing.steps, access, water, pavement
+                meshes, guard_outline, span, crossing.steps, access, nearby_water, pavement
             )
         )
         if not stone_guards:
@@ -1702,7 +1733,7 @@ def draw_water_crossings(
                 guard_outline,
                 span,
                 access,
-                water=water if guard_outline is footprint else None,
+                water=nearby_water if guard_outline is footprint else None,
                 carriageway=pavement,
                 steps=crossing.steps,
                 all_edges=limits is not None,

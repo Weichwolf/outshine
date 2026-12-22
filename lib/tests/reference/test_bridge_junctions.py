@@ -28,6 +28,7 @@ from outshine.architecture.transport.bridge_junctions import (
 from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
     WaterCrossing,
+    _guard_water,
     draw_water_crossings,
     guard_segments,
     pier_footprints,
@@ -2599,6 +2600,26 @@ class BridgeJunctionTest(unittest.TestCase):
         heights = pavement(np.c_[x.ravel(), y.ravel()]).reshape(x.shape)
         self.assertTrue(np.isfinite(heights).all())
         self.assertLessEqual(np.max(np.abs(np.diff(heights))) / 0.05, 0.171)
+
+    def test_guard_water_keeps_holes_near_contacts_and_input_order(self):
+        deck = box(-10, -4, 10, 4)
+        east = box(10.000001, -2, 12, 2)
+        west = box(-15, -7, -5, 7).difference(box(-11, -1, -9, 1))
+        remote = [box(x, 0, x + 1, 1) for x in range(30, 64, 2)]
+        water = shapely.MultiPolygon([east, *remote, west])
+        select = _guard_water(water)
+        nearby = select(deck)
+        self.assertEqual(list(nearby.geoms), [east, west])
+        self.assertIsNone(select(box(0, 30, 2, 32)))
+        self.assertEqual(select(remote[0]), remote[0])
+        self.assertIs(select(shapely.set_precision(deck, .1)), water)
+        fixed = shapely.set_precision(water, .1)
+        self.assertIs(_guard_water(fixed)(deck), fixed)
+        for lane in (None, box(-11, -1.5, 11, 1.5)):
+            def rails(area, lane=lane):
+                return list(guard_segments(deck, (1, 0), (), area, carriageway=lane))
+
+            self.assertEqual(rails(nearby), rails(water))
 
     def test_wet_transverse_deck_edge_keeps_the_mapped_gate_open(self):
         deck = shapely.orient_polygons(box(-10, -4, 10, 4))
