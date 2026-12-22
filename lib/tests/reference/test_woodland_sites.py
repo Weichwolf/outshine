@@ -21,6 +21,7 @@ from outshine.vegetation.woodland_habitat import (
 from outshine.vegetation.woodland_placement import (
     _nearby_pavement,
     _pavement_hits,
+    _StemIndex,
     habitat,
     woodland_stem_filter,
     woodland_surface_reservations,
@@ -306,6 +307,30 @@ class WoodlandSitesTest(unittest.TestCase):
         np.testing.assert_array_equal(keep, [False, True, True])
         strips.assert_called_once()
         self.assertEqual(list(strips.call_args.args[0][0].geoms), list(axes.geoms)[:3])
+
+    def test_offset_candidates_keep_boundary_and_snapped_shapes(self):
+        sites = _StemIndex(np.array([[1.6, .5], [5., .5], [10.9, .5]]))
+        keep = np.array([True, False, True])
+        shapes = shapely.box([0, 4, 9, 20], 0, [1, 5, 10, 21], 1)
+        shapes[2] = shapely.set_precision(shapes[2], 1.)
+        self.assertEqual(list(sites.nearby(shapes, .6, keep)), list(shapes[[0, 2]]))
+        with patch.object(sites, "pairs", return_value=None):
+            self.assertIs(sites.nearby(shapes, .6, keep), shapes)
+
+    def test_stem_grid_matches_exact_water_and_paved_offsets(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        features = [
+            ("water", shapely.Polygon([(0, 0), (3, 3), (3, 0), (0, 3)]), {}),
+            ("transportation", shapely.box(-5, -4, -2, 2), {"class": "primary", "width": 8}),
+            ("water", shapely.box(40, 40, 41, 41), {}),
+        ]
+        xy = np.mgrid[-10:10:.1, -10:10:.1].reshape(2, -1).T
+        offsets = [
+            *woodland_surface_reservations(features, stems=True),
+            *woodland_route_reservations(woods, features),
+        ]
+        expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
     def test_batched_stem_offsets_match_individual_water_and_route_edges(self):
         woods = shapely.box(-1000, -100, 1000, 100)
