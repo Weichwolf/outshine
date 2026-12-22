@@ -3011,13 +3011,17 @@ def draw_snow(ctx, world, matrix, radiance, seed):
 
 
 @contextmanager
-def prepared_frames(ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True):
+def prepared_frames(ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True, stages=None):
     """Keep fitted scene geometry resident for turns and local camera steps."""
     with ExitStack() as resources:
-        yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources)
+        yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages)
 
 
-def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources):
+def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages):
+    def finish_stage(name):
+        if stages is not None:
+            stages.finish(name)
+
     def keep_background(draw, release):
         nonlocal redraw
         redraw = draw
@@ -3262,6 +3266,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     draws = []
     deferred_floor = {}
     deferred_tracks, tracks = {}, {}
+    finish_stage("sky_and_programs")
     for n, v, f, blend, rain, normals in world.take_surface_draws(
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
     ):
@@ -3282,8 +3287,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
+    finish_stage("surface_meshes_and_upload")
     for name, vertices, faces, placements in world.understory_batches():
         draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
+    finish_stage("understory_and_upload")
     view_parts = {}
     skylight_foliage = {}
     probe_families = {}
@@ -3314,6 +3321,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
             for n, (v, f) in meshes.items()
         )
+    finish_stage("woody_and_aquatic_plants_and_upload")
     pending = {id(draws[i]): build for i, build in deferred_floor.items()}
     deferred_floor.clear()
     draws = [batch for batch in draws if batch is not None]
@@ -3367,6 +3375,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         include_horizon, regional_window = cover_demand(ctx, prog, target, draws, *views, hidden=hidden)
     bind_visible_floor(ctx, prog, draws, pending, hidden)
     pending.clear()
+    finish_stage("visibility_and_deferred_surfaces")
     horizon_cover = world.build_terrain_cover(include_horizon=include_horizon, regional_window=regional_window)
     reserved = horizon_cover.reserved_size
     terrain_maps = {
@@ -3499,6 +3508,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if prog["hasBasalSward"].value:
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))
+    finish_stage("cover_and_material_maps")
     surface_atlas, atlas_layout = upload_surface_atlas(
         ctx, prog,
         {
@@ -3933,20 +3943,23 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         }
         return display, metrics
 
+    finish_stage("atlas_and_pass_setup")
     return draw_frame
 
 
 def render(
     ctx, world, place, config, output, *,
-    prepare_seconds, sky_dir=None, linear=False, street_sky=False,
+    prepare_seconds, sky_dir=None, linear=False, street_sky=False, stages=None,
 ):
     start = perf_counter()
     response = daylight_weight(world.sun[2])
     sky_path = environment_path(sky_dir, place) if sky_dir is not None else None
     with prepared_frames(
-        ctx, world, place, config, sky_dir=sky_dir, street_sky=street_sky, rotating=False,
+        ctx, world, place, config, sky_dir=sky_dir, street_sky=street_sky, rotating=False, stages=stages,
     ) as draw:
         target, metrics = draw(world.look)
+        if stages is not None:
+            stages.finish("draw")
         save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev, daylight=response)
     parameters = render_parameters(
         world, place, config,
@@ -3964,6 +3977,9 @@ def render(
             world.exposure_ev + DISPLAY_EXPOSURE_EV, lookup=True, daylight=response
         )
     record_render(output, parameters, linear=linear)
+    if stages is not None:
+        stages.finish("readback_and_export")
+        metrics["host_stages"] = stages.values
     metrics["build_and_npy_s" if linear else "build_and_png_s"] = round(
         prepare_seconds + perf_counter() - start, 2
     )
