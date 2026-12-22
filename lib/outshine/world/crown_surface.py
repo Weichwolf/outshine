@@ -161,13 +161,19 @@ class CrownSurface:
                 return zip(vertices, prior + blend * delta, strict=True)
         return dict.fromkeys(vertices).items()
 
-    def fit(self, tile, patch):
-        result = patch.target.copy()
-        changed = result != patch.prior
+    def fit(self, tile, patch, indices=None):
+        changed = patch.target != patch.prior
         border = np.zeros_like(changed)
         border[[0, -1], :] = changed[[0, -1], :]
         border[:, [0, -1]] = changed[:, [0, -1]]
         nodes = set(np.flatnonzero(border)) | patch.incidence.keys()
+        # Only start searches at requested samples. Each search still follows
+        # every coupled constraint, including those on neighbouring tiles.
+        if indices is not None:
+            nodes = nodes.intersection(indices.ravel())
+            if not nodes:
+                return patch.target.ravel()[indices]
+        result = patch.target.copy()
         for index in sorted(nodes):
             vertex = self._vertex(tile, int(index))
             if vertex not in self.heights:
@@ -178,4 +184,4 @@ class CrownSurface:
                     self.heights.update(dict.fromkeys(trials))
             height = self.heights[vertex]
             result.flat[index] = patch.prior.flat[index] if height is None else height
-        return result
+        return result if indices is None else result.ravel()[indices]

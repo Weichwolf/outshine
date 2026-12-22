@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.crown_constraints import CrownConstraints
 from outshine.architecture.transport.grade_constraints import (
     ROAD_CROSSFALL_LIMIT,
     corridor_faces,
@@ -54,9 +55,11 @@ from outshine.terrain.lattice import (
     terrain_grid,
     terrain_height,
 )
+from outshine.world.crown_surface import CrownPatch
 from outshine.world.mesh import assemble
 from outshine.world.road_terrain import (
     RoadTerrain,
+    _geography,
     _reservations,
     metres_at,
     terrain_tiles,
@@ -105,6 +108,39 @@ class AxialGradeTest(unittest.TestCase):
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_grid_and_foundations_leave_unrelated_seams_until_requested(self):
+        tile = (16, 32768, 32768)
+        longitude, latitude = _geography(tile)
+        mid = len(latitude) // 2
+        lon, lat = longitude[mid], latitude[mid]
+        metres = metres_at(lat)
+        project = partial(local_metric, origin=(lon, lat), metres=metres)
+        terrain = RoadTerrain(SimpleNamespace(
+            lon=lon, lat=lat, metres=metres, datum=0., metric=project,
+        ), {})
+        prior = np.zeros((len(latitude), len(longitude)))
+        target = prior.copy()
+        target[mid, [0, mid]] = 1.
+        node = mid * len(longitude) + mid
+        constraints = CrownConstraints(
+            np.array([[node - 1, node, node + 1]]), np.array([[0., 1., 0.]]),
+            np.array([-.25]), np.array([.25]),
+        )
+        patch_data = longitude, latitude, CrownPatch(prior, target, constraints)
+
+        with patch.object(terrain, "_prepare_tile", side_effect=lambda key: patch_data if key == tile else None) as build:
+            points = np.array([[0., 0.], [1., -1.], [-2., 1.]])
+            heights = terrain.ground_height(points)
+            vertices, _ = terrain.grid(25)
+            self.assertAlmostEqual(heights[0], .25)
+            np.testing.assert_allclose(heights, terrain_height(vertices, points), atol=1e-10)
+            build.assert_called_once_with(tile)
+            # A later full request must still check the missing west neighbour.
+            whole = terrain._tile(tile).height
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(whole[mid, 0], 0.)
+            self.assertEqual(whole[mid, mid], heights[0])
+
     def test_corridor_keeps_tangencies_and_reuses_only_matching_mesh_contacts(self):
         axis = np.arange(9) + 1e7
         vertices, quads = lattice(axis, axis, np.zeros((9, 9)))
