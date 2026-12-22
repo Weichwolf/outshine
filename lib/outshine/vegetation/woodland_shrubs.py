@@ -6,10 +6,10 @@ from functools import cache, partial
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import combine_meshes
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
-from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.axis_surface import axis_mesh_batch
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.template_cache import template_meshes
 from outshine.vegetation.woodland_leaves import grouped_blades
@@ -105,30 +105,38 @@ def _prototype_meshes(plan, leaves, detailed):
     return shrub_mesh(plan, "shrub wood", leaves, leaf_mesh=leaf)[0]
 
 
+def _wood_parts(rows, first, stop, segments, sides):
+    """Sweep matching tubes together, keeping canonical branch order."""
+    for start in range(first, stop, 128):
+        ids = slice(start, min(start + 128, stop))
+        dimensions = np.column_stack((
+            rows["axis_lengths"][ids], rows["axis_bends"][ids], rows["axis_radii"][ids],
+        ))
+        part = axis_mesh_batch(dimensions, segments, sides)
+        vertices = part["vertices"] @ rows["axis_frames"][ids].transpose(0, 2, 1)
+        vertices += rows["axis_origins"][ids, None, :]
+        offsets = np.arange(len(vertices)) * vertices.shape[1]
+        faces = part["faces"] + offsets[:, None, None]
+        yield vertices.reshape(-1, 3), faces.reshape(-1, 3)
+
+
 def shrub_mesh(
     plan, bark, foliage, blade_segments=3, *,
     leaf_mesh=None, leaf_group=0, leaf_area_ratio=1.0, wood_orders=None,
     leaf_parent_levels=1, split_leaf_normals=False,
 ):
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
-    meshes = MeshBuffers()
-    if wood_orders is not None:
-        orders = (rows["axis_paths"] >= 0).sum(axis=1)
-        axes = np.flatnonzero(orders < wood_orders)
-    elif leaf_group:
-        axes = np.flatnonzero(rows["axis_parent_ids"] <= 0)
+    # Canonical tables list the trunk, limbs and higher orders consecutively.
+    if wood_orders is None:
+        stop = split = sum(plan.axis_counts[:2] if leaf_group else plan.axis_counts)
     else:
-        axes = range(len(rows["axis_ids"]))
-    for index in axes:
-        origin = rows["axis_origins"][index]
-        length, bend = rows["axis_lengths"][index], rows["axis_bends"][index]
-        segments = 6 if index == 0 else 3
-        sides = 5
-        if wood_orders is not None and orders[index] >= 2:
-            segments, sides = 2, 3
-        part = axis_mesh(length, bend, *rows["axis_radii"][index], segments, sides)
-        vertices = part["vertices"] @ rows["axis_frames"][index].T + origin
-        meshes.add(bark, vertices, part["faces"])
+        stop = sum(plan.axis_counts[:max(0, wood_orders)])
+        split = min(stop, sum(plan.axis_counts[:2]))
+    wood = [
+        *_wood_parts(rows, 0, min(1, stop), 6, 5),
+        *_wood_parts(rows, 1, split, 3, 5),
+        *_wood_parts(rows, split, stop, 2, 3),
+    ]
     if leaf_group:
         areas = leaf_area_ratio * np.array([blade.area() for blade in plan.blades])
         vertices, faces = grouped_blades(
@@ -144,8 +152,12 @@ def shrub_mesh(
         offsets = np.arange(len(leaves)) * leaves.shape[1]
         vertices = leaves.reshape(-1, 3)
         faces = (leaf["faces"] + offsets[:, None, None]).reshape(-1, 3)
-    meshes.add(foliage, vertices, faces)
-    products = {name: tuple(map(np.asarray, mesh)) for name, mesh in meshes.items()}
+    leaves = vertices, faces.astype(np.intp, copy=False)
+    if bark == foliage:
+        products = {bark: combine_meshes([*wood, leaves])}
+    else:
+        products = {bark: combine_meshes(wood)} if wood else {}
+        products[foliage] = leaves
     return products, _reach(products)
 
 

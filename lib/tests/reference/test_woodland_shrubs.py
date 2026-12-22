@@ -1,21 +1,56 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.mesh_buffers import combine_meshes
+from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.maireana.pyramidata import FOLIAGE, black_bluebush
 from outshine.vegetation.understory import fern, woodland_cover
 from outshine.vegetation.woodland_shrubs import (
     prototype,
     shrub_batches,
+    shrub_mesh,
     shrub_plan,
     woodland_shrubs,
 )
 
 
 class WoodlandShrubsTest(unittest.TestCase):
+    def test_shoot_batches_keep_individual_axis_geometry_and_order(self):
+        plan = shrub_plan(False, 0)
+        stem, limbs, shoots = plan.levels
+        # The last seven of 135 shoots start a second tube batch.
+        plan = replace(plan, levels=(stem, limbs, replace(shoots, branches=15)))
+        rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
+        parts = []
+        for i, path in enumerate(rows["axis_paths"]):
+            order = np.count_nonzero(path >= 0)
+            segments, sides = ((6, 5), (3, 5), (2, 3))[order]
+            tube = axis_mesh(
+                rows["axis_lengths"][i], rows["axis_bends"][i], *rows["axis_radii"][i], segments, sides,
+            )
+            vertices = tube["vertices"] @ rows["axis_frames"][i].T + rows["axis_origins"][i]
+            parts.append((vertices, tube["faces"]))
+        meshes, _ = shrub_mesh(plan, "wood", "leaf", wood_orders=3)
+        for actual, expected in zip(meshes["wood"], combine_meshes(parts), strict=True):
+            np.testing.assert_array_equal(actual, expected, strict=True)
+
+    def test_grouped_shrub_keeps_limbs_unless_wood_is_explicitly_omitted(self):
+        plan = shrub_plan(True, 1)
+        coarse, _ = shrub_mesh(plan, "wood", "leaf", leaf_group=16)
+        explicit, _ = shrub_mesh(plan, "wood", "leaf", leaf_group=16, wood_orders=2)
+        bare, _ = shrub_mesh(plan, "wood", "leaf", leaf_group=16, wood_orders=0)
+        self.assertEqual(list(bare), ["leaf"])
+        for name, mesh in coarse.items():
+            for actual, expected in zip(mesh, explicit[name], strict=True):
+                np.testing.assert_array_equal(actual, expected, strict=True)
+        for actual, expected in zip(bare["leaf"], coarse["leaf"], strict=True):
+            np.testing.assert_array_equal(actual, expected, strict=True)
+
     def test_shrub_refinement_keeps_the_same_shoots_and_leaf_nodes(self):
         for sapling in (False, True):
             for form in (False, True):
