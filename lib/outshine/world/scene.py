@@ -2265,18 +2265,27 @@ class SceneView:
             if draw.normals is None and len(draw.vertices) > 4 * draw.faces.size:
                 vertices, faces = compact_mesh(draw.vertices, draw.faces)
                 draws[i] = draw = draw._replace(vertices=vertices, faces=faces)
-            patches[i] = draw.vertices[:, :2]
+            xy = draw.vertices[:, :2]
+            if deferred_floor is not None and len(draw.faces):
+                deferred_floor[i] = draw.material, xy
+            else:
+                patches[i] = xy
         sampled = small_surface_weights(self.source, patches, substrate, self.open_ground_habitat) if patches else {}
         for i, draw in enumerate(draws):
-            if deferred_floor is not None and i in patches and i not in sampled and len(draw.faces):
+            if deferred_floor is not None and i in deferred_floor:
                 # The shared floor always uses the same three-channel material.
                 # Its blend affects colour only, so a depth pass can precede sampling.
-                deferred_floor[i] = partial(
-                    self._substrate_weights, draw.material, patches[i], substrate, True, None,
-                )
                 yield draw._replace(material=SUBSTRATE_SURFACES["ground"])
             else:
                 yield self.inferred_substrate_draw(draw, substrate, shared_floor=True, weights=sampled.get(i))
+
+    def visible_floor_weights(self, visible):
+        """Batch small patches after all colour views have selected their receivers."""
+        patches = {i: xy for i, (_, xy) in visible.items()}
+        substrate = self.natural_substrate
+        sampled = small_surface_weights(self.source, patches, substrate, self.open_ground_habitat)
+        for i, (material, xy) in visible.items():
+            yield i, self._substrate_weights(material, xy, substrate, True, sampled.get(i))
 
     def inferred_substrate_draw(self, draw, substrate, *, shared_floor=False, weights=None):
         if draw.material not in SUBSTRATE_SURFACES or draw.blend is not None:
