@@ -8,6 +8,39 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_shared_tree_geometry_keeps_separate_placements_and_attributes(self):
+        from outshine.rendering.glsl import upload
+
+        ctx = Mock()
+        ctx.buffer.side_effect = lambda data: Mock(size=data.nbytes)
+        ctx.vertex_array.side_effect = lambda *args: Mock()
+        templates = {}
+        vertices = np.array([[0., 0., 0.], [2., 0., 0.], [0., 2., 4.]])
+        faces = np.array([[0, 1, 2]])
+
+        def tree(x, indices):
+            return upload(
+                ctx, None, "foliage", vertices, indices, [(x, 0, 0, 0, 1), (x, 3, 0, 0, 1)],
+                ground_blend=np.full(3, x), templates=templates,
+            )
+
+        first, second = tree(0, faces), tree(5, faces)
+        self.assertIs(first.points, second.points)
+        self.assertIs(first.indices, second.indices)
+        self.assertIsNot(first.instances, second.instances)
+        self.assertIsNot(first.vertex_buffers[0], second.vertex_buffers[0])
+        np.testing.assert_allclose(second.spheres[:, 0], first.spheres[:, 0] + 5)
+        other = tree(1, faces[:, ::-1])
+        self.assertIsNot(first.indices, other.indices)
+        second.release()
+        second.instances.release.assert_called_once()
+        second.vertex_buffers[0].release.assert_called_once()
+        first.points.release.assert_not_called()
+        first.release()
+        other.release()
+        first.points.release.assert_called_once()
+        first.indices.release.assert_called_once()
+
     def test_probe_crown_borrows_geometry_but_keeps_placement_and_refits_bounds(self):
         from outshine.rendering import glsl
 

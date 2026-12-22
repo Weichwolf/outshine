@@ -4,6 +4,7 @@ import dataclasses
 import json
 import re
 import struct
+import weakref
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from itertools import chain, compress
@@ -731,6 +732,7 @@ class DrawBatch:
     world_detail: bool = False
     fixed_box: np.ndarray | None = None
     sky_bounds: np.ndarray | None = None
+    borrowed_geometry: bool = False
 
     # Depth probes and colour passes share a projection. Own the compact
     # instance buffers only for this mesh and the life of this frame.
@@ -752,8 +754,9 @@ class DrawBatch:
     def release(self):
         self.release_views()
         self.vao.release()
-        self.points.release()
-        self.indices.release()
+        if not self.borrowed_geometry:
+            self.points.release()
+            self.indices.release()
         self.instances.release()
         for buffer in self.vertex_buffers:
             buffer.release()
@@ -883,7 +886,20 @@ def upload(
     pavement_response=PAVEMENT_DRY,
     shading_normals=None,
     world_detail=False,
+    templates=None,
 ):
+    # Woodland batches can share immutable crown arrays across stem variants
+    # and sky passes. Verify identity without retaining the source geometry.
+    shared = None
+    if templates is not None and isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray):
+        key = id(vertices), id(faces)
+        saved = templates.get(key)
+        if saved is not None and saved[0]() is vertices and saved[1]() is faces:
+            shared = saved[2]
+        else:
+            source = weakref.ref(vertices), weakref.ref(faces)
+    else:
+        templates = None
     faces = np.asarray(faces, dtype="i4")
     if not faces.size:
         return
@@ -891,8 +907,13 @@ def upload(
         faces = terrain_triangles(faces)
     vertices = np.asarray(vertices, dtype="f4")
     placements = np.asarray(placements, dtype="f4")
-    points = ctx.buffer(np.ascontiguousarray(vertices))
-    idx = ctx.buffer(np.ascontiguousarray(faces))
+    if shared is None:
+        points = ctx.buffer(np.ascontiguousarray(vertices))
+        idx = ctx.buffer(np.ascontiguousarray(faces))
+        if templates is not None:
+            templates[key] = (*source, (points, idx))
+    else:
+        points, idx = shared
     instances = ctx.buffer(np.ascontiguousarray(placements))
     attributes = []
     if ground_blend is not None:
@@ -952,6 +973,7 @@ def upload(
         world_detail,
         fixed_box,
         sky_bounds(vertices, faces, placements, bounds),
+        borrowed_geometry=shared is not None,
     )
 
 
@@ -3298,21 +3320,25 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     view_parts = {}
     skylight_foliage = {}
     probe_families = {}
+    templates = {}
     for _, group, meshes, plants in world.woody_plants(config["seed"], skylight=allow_skylight):
         grouped = getattr(meshes, "skylight_foliage", None) if allow_skylight else None
         family = getattr(meshes, "probe_family", None) if rotating else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
-            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
+            batch = upload(
+                ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name), templates=templates,
+            )
             draws.append(batch)
             if rotating and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
                 view_parts[id(batch)] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
-                caster = upload(ctx, prog, name, *grouped[1], plants)
+                caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
             if batch is not None and family is not None and (name == "foliage" or name.endswith(" bark")):
                 probe_families.setdefault((family, name), []).append((group, batch, vertices))
+    templates.clear()
     probe_trees = _probe_tree_meshes(ctx, prog, resources, probe_families)
     probe_families.clear()
     crown_sites = world.rendered_crown_sites
@@ -3646,8 +3672,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             texture.release()
 
     mesh_bytes = sum(
-        buffer.size for batch in chain(draws, skylight_foliage.values())
-        for buffer in (batch.points, batch.indices, batch.instances, *batch.vertex_buffers)
+        batch.instances.size + sum(buffer.size for buffer in batch.vertex_buffers)
+        + (0 if batch.borrowed_geometry else batch.points.size + batch.indices.size)
+        for batch in chain(draws, skylight_foliage.values())
     )
 
     if rotating:
