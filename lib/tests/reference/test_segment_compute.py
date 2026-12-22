@@ -637,6 +637,21 @@ class SegmentComputeTest(unittest.TestCase):
                 np.testing.assert_array_equal(fit(a, b, parent, low, ground), low)
                 retry.assert_called_once()
 
+    def test_smaller_grid_retains_its_own_link_limit(self):
+        x = np.arange(512, dtype=float)
+        vertical = np.column_stack((x, x * 0, x, x * 0 + 1))
+        across = np.array([[-1., .5, 512., .5]])
+        with self.compute(self.context()):
+            with segment_grid.get()(vertical) as search:
+                self.assertEqual(len(search(across)[0]), len(x))
+            # Each diagonal occupies 25 cells in a 5 x 5 grid. The link
+            # budget is 24 per segment even after a larger allocation.
+            diagonal = np.tile([0., 0., 1., 1.], (100, 1))
+            with segment_grid.get()(diagonal) as search:
+                self.assertIsNone(search(across))
+            with segment_grid.get()(vertical[:32]) as search:
+                np.testing.assert_array_equal(np.sort(search(across)[1]), np.arange(32))
+
     def test_overloaded_grid_discards_partial_results(self):
         lines = np.tile([[-10., -10.], [10., 10.]], (1024, 1, 1))
         faces = np.tile([[0., 0.], [1., 0.], [0., 1.]], (8192, 1, 1))

@@ -18,11 +18,21 @@ from outshine.rendering.compute import compute_program, supports_compute
 
 
 @contextmanager
-def _buffers(ctx):
-    """Release every storage buffer when its query or grid leaves scope."""
+def _buffers(ctx, scratch=None):
+    """Keep uploads local and optionally reuse the grid link and match stores."""
     with ExitStack() as batch:
-        def bind(slot, **kwargs):
-            buffer = ctx.buffer(**kwargs)
+        def bind(slot, *, data=None, reserve=0):
+            if scratch is not None and 0 < reserve <= 16 << 20:
+                buffer = scratch.get(slot)
+                if buffer is None or buffer.size < reserve:
+                    if buffer is not None:
+                        scratch.pop(slot).release()
+                    buffer = scratch[slot] = ctx.buffer(reserve=1 << (reserve - 1).bit_length())
+                # The shader uses .length() to enforce the current query's
+                # overflow limits, even when a larger grid ran first.
+                buffer.bind_to_storage_buffer(slot, size=reserve)
+                return buffer
+            buffer = ctx.buffer(data=data, reserve=reserve)
             batch.callback(buffer.release)
             buffer.bind_to_storage_buffer(slot)
             return buffer
@@ -41,9 +51,17 @@ def segment_compute(ctx):
         def program():
             return compute_program(ctx, resources, "segment_pairs.comp")
 
+        scratch = {}
+
+        def release_scratch():
+            for buffer in scratch.values():
+                buffer.release()
+
+        resources.callback(release_scratch)
+
         @contextmanager
         def grid(segments, *, parent_count=0, sample_count=0):
-            with _buffers(ctx) as bind:
+            with _buffers(ctx, scratch) as bind:
                 yield _build(ctx, program(), bind, segments, parent_count, sample_count)
 
         @lru_cache(maxsize=7)
