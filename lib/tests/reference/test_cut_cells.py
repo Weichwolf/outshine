@@ -17,6 +17,24 @@ class CutCellsTest(unittest.TestCase):
         np.testing.assert_array_equal(shapely.to_wkb(result), shapely.to_wkb(reference))
         return result
 
+    def test_indexed_bent_paths_preserve_shell_and_hole_order(self):
+        # The two arcs have different first and last tangents. Reverse the
+        # inner loop and exercise both short and densely sampled lines.
+        for steps in (2, 16):
+            x = np.linspace(0, 8, steps + 1)
+            y = np.minimum(x, 8 - x)
+            lines = shapely.linestrings(np.stack((
+                np.column_stack((x, y)), np.column_stack((x, -y)),
+                np.column_stack((2 + x / 2, y / 2))[::-1],
+                np.column_stack((2 + x / 2, -y / 2)),
+            )))
+            xy = shapely.get_coordinates(lines)
+            _, nodes = np.unique(xy, return_inverse=True, axis=0)
+            cells = _line_cells(xy, shapely.get_num_coordinates(lines), nodes.ravel())
+            reference = shapely.get_parts(shapely.polygonize(lines))
+            self.assertEqual(shapely.get_num_interior_rings(reference).sum(), 1)
+            self.assertTrue(shapely.equals_exact(cells, reference, 0).all())
+
     def test_nested_islands_inside_adjacent_cells_and_a_turning_loop(self):
         grid = [
             shapely.LineString([(x, 0), (x, 15)]) for x in (0, 5, 10, 15)

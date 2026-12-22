@@ -135,27 +135,29 @@ def _pack_simple(xy, start, lengths, closed, owner, batches):
 def _short_faces(xy, start, lengths, successor, node, batches):
     # GEOS emits shells in the order of their first directed edge. Discard
     # walks once they reach an earlier edge or revisit the start.
-    ids = np.arange(len(start))
+    # Keep the successor index width throughout the walk.
+    ids = np.arange(len(start), dtype=successor.dtype)
     polygons = np.empty(len(ids), dtype=object)
-    owner = np.full(len(ids), -1, dtype=np.intp)
+    owner = np.full_like(ids, -1)
     # Successors permute the directed edges. Only a local minimum can
     # start a shell, even if a walk eventually revisits a vertex.
     first = successor > ids
-    first[successor] &= ids > successor
+    first[successor[first]] = False
     heads = np.flatnonzero(first)
-    paths = np.empty((SHORT_CYCLE, len(heads)), dtype=np.intp)
+    paths = np.empty((SHORT_CYCLE, len(heads)), dtype=successor.dtype)
     paths[0] = heads
     active = np.arange(len(heads))
+    edge = successor[heads]
     pending = []
     for step in range(1, len(paths)):
         if not len(active):
             break
-        edge = successor[paths[step - 1, active]]
         paths[step, active] = edge
         following = successor[edge]
         origin = heads[active]
         complete = active[following == origin]
-        active = active[following > origin]
+        onward = following > origin
+        active, edge = active[onward], following[onward]
         if not len(complete):
             continue
         closed = paths[:step + 1, complete].T
@@ -263,7 +265,7 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     return witnesses[owner[witnesses] < 0], simple, walks
 
 
-def _exterior_rays(xy, start, lengths, points, walks, nested):
+def _exterior_rays(xy, start, lengths, walks, nested):
     """Exclude exterior walks only when they cannot be holes in another face."""
     edges, head, uncertain = walks
     boxes = shapely.bounds(nested)
@@ -294,7 +296,7 @@ def _exterior_rays(xy, start, lengths, points, walks, nested):
     if not len(boxes):
         return edges
     roots = np.flatnonzero(head == np.arange(len(edges)))
-    pairs = PointGrid(points[edges[roots]]).pairs(boxes[:, :2], boxes[:, 2:])
+    pairs = PointGrid(xy[start[edges[roots]]]).pairs(boxes[:, :2], boxes[:, 2:])
     if pairs is None:
         return None
     needed = np.zeros(len(edges), dtype=bool)
@@ -342,13 +344,14 @@ def _residual_lines(xy, start, lengths, node, edges):
     return lines, np.column_stack((paths[heads], paths[tails] ^ 1)).ravel()
 
 
-def _shell_edges(cells, edges, points, targets):
+def _shell_edges(cells, edges, xy, start):
     """Match the first segment of each remaining shell in its original direction."""
     rings = shapely.get_exterior_ring(cells)
     first = shapely.get_coordinates(shapely.get_point(rings, 0))
     second = shapely.get_coordinates(shapely.get_point(rings, 1))
-    a = np.concatenate((points[edges], first))
-    b = np.concatenate((targets[edges], second))
+    origins = start[edges]
+    a = np.concatenate((xy[origins], first))
+    b = np.concatenate((xy[origins + 1 - 2 * (edges % 2)], second))
     # Stable sorting puts each shell immediately after its unique source ray.
     order = np.lexsort((b[:, 1], b[:, 0], a[:, 1], a[:, 0]))
     slots = np.flatnonzero(order >= len(edges))
@@ -368,13 +371,32 @@ def _batched_cells(border):
     return _line_cells(shapely.get_coordinates(lines), shapely.get_num_coordinates(lines), lines=lines)
 
 
+def _ray_graph(xy, sizes, vertices):
+    # Gather both outgoing rays from a single array of forward differences.
+    # Skip differences across path boundaries and reverse the last segment.
+    start = np.empty(2 * len(sizes), dtype=np.intp)
+    last = start[1::2]
+    np.cumsum(sizes, out=last)
+    start[:1] = 0
+    start[2::2] = last[:-1]
+    last -= 2
+    if len(xy) <= 2 * len(start):
+        vectors = np.diff(xy, axis=0).take(start, axis=0)
+    else:
+        # For long lines bound workspace by the number of endpoints.
+        vectors = xy.take(start + 1, axis=0)
+        vectors -= xy.take(start, axis=0)
+    np.negative(vectors[1::2], out=vectors[1::2])
+    last += 1
+    if vertices is None:
+        graph = _successors(xy.take(start, axis=0), vectors, None)
+    else:
+        graph = _successors(None, vectors, vertices[start])
+    return start, graph
+
+
 def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
-    last = sizes.cumsum() - 1
-    start = np.column_stack((last - sizes + 1, last)).ravel()
-    points = xy.take(start, axis=0)
-    adjacent = np.column_stack((last - sizes + 2, last - 1)).ravel()
-    targets = xy.take(adjacent, axis=0)
-    graph = _successors(points, targets - points, None if vertices is None else vertices[start])
+    start, graph = _ray_graph(xy, sizes, vertices)
     if graph is None:
         return None
     successor, node = graph
@@ -383,14 +405,15 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     polygons, owner = _short_faces(xy, start, lengths, successor, node, batches)
     witnesses, simple, walks = _long_faces(xy, start, lengths, successor, node, polygons, owner)
     active = owner == np.arange(len(owner))
-    heads = np.flatnonzero(active)
     nested = polygons[:0]
     # A disconnected island inside a shell needs GEOS hole assignment.
     if len(witnesses) > 1:
+        heads = np.flatnonzero(active)
+        samples = xy[start[witnesses]]
         if batches:
-            check_islands(batches, points[witnesses], polygons)
+            check_islands(batches, samples, polygons)
             heads = heads[~shapely.is_missing(polygons[heads])]
-        tree = shapely.STRtree(shapely.points(points[witnesses]))
+        tree = shapely.STRtree(shapely.points(samples))
         rows, _ = tree.query(polygons[heads], predicate="contains")
         if len(rows):
             simple = False
@@ -404,7 +427,7 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     # Remove a line only if neither direction can bound a missing face.
     covered = fast.copy()
     if walks is not None and len(walks[0]) >= 512:
-        outside = _exterior_rays(xy, start, lengths, points, walks, nested)
+        outside = _exterior_rays(xy, start, lengths, walks, nested)
         if outside is not None:
             covered[outside] = True
     keep = ~covered.reshape(-1, 2).all(axis=1)
@@ -422,7 +445,7 @@ def _line_cells(xy, sizes, vertices=None, *, lines=None, compact=False):
     else:
         residual = lines[keep]
     cells = shapely.get_parts(shapely.polygonize(residual))
-    edges = _shell_edges(cells, rays, points, targets)
+    edges = _shell_edges(cells, rays, xy, start)
     if edges is None:
         return None
     slow = ~fast[edges]
