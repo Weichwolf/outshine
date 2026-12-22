@@ -102,15 +102,18 @@ def _ground_field_key(habitat, elevation):
     return cover_key(source, recipe, (np.frombuffer(area.wkb, dtype=np.uint8) for area in boundaries))
 
 
-def sample_ground_field(habitat, xy):
+def sample_ground_field(habitat, xy, *, dry=False):
     """Share exact plant samples between views, leaving optical transfer to the camera."""
+    def evaluate():
+        return habitat.sample(xy, dry=True) if dry else habitat.sample(xy)
+
     key = getattr(habitat, "field_key", None)
     if key is None or not len(xy):
-        return habitat.sample(xy)
+        return evaluate()
     forms = len(WOODLAND_HERB_FORMS)
 
     def build():
-        sample = habitat.sample(xy)
+        sample = evaluate()
         mix = sample.woodland_herb_mix
         # A real mixture sums to one. Zero columns retain the generic fallback.
         if mix is None:
@@ -565,7 +568,10 @@ class OpenGroundHabitat:
         values, _ = self.field_elevation.sample_with_zoom(lat, lon, allow_missing=True)
         return values - source.datum
 
-    def sample(self, xy):
+    def water_mask(self, xy):
+        return self._water_grid.test(xy)
+
+    def sample(self, xy, *, dry=False):
         origin = self.source.lon, self.source.lat
         longitude, latitude = (np.array(origin) + xy / self.source.metres).T
         longitude = (longitude + 180) % 360 - 180
@@ -589,7 +595,7 @@ class OpenGroundHabitat:
         minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
         if minerals is not None:
             rootable *= 1 - minerals @ np.array((0.56, 0.23))
-        wet = self._water_grid.test(xy)
+        wet = np.zeros(len(xy), dtype=bool) if dry else self.water_mask(xy)
         land = np.isfinite(height) & ~wet
         bank = np.zeros(len(xy))
         if self._banks is not None:

@@ -1359,6 +1359,31 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_array_equal(roots[1], roots[0])
         self.assertAlmostEqual(areas[1], 0.5 * areas[0])
 
+    def test_open_cover_skips_submerged_cells_and_preserves_shadow_transmission(self):
+        source = SimpleNamespace(lon=15., lat=43., datum=0., metres=np.array([80000., 111132.]), features=[])
+        water = box(0, -10, 10, 10)
+        queries = []
+
+        def height(xy):
+            queries.append(len(xy))
+            return np.zeros(len(xy))
+
+        habitat = OpenGroundHabitat(source, height, water, 2083, 7)
+        points = np.stack(np.meshgrid(np.arange(-3., 4.), np.arange(-3., 4.)), axis=-1)
+        grid = points, np.ones(2), (-3.5, -3.5, 1 / 7, 1 / 7)
+        with patch("outshine.vegetation.landscape_cover.geographic_cover_grid", return_value=grid):
+            cover = open_ground_landscape(habitat, np.array([0., 0., 80.]), water, lambda xy: np.zeros(len(xy), bool))
+        # Only the two dry interior columns need the nine terrain probes.
+        self.assertEqual(queries, [2 * 5 * 9] * 3)
+        for field in (cover, cover.intermediate, cover.detail):
+            np.testing.assert_array_equal(field.pixels[:, 3:], 0.)
+        shadows = cover.sward_shadows
+        for field in (shadows, shadows.intermediate):
+            np.testing.assert_array_equal(field.pixels[1:-1, 3:-1, 3], 1.)
+            np.testing.assert_array_equal(field.pixels[:, 3:, :3], 0.)
+            np.testing.assert_array_equal(field.pixels[:, -1], 0.)
+        np.testing.assert_array_equal(shadows.detail.pixels[:, 3:], 0.)
+
     def test_default_cover_keeps_the_same_patch_in_the_distance(self):
         source = SimpleNamespace(
             lon=15.0, lat=43.0, datum=200.0, metres=np.array([80000.0, 111132.0]),
