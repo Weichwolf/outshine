@@ -18,6 +18,7 @@ from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import (
     ClimateNormals,
     ClimateSample,
+    growing_climate,
     root_zone_kernel,
 )
 
@@ -149,8 +150,8 @@ class WoodlandHabitat:
             retention = 1 - 0.32 * rock - 0.13 * fragments
         rooting *= 1 - crest * anchorage_loss
         rooted = np.nan_to_num(rooting * retention)
-        normals = self.climate.root_zone(
-            lat, lon, 7,
+        normals = growing_climate(
+            self.climate, lat, lon,
             elevation_m=height,
             capacity_mm=56 + 69 * rooted + 200 * rooted**2,
             infiltration=1 + 0.18 * hollow + 0.10 * broad_hollow,
@@ -158,14 +159,14 @@ class WoodlandHabitat:
         )
         thermal = smoothstep(np.clip((normals.growing_temperature - 6.0) / 2.4, 0, 1))
         thermal *= smoothstep(np.clip((normals.thermal_days - 65.0) / 45.0, 0, 1))
-        moisture = 1 - smoothstep(np.clip((normals.water.deficit_mm - 380.0) / 330.0, 0, 1))
+        moisture = 1 - smoothstep(np.clip((normals.deficit_mm - 380.0) / 330.0, 0, 1))
         moisture *= 1 - smoothstep(np.clip(
-            (normals.water.deficit_fraction - 0.50) / 0.28, 0, 1,
+            (normals.deficit_fraction - 0.50) / 0.28, 0, 1,
         ))
         # Summer stress can limit closure without forbidding woodland.
         # Require both growing-season uptake and a viable share of demand.
-        uptake = smoothstep(np.clip((normals.water.growing_use_mm - 180.0) / 190.0, 0, 1))
-        supply = smoothstep(np.clip((0.78 - normals.water.deficit_fraction) / 0.22, 0, 1))
+        uptake = smoothstep(np.clip((normals.growing_use_mm - 180.0) / 190.0, 0, 1))
+        supply = smoothstep(np.clip((0.78 - normals.deficit_fraction) / 0.22, 0, 1))
         moisture = np.maximum(moisture, np.minimum(uptake, supply))
         earth = ecef(lat, lon, 0)
         landscape, patches = earth_patterns(earth, (self.seed ^ 0xF269, 1350.0), (self.seed ^ 0x7305, 260.0))
@@ -177,8 +178,7 @@ class WoodlandHabitat:
         support = smoothstep(np.clip((capacity - 0.68) / 0.30, 0, 1))
         score = np.maximum(capacity * variation, WOODLAND_SUPPORTED_SCORE * support)
         land = np.isfinite(height)
-        climate = self.climate.sample(lat, lon, elevation_m=height)
-        needles = np.where(land, conifer_share(climate), 0)
+        needles = np.where(land, conifer_share(normals.annual), 0)
         return np.where(land, score, 0), needles
 
     def establishment(self, source, xy):

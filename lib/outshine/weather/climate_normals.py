@@ -49,6 +49,42 @@ class RootZoneClimate(NamedTuple):
     growing_temperature: np.ndarray
 
 
+class GrowingClimate(NamedTuple):
+    annual: ClimateSample
+    deficit_mm: np.ndarray
+    deficit_fraction: np.ndarray
+    growing_use_mm: np.ndarray
+    thermal_days: np.ndarray
+    growing_temperature: np.ndarray
+
+
+def _compute_root_zone(climate, phase, fields):
+    kernel = root_zone_kernel.get()
+    latitude = fields[0]
+    if kernel is not None and np.ndim(latitude) == 1 and len(latitude) >= 1024 and all(
+        np.ndim(f) <= 1 and np.asarray(f).dtype in (np.float64, np.int64) for f in fields
+    ):
+        return kernel(climate, phase, np.broadcast_arrays(*fields))
+    return None
+
+
+def growing_climate(climate, latitude, longitude, *, capacity_mm, elevation_m, infiltration, exposure):
+    """Sample annual normals and growing-season water with one reference height."""
+    fields = latitude, longitude, capacity_mm, elevation_m, infiltration, exposure, 0
+    values = _compute_root_zone(climate, None, fields)
+    if values is not None:
+        return GrowingClimate(ClimateSample(*values[:2]), *values[2:])
+    roots = climate.root_zone(
+        latitude, longitude, 7, capacity_mm=capacity_mm, elevation_m=elevation_m,
+        infiltration=infiltration, exposure=exposure,
+    )
+    return GrowingClimate(
+        climate.sample(latitude, longitude, elevation_m=elevation_m),
+        roots.water.deficit_mm, roots.water.deficit_fraction, roots.water.growing_use_mm,
+        roots.thermal_days, roots.growing_temperature,
+    )
+
+
 def _month_phase(month):
     phase = (month - 1.5) % 12
     current = int(phase)
@@ -158,13 +194,9 @@ class ClimateNormals:
     ):
         """Apply the same monthly weather model to shallow and deep rooting zones."""
         fields = latitude, longitude, capacity_mm, elevation_m, infiltration, exposure, runon_mm_day
-        kernel = root_zone_kernel.get()
-        if kernel is not None and np.ndim(latitude) == 1 and len(latitude) >= 1024 and all(
-            np.ndim(f) <= 1 and np.asarray(f).dtype in (np.float64, np.int64) for f in fields
-        ):
-            values = kernel(self, _month_phase(month), np.broadcast_arrays(*fields))
-            if values is not None:
-                return RootZoneClimate(values[0], values[1], SoilWater(*values[2:7]), values[7], values[8])
+        values = _compute_root_zone(self, _month_phase(month), fields)
+        if values is not None:
+            return RootZoneClimate(values[0], values[1], SoilWater(*values[2:7]), values[7], values[8])
         # Bound the working set of the monthly fields. Merge a short tail
         # into the last block to keep the same NumPy reduction order.
         block = 4096

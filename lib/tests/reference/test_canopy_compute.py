@@ -48,6 +48,7 @@ from outshine.vegetation.woodland_sites import (
 from outshine.weather.climate_normals import (
     ClimateNormals,
     climate_normals,
+    growing_climate,
     root_zone_kernel,
 )
 
@@ -496,6 +497,36 @@ class CanopyComputeTest(unittest.TestCase):
         self.assertIsNone(cover.horizon_kernel.get())
         np.testing.assert_array_equal(updated, draw(None, rooted))
         self.assertFalse(np.array_equal(updated[0], expected[0]))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_growing_climate_reuses_root_height_and_preserves_annual_grid(self):
+        ctx = self.context()
+        climate = climate_normals()
+        rng = np.random.default_rng(465)
+        size = 16385
+        lat = rng.uniform(-90., 90., size)
+        lon = rng.uniform(-190., 190., size)
+        lat[:4] = [-90., 90., 0., 0.]
+        lon[:4] = [-180., 180., 179.9999, -179.9999]
+        elevation = rng.uniform(-250., 5400., size)
+        elevation[4::17] = np.nan
+        inputs = {
+            "elevation_m": elevation, "capacity_mm": rng.uniform(0., 335., size),
+            "infiltration": rng.uniform(.6, 1.4, size), "exposure": rng.uniform(.6, 1.4, size),
+        }
+        expected = growing_climate(climate, lat, lon, **inputs)
+        with self.compute(ctx), patch.object(ClimateNormals, "sample", side_effect=AssertionError):
+            actual = growing_climate(climate, lat, lon, **inputs)
+            seasonal = climate.root_zone(lat, lon, 7, **inputs)
+            again = growing_climate(climate, lat, lon, **inputs)
+        np.testing.assert_array_equal(actual.annual, expected.annual)
+        np.testing.assert_array_equal(again.annual, actual.annual)
+        np.testing.assert_array_equal(actual[1:], (
+            seasonal.water.deficit_mm, seasonal.water.deficit_fraction, seasonal.water.growing_use_mm,
+            seasonal.thermal_days, seasonal.growing_temperature,
+        ))
+        np.testing.assert_array_equal(again[1:], actual[1:])
+        np.testing.assert_allclose(actual[1:], expected[1:], rtol=1e-12, atol=1e-11)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_root_zone_matches_monthly_water_and_temperature_across_seasons(self):
