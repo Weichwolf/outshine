@@ -738,6 +738,36 @@ def _water_rings(vertices, start, end, rim):
     return None
 
 
+def _raster_buildings(height, ground, faces, outside):
+    """Extrude distant roof cells and just their exposed wall edges."""
+    mask = (height > 0) & outside
+    cells = np.flatnonzero(mask)
+    if not len(cells):
+        return
+    grid = faces.reshape(-1, 4)
+    top = ground.take(grid.take(cells, axis=0), axis=0)
+    a, b, c, d = top[:, :, 2].T
+    z = (a + b + c + d) * 0.25 + height.take(cells)
+    top[:, :, 2] = z[:, None]
+    indices = np.arange(len(cells) * 4).reshape(-1, 4)
+    yield "regional roofs", top.reshape(-1, 3), indices
+
+    padded = np.pad(height, 1)
+    neighbours = padded[1:-1, :-2], padded[2:, 1:-1], padded[1:-1, 2:], padded[:-2, 1:-1]
+    elevations = np.empty(height.shape, dtype=z.dtype)
+    elevations.ravel()[cells] = z
+    for i, neighbour in enumerate(neighbours):
+        use = np.flatnonzero(mask & (height > neighbour))
+        if not len(use):
+            continue
+        j = (i + 1) % 4
+        ends = grid.take(use, axis=0).take([i, j, j, i], axis=1)
+        wall = ground.take(ends, axis=0)
+        wall[:, :2, 2] = elevations.take(use)[:, None]
+        wall[:, 2:, 2] += neighbour.take(use)[:, None]
+        yield "regional walls", wall.reshape(-1, 3), indices[:len(use)]
+
+
 def tile_surface(
     source,
     receipt,
@@ -1101,12 +1131,14 @@ def tile_surface(
                 source, dem, tile_id, radius, focal, data.get("building") if detail else None,
                 terrain, cells, labels,
                 footprints, bank_cover, breaks, shore, tile_water, stage_contacts, routes, crossings,
-                graded=graded, raster=() if detail else (height, ground, faces, outside),
+                graded=graded, detail=detail,
             )
             if mesh_key is not None:
                 cached = read_surface(mesh_cache, mesh_key)
                 if cached is not None:
                     _compact_decks(cached)
+                    if not detail:
+                        cached.extend(_raster_buildings(height, ground, faces, outside))
                     return cached, tile
         adaptive = tessellate and mesh_key is not None
         parts = partition_tile(
@@ -1187,33 +1219,9 @@ def tile_surface(
             mask = labels == i
             if mask.any():
                 products.append((name, terrain, cells[mask]))
-    mask = (height > 0) & outside
-    if mask.any():
-        q = ground[faces[mask]].copy()
-        top = q.copy()
-        top[:, :, 2] = q[:, :, 2].mean(axis=1)[:, None] + height[mask, None]
-        vertices = top.reshape(-1, 3)
-        idx = np.arange(len(vertices)).reshape(-1, 4)
-        products.append(("regional roofs", vertices, idx))
-        for dy, dx, i, j in ((0, -1, 0, 1), (1, 0, 1, 2), (0, 1, 2, 3), (-1, 0, 3, 0)):
-            other = np.roll(height, (-dy, -dx), axis=(0, 1))
-            if dx == -1:
-                other[:, 0] = 0
-            if dx == 1:
-                other[:, -1] = 0
-            if dy == -1:
-                other[0, :] = 0
-            if dy == 1:
-                other[-1, :] = 0
-            use = height[mask] > other[mask]
-            if not use.any():
-                continue
-            lo = q[use][:, [i, j]].copy()
-            lo[:, :, 2] += other[mask][use, None]
-            v = np.concatenate((top[use][:, [i, j]], lo[:, ::-1]), axis=1).reshape(
-                -1, 3
-            )
-            products.append(("regional walls", v, np.arange(len(v)).reshape(-1, 4)))
+    surface_count = len(products)
+    if not detail:
+        products.extend(_raster_buildings(height, ground, faces, outside))
     if sandstone_cliffs is not None and sandstone_cliffs.habitat.intersects(tile):
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
         exclusion = shapely.union_all(shapely.make_valid(buildings))
@@ -1236,7 +1244,9 @@ def tile_surface(
         )
     _compact_decks(products)
     if mesh_key is not None:
-        store_surface(mesh_cache, mesh_key, products)
+        # The current grid already describes every distant roof and wall.
+        # Keep only fitted surfaces and the detailed building shells on disk.
+        store_surface(mesh_cache, mesh_key, products if detail else products[:surface_count])
     return products, tile
 
 

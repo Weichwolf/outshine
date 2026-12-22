@@ -55,18 +55,19 @@ def _building_key(layer):
 def surface_key(
     source, dem, tile_id, radius, focal, buildings, terrain, cells, labels, footprints,
     bank_cover, breaks, shore, tile_water, stage_contacts, routes, crossings,
-    *, graded, raster,
+    *, graded, detail,
 ):
     """Bind only inputs consumed after the current terrain was triangulated."""
     if type(dem) is not Elevation or dem.detail is not None or getattr(source, "surveyed_bank_weight", None):
         return None
     # Bump for changes to partitions, shoreline fitting or building construction.
     recipe = (
-        "regional-mesh-v4", np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
+        "regional-mesh-v4" if detail else "regional-ground-v1",
+        np.__version__, scipy.__version__, shapely.__version__, shapely.geos_version,
         source.lon, source.lat, source.datum, tuple(source.metres), tuple(tile_id), radius, focal,
         tuple((tile, row["sha256"]) for tile, row in dem.receipts.items()),
         tuple(footprints), tuple(bank_cover), len(breaks), tuple(tile_water), len(shore.contacts),
-        shore.neighbor is not None, tuple(graded), bool(raster),
+        shore.neighbor is not None, tuple(graded), not detail,
     )
     digest = cache_digest(repr(recipe).encode())
     try:
@@ -78,8 +79,7 @@ def surface_key(
         digest.update(repr((values.dtype.str, values.shape)).encode())
         digest.update(np.ascontiguousarray(values))
 
-    # Distant roofs and walls use the original grid before stitching and refinement.
-    for field in (terrain, cells, labels, *raster):
+    for field in (terrain, cells, labels):
         array(field)
     shapes = [
         *footprints.values(), *bank_cover.values(), *breaks, *shore.contacts,

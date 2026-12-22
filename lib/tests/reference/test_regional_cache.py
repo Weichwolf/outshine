@@ -209,8 +209,23 @@ class RegionalCacheTest(unittest.TestCase):
         first = roof()
         with patch.object(regional, "partition_tile", side_effect=AssertionError):
             np.testing.assert_array_equal(roof(), first)
-        tags["render_height"] += 3
-        np.testing.assert_allclose(roof(), first + 3)
+            tags["render_height"] += 3
+            np.testing.assert_allclose(roof(), first + 3)
+
+    def test_distant_walls_keep_slope_and_step_at_the_local_boundary(self):
+        heights = np.array([[6., 3., 0.], [6., 0., 0.]], dtype="f4")
+        outside = np.zeros_like(heights, dtype=bool)
+        outside[0, 0] = True
+        rows, cols = np.indices((3, 4))
+        ground = np.column_stack((cols.ravel(), -rows.ravel(), np.arange(12))).astype(float)
+        faces = np.arange(12).reshape(3, 4)[:-1, :-1, None] + [0, 4, 5, 1]
+        # Both neighbours are inside the local window. The equal one
+        # hides the south wall and the lower one leaves an east step.
+        roof, west, east, north = regional._raster_buildings(heights, ground, faces, outside)
+        np.testing.assert_array_equal(roof[1][:, 2], np.full(4, 8.5))
+        np.testing.assert_array_equal(west[1][:, 2], [8.5, 8.5, 4., 0.])
+        np.testing.assert_array_equal(north[1][:, 2], [8.5, 8.5, 0., 1.])
+        np.testing.assert_array_equal(east[1], [[1, -1, 8.5], [1, 0, 8.5], [1, 0, 4], [1, -1, 8]])
 
     def test_gate_section_and_retaining_profile_invalidate_still_reach(self):
         profile = RiverProfile(
