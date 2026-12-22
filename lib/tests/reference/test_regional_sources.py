@@ -225,6 +225,23 @@ class RegionalSourcesTest(unittest.TestCase):
         self.assertEqual([item["properties"] for item in local], tags)
         self.assertEqual(water, local[1:])
 
+    def test_regional_fit_shares_only_matching_surveyed_layers(self):
+        source = LocalScene.__new__(LocalScene)
+        source.dry_intermittent_ids = frozenset()
+        surveyed = {"transportation": {"features": [{"id": 7}]}, "building": {"features": []}}
+        source._regional_road_layers = {("tile", "a"): surveyed}
+        waterway = {"waterway": {"features": []}}
+        with patch("outshine.world.sources.decode_vector", return_value=waterway) as decode:
+            for url, digest in (("other", "a"), ("tile", "changed")):
+                row = {"url": url, "sha256": digest}
+                self.assertEqual(source.vector_layers(row, water_controls_only=True), waterway)
+                self.assertIn("transportation", decode.call_args.kwargs["layers"])
+            row = {"url": "tile", "sha256": "a"}
+            self.assertEqual(source.vector_layers(row), waterway)
+            self.assertEqual(source.vector_layers(row, water_controls_only=True), surveyed | waterway)
+            self.assertEqual(decode.call_args.kwargs["layers"], ("waterway", "landuse", "poi"))
+            self.assertFalse(source._regional_road_layers)
+
     def test_stands_only_reuse_water_layers_from_the_same_tile_and_payload(self):
         receipt = {"tile": (14, 8192, 8192), "url": "tile", "kind": "vector", "sha256": "a"}
         seen = []

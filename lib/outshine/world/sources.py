@@ -185,6 +185,7 @@ class LocalScene:
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
         self._observed_transport_tiles = {}
+        self._regional_road_layers = {}
         access_omissions = []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
@@ -215,6 +216,11 @@ class LocalScene:
                         receipt,
                         layers=LOCAL_LAYERS if tile in local else (*ROAD_LAYERS, "poi"),
                     )
+                    # Regional fitting uses the surveyed ways before local access
+                    # selection and enrichment replace the transportation layer.
+                    self._regional_road_layers[receipt["url"], receipt["sha256"]] = {
+                        name: data[name] for name in ROAD_LAYERS if name in data
+                    }
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs, tile=tile
                     )
@@ -752,9 +758,18 @@ class LocalScene:
 
     def vector_layers(self, receipt, *, layers=LOCAL_LAYERS, water_controls_only=False):
         filters = {"landuse": is_water_control}
+        shared = {}
         if water_controls_only:
             filters["poi"] = is_water_control
-        data = decode_vector(receipt, layers=layers, filters=filters, compact_paths=True)
+            if layers == LOCAL_LAYERS:
+                key = receipt.get("url"), receipt.get("sha256")
+                shared = getattr(self, "_regional_road_layers", {}).pop(key, {})
+                if shared:
+                    layers = tuple(name for name in layers if name not in ROAD_LAYERS)
+        data = shared | decode_vector(
+            receipt, layers=layers, filters=filters, compact_paths=True,
+            packed_polygons=("building",) if water_controls_only else (),
+        )
         data = {name: layer for name, layer in data.items() if name != "landcover"}
         landuse = data.pop("landuse", None)
         if landuse is not None:

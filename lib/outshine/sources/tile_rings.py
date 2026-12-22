@@ -12,9 +12,10 @@ class TileRings:
     rings: np.ndarray
     polygons: np.ndarray
 
-    def shape(self):
+    def shape(self, *, project=None):
         offsets = self.rings, self.polygons, np.array([0, len(self.polygons) - 1])
-        return shapely.from_ragged_array(shapely.GeometryType.MULTIPOLYGON, self.xy, offsets)[0]
+        xy = self.xy if project is None else project(self.xy.astype(float))
+        return shapely.from_ragged_array(shapely.GeometryType.MULTIPOLYGON, xy, offsets)[0]
 
     def coordinates(self):
         """Use the ordinary nested representation for JSON cache identities."""
