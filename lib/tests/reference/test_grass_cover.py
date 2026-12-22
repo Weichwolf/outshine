@@ -112,6 +112,47 @@ class GrassCoverTest(unittest.TestCase):
         for group, east in zip(np.split(plants, 4), (248, 250, 252, 258), strict=True):
             np.testing.assert_allclose(group, local_only + [east - 248, 0, 0.1 * (east - 248)])
 
+    def test_path_edge_keeps_the_same_grass_roots_across_detail_levels(self):
+        # Vary clearance and yaw at a straight path edge. Keep the same
+        # candidates through the distance fade to isolate the footprint test.
+        sites = np.column_stack((-np.linspace(.001, 1., 256), np.zeros(256)))
+        marks = np.column_stack((
+            np.mod(np.arange(256) * .618, 1), np.mod(np.arange(256) * .417, 1), np.full(256, 1e-5),
+        ))
+        support = (lambda xy: np.zeros(len(xy)), shapely.box(-5, -5, 0, 5))
+        zero = np.zeros(len(sites))
+        straw = (np.arange(len(sites)) % 2).astype(float)
+
+        def draw(distance, bunch):
+            sample = OpenGroundSample(zero + 1, straw, zero, zero, zero, tall_grass=bunch)
+            habitat = SimpleNamespace(source=None, seed=1, sample=lambda xy: sample)
+            with (
+                patch.object(default_cover, "rock_support", return_value=support),
+                patch.object(default_cover, "open_ground_sites", return_value=(sites, marks)),
+                patch.object(default_cover, "scatter_mesh", wraps=scatter_mesh) as scatter,
+            ):
+                batches = list(default_cover.grass_batches(
+                    habitat, {}, np.array([0., distance, 1.7]), shapely.Polygon(),
+                    lambda xy: np.zeros(len(xy), dtype=bool), basal_turf=False,
+                ))
+            roots, spikes = [], []
+            for (name, vertices, _), call in zip(batches, scatter.call_args_list, strict=True):
+                self.assertLess(vertices[:, 0].max(), 0.)
+                positions = roots if name in ("grass blades", STRAW_BLADES) else spikes
+                positions.extend(call.args[1][:, 0])
+            if distance == 5.:
+                self.assertTrue(spikes)
+            self.assertTrue(set(spikes) <= set(roots))
+            self.assertEqual(len(roots), len(set(roots)))
+            self.assertTrue(0 < len(roots) < len(sites))
+            return sorted(roots)
+
+        for bunch in (0., 1.):
+            near = draw(5., bunch)
+            for distance in (27., 44., 52.):
+                with self.subTest(bunch=bunch, distance=distance):
+                    np.testing.assert_array_equal(draw(distance, bunch), near)
+
     def test_meadow_stature_survives_both_detail_changes(self):
         roots = np.array([[0., 0.]])
         marks = np.array([[0.65, 0.35, 0.01]])

@@ -410,47 +410,46 @@ def grass_batches(
     blooms = herbs & (np.mod(marks[:, 0] * 23, 1) < 0.22 * (1 - straw_share))
     blooms &= distance < 14 + 6 * np.mod(marks[:, 1] * 13, 1)
     flat = distance > FULL_GEOMETRY_REACH_M
-    stalks = straw & ~herbs & ~short & ~tall_grass & (marks[:, 1] < 0.17) & ~flat
     start, end = GRASS_COARSE_REACH_M
     coarse = distance > start + (end - start) * marks[:, 1]
     ordinary = ~tall_grass & ~herbs
-    forms = (
-        (coarse & ordinary & short, coarse_tuft),
-        (coarse & ordinary & ~short, lambda: coarse_tuft(True)),
-        (~coarse & ordinary & ~short & flat, lambda: meadow_tuft(True)[1]),
-        (coarse & tall_grass, lambda: tall_grass_tuft(True)),
-        (~coarse & tall_grass, lambda: tall_grass_tuft(False)),
-    )
-    for selected, tuft in forms:
+
+    def reserve(selected, *shapes):
+        # Widened distant blades can extend past the detailed crown. Reserve
+        # their combined outline once, before selecting detail or straw colour.
         if not selected.any():
-            continue
-        shape = tuft()
-        vertices, _ = shape
-        emerged = selected & (vertices[:, 2].max() * scale > snow_depth_m)
-        fitted = fitted_tufts(domain, xy, turn, scale, vertices, emerged, room=room)
+            return selected
+        vertices = np.concatenate([points for points, _ in shapes])
+        return fitted_tufts(domain, xy, turn, scale, vertices, selected, room=room)
+
+    low = ordinary & short
+    for variant in np.unique(variants[low]):
+        selected = low & (variants == variant)
+        fitted = reserve(selected, short_tuft(int(variant)), coarse_tuft())
+        low[selected] = fitted[selected]
+    high = reserve(ordinary & ~short, *meadow_tuft(True)[:2], coarse_tuft(True))
+    tall_grass = reserve(tall_grass, tall_grass_tuft(False), tall_grass_tuft(True))
+    stalks = straw & high & (marks[:, 1] < 0.17) & ~flat
+
+    def blades(selected, shape):
+        selected = selected & (shape[0][:, 2].max() * scale > snow_depth_m)
         for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
-            group = fitted & tone
+            group = selected & tone
             if group.any():
                 yield name, *scatter(shape, anchors[group], turn[group], scale[group])
-    detailed_grass = ordinary & ~coarse & (short | ~flat)
+
+    yield from blades(coarse & low, coarse_tuft())
+    yield from blades(coarse & high, coarse_tuft(True))
+    yield from blades(~coarse & high & flat, meadow_tuft(True)[1])
+    yield from blades(high & ~flat, meadow_tuft(True)[0])
+    yield from blades(coarse & tall_grass, tall_grass_tuft(True))
+    yield from blades(~coarse & tall_grass, tall_grass_tuft(False))
+    for variant in np.unique(variants[low & ~coarse]):
+        yield from blades(low & ~coarse & (variants == variant), short_tuft(int(variant)))
     for short_form in (True, False):
-        stature = short == short_form
+        stature = herbs & (short == short_form)
         for variant in np.unique(variants[stature]):
-            variant_sites = stature & (variants == variant)
-            tuft = short_tuft(int(variant)) if short_form else meadow_tuft(True)[0]
-            forms = (
-                ("grass blades", detailed_grass & ~straw, tuft),
-                ("steppe straw blades", detailed_grass & straw, tuft),
-            )
-            for name, colour, shape in forms:
-                vertices, _ = shape
-                group = variant_sites & colour & (vertices[:, 2].max() * scale > snow_depth_m)
-                group = fitted_tufts(domain, xy, turn, scale, vertices, group, room=room)
-                if group.any():
-                    yield name, *scatter(shape, anchors[group], turn[group], scale[group])
-            rosettes = variant_sites & herbs
-            if not rosettes.any():
-                continue
+            rosettes = stature & (variants == variant)
             # Reserve the same outline at both resolutions beside paths and water.
             fine = forb_clump(short_form, int(variant), detailed=True)
             fitted = fitted_tufts(domain, xy, turn, scale, fine[0], rosettes, room=room)
