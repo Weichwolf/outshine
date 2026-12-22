@@ -8,6 +8,11 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.cut_nodes import cut_nodes
+from outshine.geometry.polygons import (
+    individual_polygons,
+    simple_ring_kernel,
+    valid_parts,
+)
 from outshine.geometry.segment_crossings import (
     first_containing_parts,
     grid_crossings,
@@ -50,8 +55,50 @@ class SegmentComputeTest(unittest.TestCase):
     def test_no_compute_keeps_cpu_path(self):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(point_distance_kernel.get())
+            self.assertIsNone(simple_ring_kernel.get())
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_simple_rings_defer_contacts_and_holes_before_footprint_repair(self):
+        ctx = self.context()
+        shell = [(0, 0), (5, 0), (5, 4), (0, 4)]
+        courtyard = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        parts = np.array([
+            shapely.Polygon(shell),
+            shapely.Polygon([(0, 0), (4, 0), (2, 1), (4, 4), (0, 4)]),
+            shapely.Polygon([(0, 0), (4, 4), (0, 4), (4, 0)]),
+            shapely.Polygon([(0, 0), (4, 0), (2, 0), (2, 2)]),
+            shapely.Polygon([(0, 0), (4, 0), (4, 4), (2, 0), (0, 4)]),
+            shapely.Polygon([(0, 0), (1, 1e-15), (2, 0), (0, 4)]),
+            shapely.Polygon(shell, [courtyard]),
+            shapely.Polygon(courtyard, [shell]),
+            shapely.Polygon(),
+            shapely.Point(1, 2),
+            shapely.Point(0, 0).buffer(1, quad_segs=16),
+            *([shapely.Polygon(shell)] * 4096),
+        ], dtype=object)
+        expected, owners = individual_polygons(parts)
+        with self.compute(ctx):
+            with patch.object(shapely, "is_valid", wraps=shapely.is_valid) as exact:
+                valid = valid_parts(parts)
+                np.testing.assert_array_equal(exact.call_args.args[0], parts[2:11])
+            np.testing.assert_array_equal(valid, shapely.is_valid(parts))
+            actual, index = individual_polygons(parts)
+            np.testing.assert_array_equal(index, owners)
+            np.testing.assert_array_equal(actual, expected)
+        self.assertIsNone(simple_ring_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_ring_certificates_match_geos_for_shuffled_vertices(self):
+        ctx = self.context()
+        rng = np.random.default_rng(144)
+        with self.compute(ctx):
+            for size in (3, 4, 9, 32):
+                points = rng.uniform(-1., 1., (4103, size, 2))
+                points *= 10. ** rng.uniform(-7., 5., (len(points), 1, 1))
+                parts = shapely.polygons(points + rng.uniform(-1e6, 1e6, (len(points), 1, 2)))
+                np.testing.assert_array_equal(valid_parts(parts), shapely.is_valid(parts))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_point_grid_matches_tree_at_strict_limits_and_defers_dense_cells(self):
         from scipy.spatial import cKDTree

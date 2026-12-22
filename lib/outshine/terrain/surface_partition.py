@@ -13,7 +13,12 @@ from outshine.geometry.partition_cache import (
     cached_layout,
     geometry_key,
 )
-from outshine.geometry.polygons import obstacle_union, polygonal_area, simple_parts
+from outshine.geometry.polygons import (
+    obstacle_union,
+    polygonal_area,
+    simple_parts,
+    valid_parts,
+)
 from outshine.terrain.building_obstacles import repair_blocks
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
@@ -70,7 +75,7 @@ def _repair_building_group(group):
     if group.is_valid:
         return group
     parts = shapely.get_parts(group)
-    if shapely.get_precision(group) or not shapely.is_valid(parts).all():
+    if shapely.get_precision(group) or not valid_parts(parts).all():
         return shapely.make_valid(group)
     index = shapely.STRtree(parts)
     links = []

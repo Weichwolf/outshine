@@ -1,6 +1,7 @@
 """Polygon components, source ownership and spatial queries."""
 
 from contextlib import suppress
+from contextvars import ContextVar
 from hashlib import sha256
 
 import numpy as np
@@ -11,6 +12,7 @@ from outshine.geometry.partition_cache import cached_boundary
 from outshine.geometry.point_grid import PointGrid
 
 MESH_FOOTPRINT_GRID_M = 1e-6
+simple_ring_kernel = ContextVar("simple_ring_kernel", default=None)
 
 
 def mesh_footprint(mesh, *, cache=None):
@@ -180,10 +182,33 @@ def obstacle_union(shapes):
     return shapely.union_all(shapes)
 
 
+def valid_parts(parts):
+    """Certify short shells in batches and send all uncertain parts to GEOS."""
+    kernel = simple_ring_kernel.get()
+    if kernel is None or not 4096 <= len(parts) <= 1 << 20:
+        return shapely.is_valid(parts)
+    sizes = shapely.get_num_coordinates(parts)
+    single = (shapely.get_type_id(parts) == shapely.GeometryType.POLYGON) & (shapely.get_num_interior_rings(parts) == 0)
+    rows = np.flatnonzero(single & (sizes >= 4) & (sizes <= 33))
+    if len(rows) < 4096 or sizes[rows].sum() > 1 << 22:
+        return shapely.is_valid(parts)
+    xy = shapely.get_coordinates(parts[rows])
+    if not np.all(np.abs(xy) <= 1e7):
+        return shapely.is_valid(parts)
+    offsets = np.empty(len(rows) + 1, dtype=np.int32)
+    offsets[0] = 0
+    sizes[rows].cumsum(out=offsets[1:])
+    valid = np.zeros(len(parts), dtype=bool)
+    valid[rows] = kernel(xy, offsets)
+    check = ~valid
+    valid[check] = shapely.is_valid(parts[check])
+    return valid
+
+
 def individual_polygons(geometries):
     """Repair each footprint independently, preserving holes and source ownership."""
     parts, owners = shapely.get_parts(geometries, return_index=True)
-    invalid = ~shapely.is_valid(parts)
+    invalid = ~valid_parts(parts)
     if invalid.any():
         parts[invalid] = shapely.make_valid(parts[invalid])
         parts, parent = shapely.get_parts(parts, return_index=True)
