@@ -166,7 +166,11 @@ from outshine.rendering.surface_atlas import (
     atlas_defines,
     upload_surface_atlas,
 )
-from outshine.rendering.track_visibility import near_clip_bounds, track_probe
+from outshine.rendering.track_visibility import (
+    near_clip_bounds,
+    track_groups,
+    track_probe,
+)
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -2257,33 +2261,44 @@ def cover_demand(
 
 def finish_tracks(ctx, prog, target, draws, tracks, views):
     """Leave hidden wear on the original shadow planes and refine visible panels in place."""
-    hidden = set()
+    hidden = {}
     if views is not None:
         camera, wide, rear, mirrors, _, _ = views
         near_planes = near_clip_bounds(camera, wide, rear, mirrors)
         with ExitStack() as resources:
             probes, owners = {}, {}
             for key, (vertices, faces, _) in tracks.items():
-                bounds = track_probe(vertices, faces, near_planes)
-                if bounds is not None:
-                    probe = upload(ctx, prog, "unpaved road", *bounds, [(0, 0, 0, 0, 1)])
-                    resources.callback(probe.release)
-                    probes[id(probe)] = probe
-                    owners[id(probe)] = key
+                for rows in track_groups(vertices, faces):
+                    bounds = track_probe(vertices, faces[rows], near_planes)
+                    if bounds is not None:
+                        probe = upload(ctx, prog, "unpaved road", *bounds, [(0, 0, 0, 0, 1)])
+                        resources.callback(probe.release)
+                        probes[id(probe)] = probe
+                        owners[id(probe)] = key, rows
             if probes:
                 solid = [batch for batch in draws if id(batch) not in tracks]
                 cover_demand(ctx, prog, target, solid, *views, hidden=probes, bounds_only=True)
-                hidden = {owners[key] for key in probes}
-    visible = [
-        (vertices, faces) for key, (vertices, faces, _) in tracks.items() if key not in hidden
-    ] if hidden else None
+                for probe in probes:
+                    key, rows = owners[probe]
+                    if key not in hidden:
+                        hidden[key] = np.zeros(len(tracks[key][1]), dtype=bool)
+                    hidden[key][rows] = True
+    visible = None
+    if hidden:
+        visible = []
+        for key, (vertices, faces, _) in tracks.items():
+            if key in hidden:
+                faces = faces[~hidden[key]]
+            if len(faces):
+                visible.append((vertices, faces))
     result = []
     for batch in draws:
-        if id(batch) not in tracks or id(batch) in hidden:
+        mask = hidden.get(id(batch))
+        if id(batch) not in tracks or (mask is not None and mask.all()):
             result.append(batch)
             continue
         _, _, build = tracks[id(batch)]
-        for name, vertices, faces, blend in build(visible=visible):
+        for name, vertices, faces, blend in build(visible=visible, hidden=mask):
             detail = upload(ctx, prog, name, vertices, faces, batch.placements, ground_blend=blend)
             if detail is not None:
                 result.append(detail)

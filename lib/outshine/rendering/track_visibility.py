@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.geometry.mesh_buffers import grouped_rows
 from outshine.terrain.ground_surface import terrain_triangles
 
 
@@ -61,3 +62,18 @@ def track_probe(vertices, faces, near_planes):
     ])
     indices = 8 * np.arange(len(boxes))[:, None, None] + sides
     return boxes.reshape(-1, 3), indices.reshape(-1, 4)
+
+
+def track_groups(vertices, faces):
+    """Keep distant parts of one fitted mesh from requesting wear for each other."""
+    if len(faces) < 16:
+        yield slice(None)
+        return
+    # Group by centre only. Each probe encloses its complete original faces,
+    # including long triangles crossing cell boundaries. Limit to 8 x 8 queries.
+    centres = vertices[faces, :2].mean(axis=1)
+    origin = centres.min(axis=0)
+    pitch = np.maximum(128., (centres.max(axis=0) - origin) / 8)
+    x, y = np.minimum(((centres - origin) / pitch).astype(int), 7).T
+    for _, rows in grouped_rows(x + 8 * y):
+        yield rows
