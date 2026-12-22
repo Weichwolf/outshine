@@ -1,10 +1,13 @@
 """Assign regional ground classes on the metric tile plane."""
 
+from dataclasses import dataclass
+from functools import cached_property
+
 import shapely
 
 from outshine.sources.vector_geometry import metric_polygons
 
-from .ground_surface import clip_route_areas
+from .ground_surface import clip_route_areas, clip_route_surface
 from .land_cover import (
     COVER_LAYERS,
     COVER_PRIORITY,
@@ -26,6 +29,19 @@ REGIONAL_CODES = {name: i for i, name in enumerate(REGIONAL_LAND)}
 REGIONAL_GROUND = set(REGIONAL_LAND) - {"regional water", "regional deck"}
 
 
+@dataclass(frozen=True)
+class WoodlandCover:
+    """Share one dissolved footprint across the mesh and transition grids."""
+
+    prior: shapely.Geometry | None
+
+    @cached_property
+    def surface(self):
+        # Match the ring order of the former per-tile union. Distant
+        # point queries still use the original, undissolved prior.
+        return shapely.union_all([self.prior]) if self.prior is not None else None
+
+
 def mapped_cover_features(data, *, procedural_open=False):
     for layer in COVER_LAYERS:
         if layer not in data:
@@ -38,7 +54,7 @@ def mapped_cover_features(data, *, procedural_open=False):
 
 
 def regional_cover_footprints(
-    data, nw, se, domain, woodland_prior, woodland_openings,
+    data, nw, se, domain, woodland, woodland_openings,
     *, infer_floodplain_wood, procedural_open=False,
 ):
     """Resolve mapped cover priority on the regional terrain's vector plane."""
@@ -61,10 +77,10 @@ def regional_cover_footprints(
         footprints["regional wood" if name == "wood" else name] = footprint
         domain = domain.difference(footprint)
 
-    if woodland_prior is not None:
-        inferred = clip_route_areas([woodland_prior], domain)
+    if woodland.surface is not None:
+        inferred = clip_route_surface(woodland.surface, domain)
         if infer_floodplain_wood and (wetland := footprints.get("wetland")) is not None:
-            inferred = inferred.union(clip_route_areas([woodland_prior], wetland))
+            inferred = inferred.union(clip_route_surface(woodland.surface, wetland))
             footprints["wetland"] = wetland.difference(inferred)
         if inferred.area:
             footprints["regional wood"] = shapely.union_all(

@@ -14,7 +14,13 @@ from outshine.terrain.cover_transition import (
     UNMAPPED,
     transition_pixels,
 )
+from outshine.terrain.ground_surface import clip_route_areas
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
+from outshine.terrain.regional_cover import (
+    REGIONAL_CODES,
+    WoodlandCover,
+    regional_cover_footprints,
+)
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
@@ -95,6 +101,21 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_shared_woodland_keeps_tile_boundaries_and_openings(self):
+        prior = shapely.MultiPolygon([box(0, 0, 9, 4), box(2, 5, 7, 8)])
+        woodland = WoodlandCover(prior)
+        opening = box(3, 1, 6, 3)
+        surface = woodland.surface
+        for x in (0, 4, 8):
+            domain = box(x, 0, x + 4, 8)
+            cover = regional_cover_footprints(
+                {}, (x, 8), (x + 4, 0), domain, woodland, opening,
+                infer_floodplain_wood=False,
+            )
+            expected = shapely.union_all([None, clip_route_areas([prior], domain)])
+            self.assertEqual(cover[REGIONAL_CODES["regional wood"]].wkb, expected.difference(opening).wkb)
+            self.assertIs(woodland.surface, surface)
+
     def test_cover_runs_match_inclusive_point_queries(self):
         x = np.arange(-200, 201, dtype=float)
         y = np.arange(-150, 151, dtype=float)

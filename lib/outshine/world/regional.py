@@ -83,6 +83,7 @@ from outshine.terrain.regional_cover import (
     REGIONAL_CODES,
     REGIONAL_GROUND,
     REGIONAL_LAND,
+    WoodlandCover,
     mapped_cover_features,
     regional_cover_footprints,
 )
@@ -799,6 +800,8 @@ def tile_surface(
     sand_area=None,
     procedural_open=False,
 ):
+    woodland = woodland_prior if isinstance(woodland_prior, WoodlandCover) else WoodlandCover(woodland_prior)
+    woodland_prior = woodland.prior
     tile_id = receipt["tile"]
     nw, se = tile_rect(source, tile_id)
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -1031,7 +1034,7 @@ def tile_surface(
             deck_cells = face_polygons(ground[faces[decks], :2])
             domain = domain.difference(shapely.coverage_union_all(deck_cells))
         cover = regional_cover_footprints(
-            data, nw, se, domain, woodland_prior, woodland_openings,
+            data, nw, se, domain, woodland, woodland_openings,
             infer_floodplain_wood=floodplain_forest is not None,
             procedural_open=procedural_open,
         )
@@ -1563,7 +1566,7 @@ def regional_meshes(
     floodplain_forest=None,
     coihue=None,
     polylepis=None,
-    woodland_prior=None,
+    woodland=None,
     woodland_openings=None,
     boreal=None,
     inventory=None,
@@ -1635,7 +1638,7 @@ def regional_meshes(
                 stage_contacts=stage_contacts,
                 water_index=water_index,
                 local_shore=local_shore,
-                woodland_prior=woodland_prior,
+                woodland_prior=woodland,
                 woodland_openings=woodland_openings,
                 floodplain_forest=floodplain_forest,
                 sandstone_cliffs=sandstone_cliffs,
