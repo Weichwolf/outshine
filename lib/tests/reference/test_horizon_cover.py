@@ -396,6 +396,25 @@ class HorizonCoverTest(unittest.TestCase):
             expected = patch.mean(axis=(1, 3), dtype=np.float32)
             np.testing.assert_array_equal(subpixel_mean(patch), expected, strict=True)
 
+    def test_ground_strips_preserve_mixed_quarters_across_row_and_batch_boundaries(self):
+        rng = np.random.default_rng(43)
+        shape = (69, 173)
+        mask = rng.random((shape[0], 2, shape[1], 2)) < 0.5
+        fraction = subpixel_mean(mask)
+        rows, cols = np.nonzero((fraction > 0) & (fraction < 1))
+        for grid, channels in ((shape, 4), ((17, 31), 8)):
+            nodes = rng.random((grid[0] + 1, grid[1] + 1, channels), dtype=np.float32)
+            field = TerrainField(nodes, shape)
+            expected = field.filtered()
+            expected[fraction == 0] = 0
+            samples = field.at_subpixels(rows, cols)
+            expected[rows, cols] = (samples * mask[rows, :, cols, :, None]).mean(axis=(1, 2))
+            actual = np.full_like(expected, np.nan)
+            for strip, planes, area in horizon_cover.open_ground_strips(field, mask):
+                np.testing.assert_array_equal(area, fraction[strip])
+                actual[strip] = np.moveaxis(planes, 0, -1)
+            np.testing.assert_array_equal(actual, expected)
+
     def test_ground_cover_averages_visible_area_before_resizing(self):
         source = SimpleNamespace(lat=0., lon=0.)
         source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))
