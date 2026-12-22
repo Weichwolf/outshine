@@ -1285,6 +1285,18 @@ class NaturalMaterialsTest(unittest.TestCase):
             )
             np.testing.assert_array_equal(fitted, [False, True, False])
 
+    def test_indexed_tuft_clearance_matches_every_rotated_outline(self):
+        domain = box(-2, -2, 2, 2).difference(shapely.Point(0, 0).buffer(1))
+        vertices = np.array([[-0.1, -0.1, 0.], [0.1, -0.1, 0.], [0., 0.1, 0.1]])
+        xy = np.array([(x, y) for x in np.linspace(1.01, 1.99, 40) for y in np.linspace(-0.5, 0.5, 12)])
+        turn = np.arange(len(xy)) * 0.37
+        scale = np.linspace(0.6, 1.6, len(xy))
+        candidates = np.arange(len(xy)) % 5 != 0
+        outlines = default_cover.scatter_vertices(vertices[:, :2], xy, turn, scale)
+        expected = candidates & shapely.contains_properly(domain, shapely.polygons(outlines))
+        fitted = default_cover.fitted_tufts(domain, xy, turn, scale, vertices, candidates)
+        np.testing.assert_array_equal(fitted, expected)
+
     def test_short_turf_transfers_the_union_of_blade_silhouettes_by_angle(self):
         vertices, faces = basal_tuft()
         leaves = shapely.polygons(vertices[faces, :2])
