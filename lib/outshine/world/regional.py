@@ -869,7 +869,7 @@ def tile_surface(
     nearby_water = _tile_water(water_plan, water_index, tile)
     tile_water = dict(enumerate(clipped_water(nearby_water, tile.difference(local)), len(names)))
     if stage_contacts is None:
-        stage_contacts = water_stage_contacts(water_plan)
+        stage_contacts = water_stage_contacts(water_plan, index=water_index)
     footprints = {i: footprint for i, (_, footprint) in tile_water.items()}
 
     @lru_cache(maxsize=1)
@@ -1553,6 +1553,7 @@ def regional_meshes(
     water_plan,
     *,
     seed,
+    water_index=None,
     local_shore=None,
     local_terrain=None,
     local_banks=(),
@@ -1603,8 +1604,9 @@ def regional_meshes(
     parcels = {}
     tiles = []
     terrain_focal = focal if terrain_projection is None else terrain_projection.focal
-    stage_contacts = water_stage_contacts(water_plan)
-    water_index = shapely.STRtree([body.footprint for body in water_plan])
+    if water_index is None:
+        water_index = shapely.STRtree([body.footprint for body in water_plan])
+    stage_contacts = water_stage_contacts(water_plan, index=water_index)
     sparse_regional = []
     stand_rows = {}
     sparse_eye = crown_view.eye if crown_view is not None else np.r_[eye_xy, 0]

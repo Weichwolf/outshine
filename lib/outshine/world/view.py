@@ -89,9 +89,9 @@ def support_height(mesh, xy=(0.0, 0.0)):
     return (a[keep, 2] + w * edge[keep, 2] + v * side[keep, 2])[hits]
 
 
-def locate_camera(place, eye_height, source, water_plan):
+def locate_camera(place, eye_height, source, water_plan, *, water_index=None):
     xy = tuple(place.get("offset_east_north_m", (0.0, 0.0)))
-    contact = water_contact(source, water_plan, xy)
+    contact = water_contact(source, water_plan, xy, index=water_index)
     water_offset = place.get("water_eye_offset_m")
     if water_offset is not None:
         if (
@@ -192,7 +192,10 @@ def resident_eye(world, place, offset_east_north_m, heights=support_height):
         raise ValueError("Expected finite east and north offsets inside the fitted scene")
     if world.submerged is not None:
         raise ValueError("Underwater travel requires a new water volume")
-    anchor = locate_camera(place | {"offset_east_north_m": tuple(xy)}, world.eye_height_m, world.source, world.water_plan)
+    anchor = locate_camera(
+        place | {"offset_east_north_m": tuple(xy)}, world.eye_height_m, world.source, world.water_plan,
+        water_index=getattr(world, "water_index", None),
+    )
     z, support = fitted_support(world, anchor, place, heights)
     z = overlay_height(world, xy, z, support)
     if anchor.water is not None and z < anchor.water[0]:
