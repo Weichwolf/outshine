@@ -14,7 +14,7 @@ from itertools import count
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, thread_time
 
 from outshine.world import LOCAL_RADIUS_M
 
@@ -344,6 +344,22 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False):
         yield draw
 
 
+class _RenderStages:
+    """Non-overlapping host intervals without forcing the GPU to drain."""
+
+    def __init__(self):
+        self.values = {}
+        self.wall, self.cpu = perf_counter(), thread_time()
+
+    def finish(self, name):
+        wall, cpu = perf_counter(), thread_time()
+        self.values[name] = {
+            "elapsed_s": round(wall - self.wall, 4),
+            "thread_cpu_s": round(cpu - self.cpu, 4),
+        }
+        self.wall, self.cpu = wall, cpu
+
+
 def render_scene(
     place,
     config,
@@ -367,6 +383,7 @@ def render_scene(
         raise ValueError(f"unknown renderer {backend!r}")
     if cycles_device not in ("gpu", "cpu"):
         raise ValueError(f"unknown Cycles device {cycles_device!r}")
+    stages = _RenderStages() if backend == "glsl" else None
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
     with ExitStack() as resources:
         if backend == "glsl":
@@ -374,9 +391,13 @@ def render_scene(
         if backend == "glsl" or needs_sky:
             from outshine.world.scene import prepare_view
 
+            if stages is not None:
+                stages.finish("context_and_imports")
             start = perf_counter()
             view = prepare_view(place, config)
             prepare_seconds = perf_counter() - start
+            if stages is not None:
+                stages.finish("prepare_view")
         output.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(resources.enter_context(
             TemporaryDirectory(dir=output.parent, prefix=".outshine-render-")
@@ -411,6 +432,7 @@ def render_scene(
                     config,
                     staging,
                     prepare_seconds=prepare_seconds,
+                    stages=stages,
                     sky_dir=sky_dir,
                     linear=linear,
                     street_sky=street_sky,

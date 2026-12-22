@@ -331,6 +331,12 @@ check collisions or cross into a submerged view. Use `measure_turn --travel
 EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
 include GPU completion and exclude initialization and PNG readback.
 
+Single-image GLSL exports print `host_stages` in the render log. Each interval
+reports elapsed seconds and CPU seconds on the calling thread. The intervals
+run from context setup through image metadata, with no extra GPU waits.
+Asynchronous work can finish in a later interval. Use the enclosing process
+timer in `measure_frames` for the complete startup and export budget.
+
 | Owner | Reusable result | What changes on a camera step |
 |---|---|---|
 | Domain generators | Indexed regional data, fitted contacts and stable instance identities | Prepare missing coverage or detail. Rebuild dependents of changed inputs. |

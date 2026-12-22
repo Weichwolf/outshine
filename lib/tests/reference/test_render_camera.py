@@ -8,11 +8,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 from outshine import Camera, render_png
-from outshine.rendering.image import _needs_sky_archive, blender_run, render_scene
+from outshine.rendering.image import (
+    _needs_sky_archive,
+    _RenderStages,
+    blender_run,
+    render_scene,
+)
 from outshine.world import LOCAL_RADIUS_M
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_render_stages_use_disjoint_elapsed_and_thread_intervals(self):
+        with (
+            patch("outshine.rendering.image.perf_counter", side_effect=[12., 15., 20.]),
+            patch("outshine.rendering.image.thread_time", side_effect=[1., 3., 3.5]),
+        ):
+            stages = _RenderStages()
+            stages.finish("prepare_view")
+            stages.finish("draw")
+        self.assertEqual(stages.values, {
+            "prepare_view": {"elapsed_s": 3., "thread_cpu_s": 2.},
+            "draw": {"elapsed_s": 5., "thread_cpu_s": .5},
+        })
+
     def test_walk_uses_one_source_origin_across_both_backends(self):
         for backend in ("glsl", "blender"):
             with (
@@ -113,6 +131,7 @@ class RenderCameraTest(unittest.TestCase):
         def draw(context, world, place, config, staging, **options):
             self.assertIs(context, ctx)
             self.assertIs(world, view)
+            self.assertEqual(list(options["stages"].values), ["context_and_imports", "prepare_view"])
             self.assertIsNotNone(segment_grid.get())
             self.assertIsNotNone(terrarium_kernel.get())
             staging.touch()
