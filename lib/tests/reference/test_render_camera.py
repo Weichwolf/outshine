@@ -1,3 +1,4 @@
+import gc
 import os
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from outshine import Camera, render_png
 from outshine.rendering.image import (
     _needs_sky_archive,
     _RenderStages,
+    _scene_allocations,
     blender_run,
     render_scene,
 )
@@ -18,6 +20,45 @@ from outshine.world import LOCAL_RADIUS_M
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_scene_collections_keep_young_generation_and_restore_after_failure(self):
+        previous = gc.get_threshold()
+        self.addCleanup(gc.set_threshold, *previous)
+        gc.set_threshold(2000, 10, 10)
+        if gc.get_threshold() != (2000, 10, 10):
+            self.skipTest("Three-generation collector unavailable")
+        with (
+            patch("outshine.rendering.image.threading.active_count", return_value=1),
+            patch("outshine.rendering.image.gc.isenabled", return_value=True),
+            self.assertRaisesRegex(RuntimeError, "interrupted"),
+            _scene_allocations(),
+        ):
+            young, middle, old = gc.get_threshold()
+            self.assertEqual(young, 2000)
+            self.assertEqual(middle, 10)
+            self.assertGreater(old, 10)
+            with _scene_allocations():
+                self.assertEqual(gc.get_threshold(), (young, middle, old))
+            self.assertEqual(gc.get_threshold(), (young, middle, old))
+            raise RuntimeError("interrupted")
+        self.assertEqual(gc.get_threshold(), (2000, 10, 10))
+        with _scene_allocations():
+            gc.set_threshold(700, 20, 30)
+        self.assertEqual(gc.get_threshold(), (700, 20, 30))
+
+    def test_scene_collections_respect_host_settings(self):
+        for active, enabled, thresholds in (
+            (1, False, (700, 10, 10)), (2, True, (2000, 10, 10)), (1, True, (700, 20, 30)),
+        ):
+            with (
+                patch("outshine.rendering.image.threading.active_count", return_value=active),
+                patch("outshine.rendering.image.gc.isenabled", return_value=enabled),
+                patch("outshine.rendering.image.gc.get_threshold", return_value=thresholds),
+                patch("outshine.rendering.image.gc.set_threshold") as change,
+                _scene_allocations(),
+            ):
+                pass
+            change.assert_not_called()
+
     def test_render_stages_use_disjoint_elapsed_and_thread_intervals(self):
         with (
             patch("outshine.rendering.image.perf_counter", side_effect=[12., 15., 20.]),
