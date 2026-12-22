@@ -81,8 +81,7 @@ def ground_geometry_share(distance):
     return smoothstep(np.clip((REACH_M - distance) / 31, 0, 1))
 
 
-def open_ground_distance(xy, elevation, eye, route):
-    horizontal = ground_detail_distance(xy, eye[:2], route)
+def open_ground_distance(horizontal, elevation, eye):
     return np.hypot(horizontal, np.where(np.isfinite(elevation), eye[2] - elevation, np.inf))
 
 
@@ -209,7 +208,7 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
     if not len(xy):
         return
     sample = sample_ground_field(habitat, xy)
-    distance = open_ground_distance(xy, sample.elevation, eye, route)
+    distance = open_ground_distance(horizontal[possible], sample.elevation, eye)
     density = basal_turf_root_fraction(sample)
     kept = marks[:, 2] < density * basal_turf_geometry_share(distance, snow_depth_m)
     kept[kept] = ~exclude(xy[kept])
@@ -264,7 +263,7 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude, 
     if not len(xy):
         return
     sample = sample_ground_field(habitat, xy)
-    distance = open_ground_distance(xy, sample.elevation, eye, route)
+    distance = open_ground_distance(horizontal[possible], sample.elevation, eye)
     planted = marks[:, 2] < sample.woodland_herbs * woodland_herb_geometry_share(distance)
     form = np.zeros(len(xy), dtype=int)
     if sample.woodland_herb_mix is None:
@@ -378,7 +377,7 @@ def grass_batches(
     sample = sample_ground_field(habitat, xy)
     abundance, straw_share, herb_share = sample.abundance, sample.straw, sample.herbs
     tall_grass = np.broadcast_to(sample.tall_grass, abundance.shape)
-    distance = open_ground_distance(xy, sample.elevation, eye, route)
+    distance = open_ground_distance(horizontal[possible], sample.elevation, eye)
     kept = marks[:, 2] < abundance * open_ground_geometry_share(distance)
     kept[kept] = ~exclude(xy[kept])
     if not kept.any():

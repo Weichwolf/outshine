@@ -426,9 +426,22 @@ def open_ground_landscape(
         bounds = np.array([-reach, reach])[:, None] / source.metres + origin
         points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
         xy = points.reshape(-1, 2)
-        eligible = np.ones(len(xy), dtype=bool)
+        # Border texels are transparent in both maps. On unfitted grids
+        # submerged cells transmit all light and never support roots.
+        dry = not fitted
+        eligible = np.ones(points.shape[:2], dtype=bool)
+        eligible[[0, -1], :] = False
+        eligible[:, [0, -1]] = False
+        eligible = eligible.ravel()
+        pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
+        shadows = np.zeros_like(pixels)
         share = 1.0
-        if fitted:
+        if dry:
+            if not habitat.water.is_empty:
+                submerged = eligible & habitat.water_mask(xy)
+                shadows.reshape(-1, 4)[submerged, 3] = 1
+                eligible[submerged] = False
+        else:
             extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
             if surfaces is None:
                 occupied = route_footprint(source, extent)
@@ -462,10 +475,13 @@ def open_ground_landscape(
         # Coarse pixels cover natural receiver materials. Retaining the field
         # across subpixel reservations avoids painting broad bare margins.
         selected = xy[eligible]
-        sample = sample_ground_field(habitat, selected)
-        distance = open_ground_distance(selected, sample.elevation, eye, route)
+        if not len(selected):
+            return pixels, transform, shadows
+        sample = sample_ground_field(habitat, selected, dry=dry)
+        horizontal = ground_detail_distance(selected, eye[:2], route)
+        distance = open_ground_distance(horizontal, sample.elevation, eye)
         rise = np.where(np.isfinite(sample.elevation), np.abs(sample.elevation - eye[2]), 0)
-        sightline = np.hypot(np.linalg.norm(selected - eye[:2], axis=1), rise)
+        sightline = distance if route is None else np.hypot(np.linalg.norm(selected - eye[:2], axis=1), rise)
         view_cosine = np.divide(rise, sightline, out=np.ones_like(rise), where=sightline > 0)
         unresolved, unresolved_forbs = unresolved_stem_fractions(distance, view_cosine, sample.tall_grass)
         if horizon_blend:
@@ -485,20 +501,14 @@ def open_ground_landscape(
             sample, unresolved, share, unresolved_forbs=unresolved_forbs,
             resolved_turf=resolved_turf, resolved_herbs=resolved_herbs,
         )
-        pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
         pixels.reshape(-1, 4)[eligible] = optics
-        pixels[[0, -1], :] = 0
-        pixels[:, [0, -1]] = 0
         strength = sample.abundance * share * open_ground_stature(sample.abundance)**2
         grass_shadows = strength * (1 - sample.herbs) * unresolved
         grass_shadows *= grass_optical_area(sample.tall_grass) / GRASS_OPTICAL_AREA_M2
-        shadows = np.zeros_like(pixels)
         shadows.reshape(-1, 4)[eligible] = np.column_stack((
             grass_shadows, strength * sample.herbs * unresolved_forbs,
             np.zeros_like(strength), stem_transmission,
         ))
-        shadows[[0, -1], :] = 0
-        shadows[:, [0, -1]] = 0
         return pixels, transform, shadows
 
     coarse, coarse_transform, coarse_shadows = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
