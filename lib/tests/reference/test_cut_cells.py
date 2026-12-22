@@ -83,6 +83,15 @@ class CutCellsTest(unittest.TestCase):
         cells = self.check_network([lines[i] if i % 2 else shapely.reverse(lines[i]) for i in order])
         self.assertEqual(len(cells), 2)
 
+    def test_disjoint_walks_finish_after_the_longest_cycle(self):
+        lines = []
+        for i, size in enumerate((9, 12, 16, 17) * 8):
+            angle = np.arange(size) * (2 * np.pi / size)
+            xy = np.column_stack((np.cos(angle) + 4 * i, np.sin(angle)))
+            lines.extend(shapely.linestrings(np.stack((xy, np.roll(xy, 1, axis=0)), axis=1)))
+        order = np.random.default_rng(32).permutation(len(lines))
+        self.assertEqual(len(self.check_network([lines[i] for i in order])), 32)
+
     def test_long_adjacent_shells_need_only_the_reference_polygonization(self):
         # Interleave both directions and preserve intermediate bends within a line.
         height = 99

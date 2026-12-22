@@ -79,18 +79,19 @@ def _faces(xy, start, paths, sizes, offsets):
 def _pack_simple(xy, start, lengths, closed, owner, batches):
     # A line may bend between junctions. Count the actual corners before
     # selecting a triangulation, keeping the directed walk's first corner.
-    sizes = lengths[closed.T].T
-    count = sizes.sum(axis=1)
+    count = lengths[closed[:, 0]]
+    for edge in closed.T[1:]:
+        count += lengths[edge]
     packed = np.zeros(len(closed), dtype=bool)
     for n in range(max(3, closed.shape[1]), 6):
         ids = np.flatnonzero(count == n)
         if not len(ids) or (n == 5 and len(ids) < 128):
             continue
-        edges = closed[ids]
+        edges = closed.take(ids, axis=0)
         if n == closed.shape[1]:
             rings = xy.take(start[edges], axis=0)
         else:
-            coords, _ = _walk_coordinates(xy, start, edges.ravel(), sizes[ids].ravel())
+            coords, _ = _walk_coordinates(xy, start, edges.ravel(), lengths[edges.ravel()])
             rings = coords.reshape(-1, n, 2)
         if n == 3:
             a, b, c = rings.transpose(1, 2, 0)
@@ -106,8 +107,11 @@ def _pack_simple(xy, start, lengths, closed, owner, batches):
         else:
             use, triangles = _simple_pentagons(rings)
         if len(use):
-            selected = edges[use]
-            accepted = rings.take(use, axis=0)
+            if len(use) == len(edges):
+                selected, accepted = edges, rings
+            else:
+                selected = edges.take(use, axis=0)
+                accepted = rings.take(use, axis=0)
             if n == 3:
                 triangles = accepted[:, None, [0, 2, 1]]
             batches.append((selected[:, 0], accepted, triangles))
@@ -191,10 +195,15 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     head = np.arange(len(edges))
     distance = np.zeros_like(head)
     span = 1
+    # Once every ray has seen its cycle minimum, doubling cannot change
+    # either the first ray or its distance, even across disjoint cycles.
     while span < len(edges):
-        earlier = head[jump] < head
-        distance[earlier] = span + distance[jump[earlier]]
-        head = np.minimum(head, head[jump])
+        ahead = head[jump]
+        earlier = ahead < head
+        if not earlier.any():
+            break
+        distance = np.where(earlier, span + distance[jump], distance)
+        head = np.minimum(head, ahead)
         jump = jump[jump]
         span *= 2
     counts = np.bincount(head, minlength=len(edges))
@@ -203,13 +212,22 @@ def _long_faces(xy, start, lengths, successor, node, polygons, owner):
     # nested inside a shell, including loops with bends between graph nodes.
     witnesses = edges[counts != 0]
     # Repeated graph nodes may separate touching loops or a dangling branch.
-    order = np.lexsort((node[edges], head))
-    repeated = (np.diff(head[order]) == 0) & (np.diff(node[edges[order]]) == 0)
+    # Sort (walk, vertex) pairs directly when both IDs fit in one word.
+    vertices = node[edges]
+    bits = int(vertices.max()).bit_length()
+    if len(edges).bit_length() + bits <= 63:
+        pairs = (head.astype(np.int64, copy=False) << bits) | vertices
+        pairs.sort()
+        repeated = pairs[1:][pairs[:-1] == pairs[1:]] >> bits
+    else:
+        order = np.lexsort((vertices, head))
+        same = (np.diff(head[order]) == 0) & (np.diff(vertices[order]) == 0)
+        repeated = head[order[1:][same]]
     # Every simple walk with at least two rays gets a shell test, here
     # or in _short_faces. A one-ray loop or repeated node can still hide
     # a bounded face, so keep those networks on the polygonizer path.
     uncertain = counts == 1
-    uncertain[head[order[1:][repeated]]] = True
+    uncertain[repeated] = True
     simple = not uncertain.any()
     walks = (edges, head, uncertain)
     counts[uncertain] = 0
