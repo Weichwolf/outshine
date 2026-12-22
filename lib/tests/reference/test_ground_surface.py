@@ -1704,9 +1704,19 @@ class GroundSurfaceTest(unittest.TestCase):
             np.testing.assert_array_equal(points, v)
             np.testing.assert_array_equal(indices, f)
             np.testing.assert_array_equal(blend, scene.substrate_blends.get(id(v)))
-        groups = list(SceneView.procedural_road_draws(scene, [road(360), remote], tracks, deferred_tracks=pending))
-        self.assertEqual(set(pending), {id(f) for _, _, f in groups})
-        self.assertEqual(len(pending), 2)
+        with (
+            patch.object(type(tracks), "partition_edges", autospec=True, side_effect=type(tracks).partition_edges) as cut,
+            patch("outshine.world.scene.indexed_boundary_distance", wraps=indexed_boundary_distance) as index,
+        ):
+            groups = list(SceneView.procedural_road_draws(scene, [road(360), remote], tracks, deferred_tracks=pending))
+            self.assertEqual(set(pending), {id(f) for _, _, f in groups})
+            self.assertEqual(len(pending), 2)
+            cut.assert_not_called()
+            index.assert_not_called()
+            for finish in pending.values():
+                self.assertTrue(any(name == NATIVE_ROAD for name, *_ in finish()))
+            cut.assert_called_once()
+            self.assertEqual(index.call_count, 2)
         pending.clear()
         for x, eye in ((240, 0), (400, 401)):
             scene.eye[0] = eye

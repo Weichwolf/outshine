@@ -4,7 +4,7 @@ import math
 from collections import deque
 from dataclasses import replace
 from datetime import datetime
-from functools import cached_property, partial
+from functools import cache, cached_property, partial
 from weakref import ref
 
 import numpy as np
@@ -3845,14 +3845,20 @@ class SceneView:
         if tracks is None:
             yield from pending
             return
-        cache = getattr(self.source, "partition_cache", None)
-        edges = tracks.partition_edges(cache=cache)
-        distances = (
-            indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
-        )
+        partition_cache = getattr(self.source, "partition_cache", None)
+
+        # Remote panels can all fail the visibility probes. Build the
+        # shared contours and distance indices only on the first request.
+        @cache
+        def wear_geometry():
+            edges = tracks.partition_edges(cache=partition_cache)
+            return edges, (
+                indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
+            )
 
         def finish(vertices, faces):
-            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges, cache=cache):
+            edges, distances = wear_geometry()
+            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges, cache=partition_cache):
                 blend = None
                 if material == NATIVE_ROAD:
                     points, indices = index_triangles(points, indices)
