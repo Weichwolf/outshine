@@ -650,6 +650,27 @@ class SegmentComputeTest(unittest.TestCase):
                 np.testing.assert_array_equal(fit(a, b, parent, low, ground), low)
                 retry.assert_called_once()
 
+    def test_point_owners_reset_overflow_and_use_only_the_current_result_range(self):
+        ctx = self.context()
+        xy = np.indices((130, 130), dtype=float).reshape(2, -1).T.copy()
+        edges = np.column_stack((xy, xy + [0., .25]))
+        with self.compute(ctx):
+            with segment_grid.get()(edges, sample_count=len(xy)) as search:
+                # A single query covering all 130² cells exceeds the scan limit.
+                self.assertIsNone(search(xy, reach=200.))
+                owners = search(xy, reach=.1)
+                self.assertTrue(owners.flags.c_contiguous)
+                np.testing.assert_array_equal(owners, np.arange(len(xy)))
+            faces = xy[:513, None] + [[0., 0.], [.5, 0.], [0., .5]]
+            points = xy[:513] + [.1, .1]
+            points[0] = xy[0]
+            points[1] = [-1., -1.]
+            with segment_grid.get()(faces, parent_count=len(points)) as search:
+                actual = search(points)
+                np.testing.assert_array_equal(actual, np.r_[-2, -1, np.arange(2, 513)])
+            np.testing.assert_array_equal(owners, np.arange(len(xy)))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_smaller_grid_retains_its_own_link_limit(self):
         x = np.arange(512, dtype=float)
         vertical = np.column_stack((x, x * 0, x, x * 0 + 1))
