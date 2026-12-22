@@ -17,9 +17,25 @@ def corridor_segments(lines):
     return points[start[:, None] + [0, 1]], owners[part[start]]
 
 
-def corridor_faces(index, lines, widths, *, triangles=None):
+def bounded_segments(segments, owners, widths, bounds):
+    """Keep whole segments whose round buffers can touch the mesh, in input order."""
+    lo, hi = bounds
+    radius = widths[owners, None] / 2
+    a, b = segments.transpose(1, 0, 2)
+    lower = np.nextafter(np.minimum(a, b) - radius, -np.inf)
+    upper = np.nextafter(np.maximum(a, b) + radius, np.inf)
+    near = ((lower <= hi) & (upper >= lo)).all(axis=1)
+    return segments[near], owners[near]
+
+
+def corridor_faces(index, lines, widths, *, triangles=None, bounds=None):
     widths = np.broadcast_to(widths, (len(lines),))
-    return segment_faces(index, *corridor_segments(lines), widths, triangles=triangles)
+    segments, owners = corridor_segments(lines)
+    # Buffered vector tiles can carry long roads and tracks across many
+    # terrain cells. Reject remote segments before constructing their beds.
+    if bounds is not None and len(segments) >= 64:
+        segments, owners = bounded_segments(segments, owners, widths, bounds)
+    return segment_faces(index, segments, owners, widths, triangles=triangles)
 
 
 def _strip_hits(index, bed, segments, directions, radii, triangles):
