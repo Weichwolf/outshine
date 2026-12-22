@@ -11,6 +11,7 @@ import shapely
 from outshine.architecture.transport.bridge_approach import BridgeApproach
 from outshine.architecture.transport.endpoint_grades import EndpointTransition
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry import packed_arrays
 from outshine.geometry.mesh_cache import read_surface, store_surface
 from outshine.sources.elevation import Elevation
 from outshine.sources.tile_rings import TileRings, tile_rings
@@ -38,6 +39,35 @@ class RegionalCacheTest(unittest.TestCase):
         self.dem.sample = lambda lat, lon: np.full_like(lat, 2.0)
         self.water = WaterBody(shapely.box(74, 198, 103, 302), 0, water_class="pond")
         self.data = {}
+
+    @unittest.skipIf(packed_arrays._blosc is None, "Requires Blosc in imagecodecs")
+    def test_packed_partition_indices_preserve_layout_and_handle_unavailable_codec(self):
+        grid = np.eye(3)
+        faces = np.tile([0, 1, 2], (4096, 1)).astype(np.int64)[:, ::-1]
+        parts = [("water", grid, faces), ("bed", grid, faces[::2])]
+        store_surface(self.cache, "dense", parts)
+        path = self.cache / "dense.npz"
+        self.assertLess(path.stat().st_size, faces.nbytes)
+        for expected, result in zip(parts, read_surface(self.cache, "dense"), strict=True):
+            np.testing.assert_array_equal(result[2], expected[2], strict=True)
+        with patch.object(packed_arrays, "_blosc", None):
+            self.assertIsNone(read_surface(self.cache, "dense"))
+            store_surface(self.cache, "plain", parts)
+        np.testing.assert_array_equal(read_surface(self.cache, "plain")[0][2], faces, strict=True)
+
+        with np.load(path, allow_pickle=False) as saved:
+            data = dict(saved)
+        packed, = (key for key in data if key.endswith(".blosc"))
+        values = data.pop(packed)
+        count = f".{faces.size + faces[::2].size}."
+        for key, contents in (
+            (packed, values[:8]),
+            (packed.replace(count, ".9999999999."), values),
+            (packed.replace(count, ".6144x3."), values),
+            (packed.replace(count, ".3072x6."), values),
+        ):
+            np.savez(path, **data, **{key: contents})
+            self.assertIsNone(read_surface(self.cache, "dense"))
 
     def test_partition_buffers_share_only_the_original_grid(self):
         grid = np.eye(3)

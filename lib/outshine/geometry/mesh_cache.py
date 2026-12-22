@@ -7,6 +7,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
+from outshine.geometry.packed_arrays import add_mesh_buffer, read_mesh_buffer
 from outshine.geometry.partition_cache import store_partition
 
 
@@ -25,10 +26,9 @@ def store_surface(directory, key, products, *, shared_vertices=None):
         )
         for name, vertices, faces in products
     ]
-    buffers = {
-        kind: np.concatenate(arrays, axis=None, dtype=kind)
-        for kind, arrays in groups.items()
-    }
+    buffers = {}
+    for kind, arrays in groups.items():
+        add_mesh_buffer(buffers, kind, np.concatenate(arrays, axis=None, dtype=kind))
     store_partition(directory / f"{key}.npz", key, parts=np.asarray(json.dumps(parts)), **buffers)
 
 
@@ -43,7 +43,7 @@ def read_surface(directory, key, *, shared_vertices=None):
             def take(description):
                 kind, shape = description
                 if kind not in remaining:
-                    remaining[kind] = saved[kind]
+                    remaining[kind] = read_mesh_buffer(saved, kind)
                 data = remaining[kind]
                 if data.dtype.str != kind or data.ndim != 1:
                     raise ValueError("invalid mesh buffer")
