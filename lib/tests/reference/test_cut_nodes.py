@@ -8,6 +8,7 @@ import shapely
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.cut_nodes import (
     CutRings,
+    _crossings,
     _grid_edges,
     _pixels,
     _split_order,
@@ -17,6 +18,18 @@ from outshine.geometry.cut_nodes import (
 
 
 class CutNodesTest(unittest.TestCase):
+    def test_negative_half_grid_and_shallow_crossings_keep_robust_intersection(self):
+        # Two half-grid ties, a very shallow crossing and a regular pair.
+        a = np.array([[-2., 0.], [-1.5, -1.], [1., 0.], [1.5, -1.],
+                      [0., 0.], [0., 1e-9], [0., 0.], [.25, -1.]])
+        b = np.array([[0., 0.], [-1.5, 1.], [2., 0.], [1.5, 1.],
+                      [2., 0.], [2., -1e-9], [1., 0.], [.25, 1.]])
+        left = np.arange(0, len(a), 2)
+        with patch.object(shapely, "intersection", wraps=shapely.intersection) as exact:
+            xy = _crossings(None, a, b, 1., 0, lambda: (left, left + 1))
+        self.assertEqual(len(exact.call_args.args[0]), 3)
+        np.testing.assert_array_equal(xy, [[.25, 0.], [-1.5, 0.], [1.5, 0.], [1., 0.]])
+
     def test_first_edges_keeps_earliest_direction_across_rows_and_wide_ids(self):
         for count in (100_000, 3_000_000_000):
             high = count - 1

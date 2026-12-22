@@ -74,22 +74,34 @@ def _crossings(query, a, b, scale, terrain_count, search):
         return np.empty((0, 2))
     direction = b - a
     u, v = direction.take(i, axis=0), direction.take(j, axis=0)
-    gap = a.take(j, axis=0) - a.take(i, axis=0)
+    first = a.take(i, axis=0)
+    gap = a.take(j, axis=0) - first
     det = _cross(u, v)
     t, s = _cross(gap, v), _cross(gap, u)
     inside = (t * det > 0) & (s * det > 0) & (abs(t) < abs(det)) & (abs(s) < abs(det))
-    # Use the robust line intersection for ill-conditioned angles and
-    # intersections close to a rounding boundary.
-    magnitude = np.hypot(*u.T) * np.hypot(*v.T)
-    near = abs(det) <= 1e-7 * magnitude
-    limit = abs(det) + 1e-12 * np.maximum(1., magnitude)
-    # Parallel axis-aligned edges can overlap only along a run or at
-    # an existing endpoint. Both ends already supply their snap squares.
-    parallel = ((u[:, 0] == 0) & (v[:, 0] == 0)) | ((u[:, 1] == 0) & (v[:, 1] == 0))
-    uncertain = near & ~parallel & (abs(t) <= limit) & (abs(s) <= limit)
-    rows = np.flatnonzero(inside & ~near)
-    xy = a[i[rows]] + u[rows] * (t[rows] / det[rows])[:, None]
-    boundary = np.any(abs(np.remainder(xy * scale, 1) - 0.5) < 1e-5, axis=1)
+
+    # The product of the L1 lengths bounds the product of Euclidean
+    # lengths. Only possible near-parallel pairs need the exact threshold.
+    ux, uy = u.T
+    vx, vy = v.T
+    bound = (abs(ux) + abs(uy)) * (abs(vx) + abs(vy))
+    check = np.flatnonzero(abs(det) <= 2e-7 * bound)
+    uncertain = np.zeros(len(i), dtype=bool)
+    if len(check):
+        magnitude = np.hypot(ux[check], uy[check]) * np.hypot(vx[check], vy[check])
+        near = abs(det[check]) <= 1e-7 * magnitude
+        inside[check] &= ~near
+        # Parallel axis-aligned edges already supply their snap squares.
+        parallel = ((ux[check] == 0) & (vx[check] == 0)) | ((uy[check] == 0) & (vy[check] == 0))
+        limit = abs(det[check]) + 1e-12 * np.maximum(1., magnitude)
+        uncertain[check] = near & ~parallel & (abs(t[check]) <= limit) & (abs(s[check]) <= limit)
+    rows = np.flatnonzero(inside)
+    xy = first.take(rows, axis=0) + u.take(rows, axis=0) * (t[rows] / det[rows])[:, None]
+    # Inspect the fractional part directly. Half-grid intersections still
+    # use GEOS, including ties on the negative side of the origin.
+    scaled = xy * scale
+    ties = abs(scaled - np.floor(scaled) - 0.5) < 1e-5
+    boundary = ties[:, 0] | ties[:, 1]
     uncertain[rows[boundary]] = True
     if not uncertain.any():
         return xy
@@ -339,7 +351,8 @@ def cut_nodes(rings, edges, grid):
     terrain_count = np.searchsorted(owner[rows], terrain_lines)
     build_grid = segment_grid.get()
     segments = None
-    if build_grid is not None and len(a) >= 8192:
+    # Both the crossing pass and snap-square contacts reuse this grid.
+    if build_grid is not None and len(a) >= 1024:
         segments = np.column_stack((a, b))
 
     @lru_cache(maxsize=1)
