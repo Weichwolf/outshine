@@ -316,24 +316,38 @@ class WallGround:
         axis = (b - a) / length
         across = axis[::-1] * [1, -1] * OPENING_DEPTH_M
         strip = shapely.Polygon([a + across, b + across, b - across, a - across])
-        hits = self.index.query(strip, "intersects")
+        hits = self.index.query(strip)
         hits = hits[self.maximum[hits] + clearance > bottom]
+        if not len(hits):
+            return None
+        shapely.prepare(strip)
+        hits = hits[shapely.intersects(strip, self.index.geometries[hits])]
         if not len(hits):
             return None
         xy, owners, heights = self._intersection_heights(strip, hits)
         if not len(owners):
             return None
         u = np.clip((xy - a) @ axis, 0, length)
-        profile = np.column_stack((u, heights + clearance))
-        cuts = []
-        for points in np.split(profile, np.flatnonzero(np.diff(owners)) + 1):
-            if points[:, 1].max() <= bottom:
-                continue
-            start, stop = points[:, 0].min(), points[:, 0].max()
-            if stop - start < 1e-8:
-                continue
-            support = np.vstack((points, [start, bottom - 1], [stop, bottom - 1]))
-            cuts.append(shapely.MultiPoint(support).convex_hull)
-        if not cuts:
+        z = heights + clearance
+        # Each clipped panel contributes one contiguous run. Keep its own
+        # lower corners so separate banks never bridge an exposed window.
+        starts = np.r_[0, np.flatnonzero(owners[1:] != owners[:-1]) + 1]
+        left = np.minimum.reduceat(u, starts)
+        right = np.maximum.reduceat(u, starts)
+        keep = (np.maximum.reduceat(z, starts) > bottom) & (right - left >= 1e-8)
+        if not keep.any():
             return None
+        sizes = np.diff(np.r_[starts, len(u)])
+        selected = np.repeat(keep, sizes)
+        sizes = sizes[keep]
+        ends = (sizes + 2).cumsum()
+        support = np.empty((ends[-1], 2))
+        slots = np.arange(sizes.sum()) + 2 * np.repeat(np.arange(len(sizes)), sizes)
+        support[slots, 0], support[slots, 1] = u[selected], z[selected]
+        support[ends - 2, 0], support[ends - 1, 0] = left[keep], right[keep]
+        support[ends - 2, 1] = support[ends - 1, 1] = bottom - 1
+        # The convex hull depends only on coordinates. A line per run
+        # avoids constructing a separate Point object at each contact.
+        runs = shapely.from_ragged_array(shapely.GeometryType.LINESTRING, support, (np.r_[0, ends],))
+        cuts = shapely.convex_hull(runs)
         return shapely.union_all(cuts).intersection(shapely.box(0, bottom, length, top))
