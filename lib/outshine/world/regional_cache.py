@@ -2,6 +2,7 @@
 
 import json
 from hashlib import sha256
+from itertools import chain
 
 import numpy as np
 import scipy
@@ -16,6 +17,39 @@ from outshine.sources.tile_rings import TileRings
 from outshine.water.axis_channels import ChannelProfile
 from outshine.water.connected_water import InletProfile
 from outshine.water.river_control import RiverControl, RiverProfile
+
+
+def _ring_key(coordinates):
+    """Hash the same ring and shell boundaries for packed and nested MVT data."""
+    if isinstance(coordinates, TileRings):
+        xy, rings, polygons = coordinates.xy, coordinates.rings, coordinates.polygons
+    else:
+        parts = list(chain.from_iterable(coordinates))
+        xy = np.asarray(list(chain.from_iterable(parts)))
+        rings = np.cumsum([0, *map(len, parts)], dtype=np.int64)
+        polygons = np.cumsum([0, *map(len, coordinates)], dtype=np.int64)
+    digest = sha256()
+    for values in (xy, rings, polygons):
+        if values.dtype.kind not in "iuf":
+            raise TypeError("numeric tile coordinates required")
+        digest.update(repr((values.dtype.str, values.shape)).encode())
+        digest.update(np.ascontiguousarray(values))
+    return digest.hexdigest()
+
+
+def _building_key(layer):
+    # Hash packed rings without expanding every XY pair into a Python list.
+    # Keep feature order, IDs, properties and all other geometry in the key.
+    if layer:
+        features = []
+        for feature in layer["features"]:
+            geometry = feature["geometry"]
+            if geometry["type"] == "MultiPolygon":
+                geometry = geometry | {"coordinates": _ring_key(geometry["coordinates"])}
+                feature = feature | {"geometry": geometry}
+            features.append(feature)
+        layer = layer | {"features": features}
+    return json.dumps(layer, separators=(",", ":")).encode()
 
 
 def surface_key(
@@ -35,13 +69,8 @@ def surface_key(
         shore.neighbor is not None, tuple(graded), bool(raster),
     )
     digest = sha256(repr(recipe).encode())
-    def coordinates(value):
-        if isinstance(value, TileRings):
-            return value.coordinates()
-        raise TypeError
-
     try:
-        digest.update(json.dumps(buildings, separators=(",", ":"), default=coordinates).encode())
+        digest.update(_building_key(buildings))
     except (TypeError, ValueError):
         return None
 

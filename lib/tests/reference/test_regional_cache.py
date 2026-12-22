@@ -19,6 +19,7 @@ from outshine.sources.vector_geometry import tile_shapes
 from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.water_surface import WaterBody
 from outshine.world import regional
+from outshine.world.regional_cache import _building_key
 
 
 class RegionalCacheTest(unittest.TestCase):
@@ -106,10 +107,35 @@ class RegionalCacheTest(unittest.TestCase):
         self.assertTrue(all(len(part.interiors) == 1 for part in b.geoms))
         left, right = [regional.class_fields(data, 733, set(), False)[1] for data in (raw, packed)]
         np.testing.assert_array_equal(left, right)
-        with patch.object(regional, "building_shells", return_value=[]) as shells:
+        with (
+            patch.object(regional, "building_shells", return_value=[]) as shells,
+            patch.object(TileRings, "coordinates", side_effect=AssertionError),
+        ):
             for self.data in (raw, packed):
                 self.draw()
             self.assertEqual(shells.call_count, 1)
+
+    def test_building_key_includes_vertices_holes_shells_and_tags(self):
+        def key(coords, height=8):
+            feature = {
+                "geometry": {"type": "MultiPolygon", "coordinates": coords},
+                "properties": {"render_height": height},
+            }
+            return _building_key({"features": [feature], "extent": 4096})
+
+        rings = TileRings(
+            np.array([[0, 0], [4, 0], [0, 4], [0, 0],
+                      [1, 1], [1, 2], [2, 1], [1, 1],
+                      [5, 0], [7, 0], [5, 2], [5, 0]]),
+            np.array([0, 4, 8, 12]),
+            np.array([0, 2, 3]),
+        )
+        original = key(rings)
+        self.assertEqual(original, key(rings.coordinates()))
+        self.assertNotEqual(original, key(replace(rings, xy=rings.xy + [1, 0])))
+        self.assertNotEqual(original, key(replace(rings, rings=np.array([0, 5, 8, 12]))))
+        self.assertNotEqual(original, key(replace(rings, polygons=np.array([0, 1, 2, 3]))))
+        self.assertNotEqual(original, key(rings, height=9))
 
     def test_nonstandard_polygon_commands_defer_to_the_scalar_decoder(self):
         # Move, three lines, close. Cursor moves 12 east and 8 north per shell.
