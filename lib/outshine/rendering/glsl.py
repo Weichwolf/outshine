@@ -1925,6 +1925,18 @@ class SurfaceMaterials:
                 instances = self.indirect.stream
             self.depth_arrays[id(batch)] = buffers.own(shadow_vao(ctx, self.camera_depth, batch, instances))
 
+    def water_samples(self, ctx, target, receivers, matrix):
+        """Count potential water samples before sky and shadow submission."""
+        self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
+        # The prepass target has the exact camera sample grid. Ignore old
+        # depth and leave it untouched, even when returning from another view.
+        target.use()
+        ctx.disable(moderngl.DEPTH_TEST)
+        with ctx.query(samples=True) as query:
+            for batch in _clip_fixed_meshes(receivers, matrix):
+                self.depth_arrays[id(batch)].render(instances=1)
+        return query
+
     @staticmethod
     def _key(batch):
         return batch.name, batch.has_support_normals, batch.world_detail, batch.pavement_response
@@ -3758,8 +3770,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
+    water_receivers = None
     if prepass is not None:
         materials.prepare_depth(ctx, colour_draws, buffers)
+        # Diffuse probes use water only for depth and mirrors omit it.
+        # A shore film can sample transmission outside the water triangles.
+        if water is None and not (shore is not None and shore.has_film):
+            receivers = [batch for batch in colour_draws if batch.name in WATER_MATERIALS]
+            if receivers and all(batch.fixed_box is not None for batch in receivers):
+                water_receivers = _SceneBatches(receivers)
     # Only low-resolution diffuse captures borrow coarser tree meshes.
     # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
@@ -3812,6 +3831,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         capture_wide = wide is not None
         if not capture_wide:
             wide = m
+        water_query = None
+        if water_receivers is not None and known_views and not planes:
+            # A selected reflection plane already suggests visible water.
+            water_query = materials.water_samples(ctx, prepass, water_receivers, m)
         if rotating:
             with measure("sky"):
                 stars = star_layer.project(world, environment)
@@ -3864,7 +3887,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if portal_weight:
                 views = ()
             shadow_maps += render_spotlight_shadows(ctx, prog, draws, world, views)
-        water_visible = needs_water_capture(
+        water_visible = bool(water_query.samples) if water_query is not None else needs_water_capture(
             colour_draws, known_views=known_views, submerged=world.submerged, shore=shore,
         )
         # Pane filtering depends on its position in the reflection atlas.
@@ -4018,6 +4041,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "pane_reflection_fraction": round(float(best), 4) if pane else 0.,
             "reflection_gpu_ms": round(reflection_time.elapsed * 1e-6, 2) if reflection_time else 0.,
             "transmission_prepare_s": round(refraction_s, 3),
+            "water_capture_skipped_by_query": water_query is not None and not water_visible,
             "submerged_caustic_s": round(caustic_s, 3),
         }
         return display, metrics
