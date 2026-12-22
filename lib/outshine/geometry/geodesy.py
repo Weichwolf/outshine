@@ -16,16 +16,26 @@ def ecef(latitude, longitude, height):
         or np.any(abs(longitude) > 180)
     ):
         raise ValueError("finite WGS84 geographic coordinates required")
+    # Keep the trigonometric intermediates local to each block on long
+    # point streams. Small arrays and multidimensional grids use one pass.
+    block = 16384
+    if latitude.ndim != 1 or len(latitude) <= block:
+        return np.stack(_ecef_components(latitude, longitude, height), axis=-1)
+    for start in range(0, len(latitude), block):
+        rows = slice(start, start + block)
+        xyz = _ecef_components(latitude[rows], longitude[rows], height[rows])
+        if start == 0:
+            result = np.empty((len(latitude), 3), dtype=np.result_type(*xyz))
+        np.stack(xyz, axis=-1, out=result[rows])
+    return result
+
+
+def _ecef_components(latitude, longitude, height):
     lat, lon = np.deg2rad(latitude), np.deg2rad(longitude)
-    prime = 6378137.0 / np.sqrt(1 - ECCENTRICITY_SQUARED * np.sin(lat) ** 2)
-    return np.stack(
-        (
-            (prime + height) * np.cos(lat) * np.cos(lon),
-            (prime + height) * np.cos(lat) * np.sin(lon),
-            (prime * (1 - ECCENTRICITY_SQUARED) + height) * np.sin(lat),
-        ),
-        axis=-1,
-    )
+    sine = np.sin(lat)
+    prime = 6378137.0 / np.sqrt(1 - ECCENTRICITY_SQUARED * sine ** 2)
+    radius = (prime + height) * np.cos(lat)
+    return radius * np.cos(lon), radius * np.sin(lon), (prime * (1 - ECCENTRICITY_SQUARED) + height) * sine
 
 
 def axes(latitude, longitude):
