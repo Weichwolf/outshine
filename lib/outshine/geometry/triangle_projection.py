@@ -1,9 +1,13 @@
 """Interpolate clipped polygons on their source triangles."""
 
+from contextvars import ContextVar
+
 import numpy as np
 import shapely
 
 from outshine.geometry.cut_samples import CutSamples
+
+triangle_kernel = ContextVar("triangle_kernel", default=None)
 
 
 def height_on_triangles(xy, xyz):
@@ -105,6 +109,39 @@ def _simple_pentagons(points):
     return rows, points[rows[:, None], corners[choice[rows]]].reshape(-1, 3, 3, 2)
 
 
+def _cut_triangles(cells):
+    """Triangulate simple cut rings in parallel, retaining input and ear order."""
+    kernel = triangle_kernel.get()
+    if kernel is None or not 128 <= len(cells) <= 1 << 19:
+        return _cell_triangles(cells)
+    size = shapely.get_num_coordinates(cells)
+    rows = np.flatnonzero((size >= 6) & (size <= 13) & (shapely.get_num_interior_rings(cells) == 0))
+    if len(rows) < 128:
+        return _cell_triangles(cells)
+    points = shapely.get_coordinates(cells[rows])
+    offsets = np.empty(len(rows) + 1, dtype=np.int32)
+    offsets[0] = 0
+    np.cumsum(size[rows], out=offsets[1:])
+    indices = kernel(points, offsets)
+    # Each closed n-gon reserves n-2 triangles. A negative first index
+    # defers the entire polygon, including ties in the Delaunay test.
+    capacity = size[rows] - 3
+    accepted = indices[offsets[:-1] - 3 * np.arange(len(rows)), 0] >= 0
+    if len(rows) == len(cells) and accepted.all():
+        return points[indices], np.repeat(rows, capacity)
+    counts = np.zeros(len(cells), dtype=np.intp)
+    counts[rows[accepted]] = capacity[accepted]
+    deferred = counts == 0
+    extra, parents = _cell_triangles(cells[deferred])
+    counts[deferred] = np.bincount(parents, minlength=deferred.sum())
+    owner = np.repeat(np.arange(len(cells)), counts)
+    xy = np.empty((len(owner), 3, 2))
+    slow = deferred[owner]
+    xy[slow] = extra
+    xy[~slow] = points[indices[np.repeat(accepted, capacity)]]
+    return xy, owner
+
+
 def _cell_triangles(cells):
     """Batch simple polygonized faces and scatter all results in parent order."""
     if len(cells) < 128:
@@ -180,7 +217,7 @@ def project_groups(cells, ground, counts, *, corner_tolerance=0.0, rows=None):
 
 def _project(cells, ground, corner_tolerance, rows=None):
     if isinstance(cells, CutSamples):
-        xy, owner = cells.triangulate(rows, _cell_triangles)
+        xy, owner = cells.triangulate(rows, _cut_triangles)
     else:
         xy, owner = _cell_triangles(cells if rows is None else cells[rows])
     fields = ground.shape[2]
