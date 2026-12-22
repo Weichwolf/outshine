@@ -47,6 +47,20 @@ class BuildingRoofTest(unittest.TestCase):
         self.assertEqual([i for i, _ in roofs], [0])
         np.testing.assert_array_equal(eaves, [8, 10, 10, 10])
 
+    def test_shell_only_keeps_attic_clearances_without_building_the_rim(self):
+        lots = [shapely.box(0, 0, 20, 12), shapely.box(20.25, 0, 24, 12)]
+        args = lots, [0., 0.], [12., 12.], [{"roof:shape": "gabled", "roof:height": 4.}, {}], [True, False]
+        eaves, [(_, full)] = plan_roofs(*args, infer_hip=False)
+        with patch("outshine.architecture.buildings.building_roofs.extended_gable", side_effect=AssertionError):
+            actual, [(_, shell)] = plan_roofs(*args, infer_hip=False, overhangs=False)
+        self.assertIsNotNone(full.overhang)
+        self.assertIsNone(shell.overhang)
+        self.assertEqual(len(shell.windows), 1)
+        self.assertEqual(shell.windows[0].opening, full.windows[0].opening)
+        np.testing.assert_array_equal(actual, eaves)
+        np.testing.assert_array_equal(shell.surface, full.surface)
+        np.testing.assert_array_equal(shell.ends, full.ends)
+
     def test_mixed_regional_roofs_keep_source_axes_and_heights_after_filtering(self):
         tags = [
             {"building": "garage"},

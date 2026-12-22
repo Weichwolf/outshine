@@ -1,6 +1,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.segment_crossings import bounded_pairs
 
 PAVEMENT_CROSS_SLOPE = 0.025
@@ -8,6 +9,80 @@ ROAD_CROSSFALL_LIMIT = 0.08
 LANDING_CROSSFALL = 0.02
 # Component limit for a constrained cut after ordinary shoulders fail.
 CUT_BANK_GRADE = 1.2
+
+
+class LatticeFaces:
+    """Query the two consecutive grade triangles of each east-major lattice cell."""
+
+    def __init__(self, triangles, east, north):
+        self.triangles = triangles
+        self.east, self.north = east, north
+        self._polygons = np.empty(len(triangles), dtype=object)
+        self._pending = np.ones(len(triangles), dtype=bool)
+        self._tree = None
+
+    def __len__(self):
+        return len(self.triangles)
+
+    def polygons(self, faces):
+        wanted = np.zeros(len(self), dtype=bool)
+        wanted[faces] = True
+        rows = np.flatnonzero(wanted & self._pending)
+        if len(rows):
+            self._polygons[rows] = face_polygons(self.triangles[rows])
+            self._pending[rows] = False
+        return self._polygons[faces]
+
+    def _full_query(self, shapes, predicate):
+        if self._tree is None:
+            self._tree = shapely.STRtree(self.polygons(np.arange(len(self))))
+        return self._tree.query(shapes, predicate)
+
+    def query(self, shapes, predicate=None):
+        if self._tree is not None or predicate not in (None, "intersects") or np.ndim(shapes) != 1:
+            return self._full_query(shapes, predicate)
+        x, y, width, counts = self._cells(shapes)
+        if counts.sum() > 1 << 18:
+            return self._full_query(shapes, predicate)
+        rows = np.repeat(np.arange(len(shapes)), counts)
+        offset = np.arange(len(rows)) - (counts.cumsum() - counts)[rows]
+        dy, dx = np.divmod(offset, width[rows])
+        cell = (y[rows] + dy) * (len(self.east) - 1) + x[rows] + dx
+        faces = (cell[:, None] * 2 + [0, 1]).ravel()
+        rows = rows.repeat(2)
+        if predicate == "intersects" and len(rows):
+            shapes = np.asarray(shapes, dtype=object)
+            shapely.prepare(shapes)
+            hit = shapely.intersects(shapes[rows], self.polygons(faces))
+            rows, faces = rows[hit], faces[hit]
+        return np.stack((rows, faces))
+
+    def _cells(self, shapes):
+        west, south, east, north = shapely.bounds(shapes).T
+        # Include cells on both sides of an exact grid-line contact.
+        x = self.east[1:].searchsorted(west)
+        y = self.north[1:].searchsorted(south)
+        width = self.east[:-1].searchsorted(east, side="right") - x
+        height = self.north[:-1].searchsorted(north, side="right") - y
+        counts = width * height
+        return x, y, width, counts
+
+
+def _batches(index, bed):
+    # Keep the diagonal strip test even for many tile-wide envelopes.
+    budget = 1 << 18
+    start = 0
+    if isinstance(index, LatticeFaces) and len(bed) * len(index) > 2 * budget:
+        total = index._cells(bed)[-1].cumsum()
+        limit = budget
+        while total[-1] > limit:
+            stop = max(start + 1, total.searchsorted(limit, side="right"))
+            yield slice(start, stop)
+            if stop == len(bed):
+                return
+            start = stop
+            limit = total[stop - 1] + budget
+    yield slice(start, None)
 
 
 def corridor_segments(lines):
@@ -56,6 +131,14 @@ def _strip_hits(index, bed, segments, directions, radii, triangles):
 
 def pavement_faces(index, bed, triangles):
     """Cull broad diagonal envelopes using all corners of each clipped pavement."""
+    if isinstance(index, LatticeFaces) and len(bed) * len(index) > 1 << 19:
+        return np.concatenate([
+            _pavement_hits(index, bed[group], triangles) for group in _batches(index, bed)
+        ])
+    return _pavement_hits(index, bed, triangles)
+
+
+def _pavement_hits(index, bed, triangles):
     if not len(bed):
         return np.empty(0, dtype=np.intp)
     pairs = bounded_pairs(index, bed, 1 << 19)
@@ -92,7 +175,8 @@ def _strip_contacts(index, bed, triangles, route, face, nx, ny, low, high):
     keep = ~(left | right)
     route, face = route[keep], face[keep]
     shapely.prepare(bed)
-    hit = shapely.intersects(bed[route], index.geometries[face])
+    panels = index.polygons(face) if isinstance(index, LatticeFaces) else index.geometries[face]
+    hit = shapely.intersects(bed[route], panels)
     return route[hit], face[hit]
 
 
@@ -107,10 +191,18 @@ def segment_faces(index, segments, owners, widths, *, triangles=None):
         widths[owners] / 2,
         quad_segs=2,
     )
-    if triangles is not None and len(triangles) and len(bed) >= 16:
-        route, face = _strip_hits(
-            index, bed, segments[valid], directions, widths[owners] / 2, triangles
-        )
+    if triangles is not None and len(triangles) and len(bed) and (
+        len(bed) >= 16 or isinstance(index, LatticeFaces)
+    ):
+        pieces = []
+        selected = segments[valid]
+        for group in _batches(index, bed):
+            rows, faces = _strip_hits(
+                index, bed[group], selected[group], directions[group],
+                widths[owners[group]] / 2, triangles,
+            )
+            pieces.append((rows + group.start, faces))
+        route, face = pieces[0] if len(pieces) == 1 else np.concatenate(pieces, axis=1)
     else:
         route, face = index.query(bed, predicate="intersects")
     order = np.lexsort((route, face))

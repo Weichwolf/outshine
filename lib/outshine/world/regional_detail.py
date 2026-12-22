@@ -279,6 +279,7 @@ def regional_pitched_roofs(
         eligible,
         minimum_rise=1.4 * distance / focal,
         infer_hip=False,
+        overhangs=False,
     )
     batches = {}
     for i, roof in roofs:

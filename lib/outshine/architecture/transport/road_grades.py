@@ -28,6 +28,7 @@ from .grade_constraints import (
     CUT_BANK_GRADE,
     PAVEMENT_CROSS_SLOPE,
     ROAD_CROSSFALL_LIMIT,
+    LatticeFaces,
     axial_frames,
     bounded_segments,
     corridor_faces,
@@ -180,7 +181,7 @@ def ground_carriageways(axes, extent, features):
 
 def _base_limits(mesh, carriageways):
     index = mesh.index
-    limits = np.full(len(index.geometries), np.inf)
+    limits = np.full(len(mesh.faces), np.inf)
     for grade, pavement in carriageways.items():
         hits = pavement_faces(index, shapely.get_parts(pavement), mesh.triangles)
         np.minimum.at(limits, hits, grade)
@@ -559,11 +560,16 @@ def _fit_walk_banks(fitted, prior, faces, limits, walks, forks):
 class GradeMesh:
     """Share the planar faces while road and rail passes change only heights."""
 
-    def __init__(self, vertices, quads):
+    def __init__(self, vertices, quads, *, lattice_width=None):
         xy = vertices[:, :2]
         self.faces = terrain_triangles(quads)
         self.triangles = np.asarray(xy[self.faces], dtype=float)
-        self.index = shapely.STRtree(face_polygons(self.triangles))
+        if lattice_width is not None:
+            east, north = xy[:lattice_width, 0], xy[::lattice_width, 1]
+        if lattice_width is not None and (np.diff(east) > 0).all() and (np.diff(north) > 0).all():
+            self.index = LatticeFaces(self.triangles, east, north)
+        else:
+            self.index = shapely.STRtree(face_polygons(self.triangles))
         self.bounds = xy.min(axis=0), xy.max(axis=0)
         self._corridors = {}
         corners = self.faces.ravel().astype(np.intp, copy=False)

@@ -92,6 +92,40 @@ class DiffuseTransferTest(unittest.TestCase):
                 image = np.frombuffer(target.read(components=4, dtype="f4"), "f4").reshape(light.shape)
                 np.testing.assert_allclose(image[..., 0], expected, atol=3e-6)
 
+    def test_packed_filter_preserves_byte_normal_gradients_and_reuses_first_target(self):
+        from unittest.mock import patch
+
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        size = (256, 16)
+        y, x = np.indices(size[::-1])
+        normals = np.stack((x, 255 - x, (x + 3 * y) % 256), axis=-1).astype("u1")
+        signal = np.random.default_rng(42).random((*x.shape, 4), dtype="f4")
+        with context as ctx, glsl.FrameBuffers(ctx) as buffers:
+            centre = (
+                buffers.own(ctx.texture(size, 4, np.ones_like(signal), dtype="f4")),
+                buffers.own(ctx.texture(size, 3, normals)),
+                buffers.own(ctx.texture(size, 4, np.full(signal.shape, 255, dtype="u1"))),
+            )
+            transfer = buffers.own(ctx.texture(size, 4, signal, dtype="f4"))
+            scratch = buffers.bounce("first", size).color_attachments[0]
+            target = buffers.own(ctx.simple_framebuffer(size, components=4, dtype="f4"))
+            images = []
+            for hits in (None, buffers.diffuse_hits(*centre[:2])):
+                target.clear()
+                with patch.object(ctx, "framebuffer", side_effect=AssertionError):
+                    glsl.resolve_diffuse(
+                        ctx, target, centre, transfer, scratch, (0, 1, 0), (1, 0, 0), (0, 0, 1),
+                        buffers=buffers, hits=hits,
+                    )
+                images.append(np.frombuffer(target.read(components=4, dtype="f4"), "f4"))
+            np.testing.assert_allclose(*images, atol=1.e-6)
+
     def test_rear_projection_keeps_the_eye_and_reverses_the_view(self):
         from types import SimpleNamespace
 

@@ -379,6 +379,41 @@ void main() {
                 self.assertEqual((materials.binds, materials.writes), (2, 0))
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_water_query_checks_triangles_and_ignores_stale_depth_on_return(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, glsl.FrameBuffers(ctx, readable_depth=True) as buffers:
+            materials = glsl.SurfaceMaterials(ctx, {}, {}, {}, Mock(), None)
+            program = buffers.own(ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nvoid main() {}",
+            ))
+            # The box overlaps the top right corner but the triangle misses it.
+            water = glsl.upload(
+                ctx, program, "regional water", [(0, 3, 0), (3, 0, 0), (3, 3, 0)],
+                [(0, 1, 2)], [(0, 0, 0, 0, 1)],
+            )
+            buffers.callback(water.release)
+            receivers = glsl._SceneBatches([water])
+            materials.prepare_depth(ctx, receivers, buffers)
+            depth = buffers.own(ctx.depth_texture((32, 32)))
+            target = buffers.own(ctx.framebuffer(depth_attachment=depth))
+            target.use()
+            target.clear(depth=0.)
+            matrix = np.eye(4)
+            for shift, visible in ((0., False), (-.6, True), (-6., False), (-.6, True)):
+                matrix[:2, 3] = shift
+                ctx.enable(glsl.moderngl.DEPTH_TEST)
+                query = materials.water_samples(ctx, target, receivers, matrix)
+                self.assertEqual(bool(query.samples), visible)
+            np.testing.assert_array_equal(np.frombuffer(depth.read(), "f4"), 0.)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_probe_water_reuses_depth_geometry_and_erases_diffuse_light(self):
         from outshine.rendering import glsl
 

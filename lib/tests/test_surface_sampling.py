@@ -93,6 +93,24 @@ class Contacts(unittest.TestCase):
         self.assertLessEqual(result.report["candidates"], 2)
         self.assertTrue(np.isnan(result.points_enu_m[1:, 2]).all())
 
+    def test_multiple_search_batches_preserve_shared_contacts_and_budget(self):
+        sampler = SurfaceSampler(self.mesh)
+        xy = np.array([[1.8, .2], [1., 1.], [3., 3.], [.2, 1.8]])
+        expected = sampler.sample(xy)
+        result = sampler.sample(np.tile(xy, (2048, 1)))
+        self.assertEqual(result.report["batches"], 32)
+        self.assertEqual(result.report["candidates"], 8192)
+        self.assertEqual(result.reasons, expected.reasons * 2048)
+        for key in ("points_enu_m", "normals_enu", "face_indices"):
+            np.testing.assert_array_equal(
+                getattr(result, key), np.concatenate([getattr(expected, key)] * 2048)
+            )
+
+        limited = sampler.sample(xy, max_candidates=4)
+        self.assertEqual(limited.report["candidates"], 3)
+        self.assertEqual(limited.reasons, ("", "", "candidate_budget_exhausted", "candidate_budget_exhausted"))
+        np.testing.assert_array_equal(limited.face_indices, [0, 0, -1, -1])
+
     def test_degenerate_vertical_duplicate_faces_and_bad_inputs_rejected(self):
         for p in (np.array([[0., 0., 0.], [1, 0, 0], [2, 0, 0]]),
                   np.array([[0., 0., 0.], [1, 0, 0], [1, 0, 2]])):
