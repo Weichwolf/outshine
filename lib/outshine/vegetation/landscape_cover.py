@@ -521,6 +521,7 @@ def open_ground_landscape(
         return None
     materials = frozenset((
         "ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS, *woodland_materials, *WALK_COVER,
+        *TRAIL_BLEND_TARGETS,
     ))
     if track_regrowth is not None:
         materials |= {NATIVE_ROAD}

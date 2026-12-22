@@ -239,12 +239,19 @@ class OpenTrailShoulders:
         return np.clip(1 - distance / width, 0, 1).astype("f4")
 
 
-def trail_shoulders(path, features, reserved, vegetation, *, sand=None):
+def trail_shoulders(path, features, reserved, vegetation, *, sand=None, links=None):
     margin = TRAIL_SHOULDER_M + NATIVE_BREAKS_M[-1]
     protected = reserved.buffer(margin, quad_segs=4)
-    soil_reserve = protected.union(
-        shapely.union_all(list(vegetation.values())).buffer(margin, quad_segs=4)
-    )
+    cover = shapely.union_all(list(vegetation.values()))
+    soil_reserve = protected.union(cover.buffer(margin, quad_segs=4))
+    if links is not None:
+        # The fitted link already cleared obstacles. Keep its lateral edges
+        # soft up to the paved end, preserving the actual material joint.
+        vicinity = links.buffer(0.05, quad_segs=2)
+        joint = reserved.intersection(vicinity).buffer(0.04, quad_segs=2)
+        sides = links.buffer(1e-5).difference(joint)
+        protected = protected.difference(sides)
+        soil_reserve = soil_reserve.difference(sides.difference(cover))
     meadow = vegetation["meadow"]
     neighbours = {
         "meadow": meadow,
@@ -259,7 +266,10 @@ def trail_shoulders(path, features, reserved, vegetation, *, sand=None):
         edges = {name: edge.difference(sand) for name, edge in edges.items()}
     if all(edge.is_empty for edge in edges.values()):
         return {}
-    native = native_footpaths(features, path).buffer(1e-5, quad_segs=2)
+    native = native_footpaths(features, path)
+    if links is not None:
+        native = native.union(links)
+    native = native.buffer(1e-5, quad_segs=2)
     return {
         material: OpenTrailShoulders(edges[target], native)
         for material, target in TRAIL_BLEND_TARGETS.items()
