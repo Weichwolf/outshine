@@ -9,6 +9,7 @@ import shapely
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.promenade_grades import (
     _candidates,
+    _obstacles,
     promenade_grades,
 )
 from outshine.sources.tiles import tile_geography
@@ -58,6 +59,23 @@ def fitted(plans, xy):
 
 
 class PromenadeGradeTest(unittest.TestCase):
+    def test_clearance_only_buffers_roads_reached_by_the_walk_or_its_departures(self):
+        bounds = shapely.box(-300, -300, 300, 300)
+        street = shapely.MultiLineString([[(0, -10), (0, 10)], [(0, 10), (10, 10)]])
+        branch = shapely.LineString([(70, -20), (70, 20)])
+        remote = shapely.LineString([(150, 0), (200, 10)])
+        house = shapely.box(-70, -5, -60, 5)
+        obstacles = [(street, 8.), (house, None), (branch, 4.), (remote, 5.)]
+        limit = SHORE_REACH_M + 4.
+        walk = shapely.points([[-limit, 0], [-limit - 1e-7, 0], [-60, 0], [-299, 0]])
+        departure = shapely.points([[54., 0], [53.99, 0]])
+        with patch.object(shapely, "buffer", wraps=shapely.buffer) as buffer:
+            blocked = _obstacles(obstacles, bounds)
+            np.testing.assert_array_equal(blocked(walk), [0, 2, 3])
+            np.testing.assert_array_equal(blocked(departure), [0])
+            np.testing.assert_array_equal(blocked(walk), [0, 2, 3])
+            self.assertEqual([call.args[0] for call in buffer.call_args_list], [street, branch])
+
     def test_obstacles_keep_their_stations_on_a_walk_partly_beside_water(self):
         line = shapely.LineString([(2, -120), (2, 120)])
         lake = shapely.box(-50, -40, 0, 60)

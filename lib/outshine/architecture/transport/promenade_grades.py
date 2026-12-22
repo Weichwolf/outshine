@@ -141,6 +141,41 @@ class Promenade:
         correction[indices[use]] = change[use]
 
 
+def _obstacles(obstacles, bounds):
+    """Buffer a road only when its envelope can reach a station or a departure."""
+    fixed = [bounds.boundary]
+    roads, radii = [], []
+    for shape, width in obstacles:
+        if not width or shapely.get_precision(shape):
+            fixed.append(shape.buffer(width / 2) if width else shape)
+        else:
+            roads.append(shape)
+            radii.append(width / 2)
+    structures = shapely.STRtree(shapely.get_parts(fixed))
+    parts, owners = shapely.get_parts(roads, return_index=True)
+    limits = shapely.bounds(parts)
+    pad = np.asarray(radii)[owners, None] + SHORE_REACH_M + 1e-6
+    envelopes = shapely.STRtree(shapely.box(*(limits[:, :2] - pad).T, *(limits[:, 2:] + pad).T))
+    strips = {}
+
+    def blocked(points):
+        hits = structures.query(points, "dwithin", SHORE_REACH_M)[0]
+        keep = np.ones(len(points), dtype=bool)
+        keep[hits] = False
+        if keep.any() and roads:
+            window = shapely.box(*shapely.total_bounds(points[keep]))
+            for i in np.unique(owners[envelopes.query(window)]):
+                if i not in strips:
+                    strips[i] = shapely.STRtree(shapely.get_parts(roads[i].buffer(radii[i])))
+                rows = np.flatnonzero(keep)
+                keep[rows[strips[i].query(points[rows], "dwithin", SHORE_REACH_M)[0]]] = False
+                if not keep.any():
+                    break
+        return np.flatnonzero(~keep)
+
+    return blocked
+
+
 def _candidates(features, bounds):
     lakes = [
         shape
@@ -192,13 +227,8 @@ def _candidates(features, bounds):
         if len(near) < 3:
             continue
         if fixed is None:
-            # Only station membership matters. Index each disconnected
-            # obstacle separately so its envelope excludes distant stations.
-            fixed = shapely.STRtree(shapely.get_parts([
-                bounds.boundary,
-                *(shape.buffer(width / 2) if width else shape for shape, width in obstacles),
-            ]))
-        blocked, _ = fixed.query(points[near], "dwithin", SHORE_REACH_M)
+            fixed = _obstacles(obstacles, bounds)
+        blocked = fixed(points[near])
         beside[near[blocked]] = False
         for run in _runs(beside):
             if run.stop - run.start >= 3:
@@ -251,7 +281,7 @@ def _connections(plan, walks, fixed, water, height, cell_diagonal):
             length = min(line.length, 2 * PROFILE_REACH_M)
             stations = np.linspace(0, length, int(np.ceil(length)) + 1)
             points = shapely.line_interpolate_point(line, stations)
-            blocked = fixed.query(points, "dwithin", SHORE_REACH_M)[0]
+            blocked = fixed(points)
             stop = int(blocked.min()) if len(blocked) else len(points)
             if stop < 2 or stations[stop - 1] < SHORE_REACH_M:
                 return None

@@ -8,7 +8,11 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.mesh_cache import read_surface, store_surface
-from outshine.geometry.partition_cache import cached_boundary
+from outshine.geometry.partition_cache import (
+    cached_boundary,
+    cached_layout,
+    geometry_key,
+)
 from outshine.geometry.polygons import obstacle_union, polygonal_area, simple_parts
 from outshine.terrain.building_obstacles import repair_blocks
 from outshine.terrain.ground_surface import (
@@ -33,22 +37,7 @@ def _identity(arrays, footprints, breaks, cover_base, recipe):
     for values in arrays:
         digest.update(repr((values.dtype.str, values.shape)).encode())
         digest.update(np.ascontiguousarray(values))
-    return _geometry_key(digest, [*footprints.values(), *breaks])
-
-
-def _geometry_key(digest, shapes):
-    digest.update(shapely.get_precision(shapes))
-    for data in shapely.to_wkb(shapes, include_srid=True):
-        digest.update(len(data).to_bytes(8, "little"))
-        digest.update(data)
-    return digest.hexdigest()
-
-
-def cached_layout(cache, recipe, shapes, build):
-    if cache is None or not len(shapes):
-        return build()
-    key = _geometry_key(sha256(repr(recipe).encode()), shapes)
-    return cached_boundary(cache, key, build)
+    return geometry_key(digest, [*footprints.values(), *breaks])
 
 
 def _repair_clusters(clusters):
@@ -153,7 +142,7 @@ def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None
     shapes = [domain, *(geometry for geometry, _ in features)]
     if sand_area is not None:
         shapes.append(sand_area)
-    key = _geometry_key(digest, shapes)
+    key = geometry_key(digest, shapes)
 
     def build():
         routes = fit()

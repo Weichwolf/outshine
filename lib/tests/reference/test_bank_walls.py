@@ -1,7 +1,10 @@
 """Construction at solved still-water and channel edges."""
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -244,3 +247,29 @@ class BankWallTests(TestCase):
         terrace = lambda xy: np.full(len(xy), 7.)
         self.assertIsNone(paved_revetments(shore, self.source, (), walk, cliff))
         self.assertIsNotNone(paved_revetments(shore, self.source, (), walk, terrace))
+
+    def test_bank_paving_reuse_tracks_routes_and_eligible_shore_sections(self):
+        extent = shapely.box(-12, -30, 12, 30)
+        walk = shapely.box(4, -50, 7, 50)
+        routes = {"road": shapely.Polygon(), "paving": shapely.Polygon(), "sidewalk": walk}
+        deck = SimpleNamespace(footprint=shapely.box(-10, -2, 10, 2))
+
+        def walls(body, decks=(), height=7.):
+            shore = shore_grade((body,), extent, walk)
+            return paved_revetments(shore, self.source, decks, routes, lambda xy: np.full(len(xy), height))
+
+        lake = WaterBody(self.water, 0., water_class="lake")
+        river = WaterBody(self.water, 0., water_class="river")
+        with TemporaryDirectory() as directory:
+            self.source.partition_cache = Path(directory)
+            self.assertIsNone(walls(river))
+            self.assertIsNone(walls(WaterBody(self.water, 0., water_class="lake", intermittent=True)))
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            full = walls(lake)
+            with patch("outshine.water.shore_grade._near_bank", side_effect=AssertionError):
+                self.assertEqual(walls(lake).wkb, full.wkb)
+                self.assertIsNone(walls(lake, height=.1))
+            self.assertLess(walls(river, (deck,)).length, full.length)
+            routes["sidewalk"] = shapely.box(40, -50, 44, 50)
+            self.assertIsNone(walls(lake))
+            self.assertEqual(len(list(Path(directory).glob("*.npz"))), 3)

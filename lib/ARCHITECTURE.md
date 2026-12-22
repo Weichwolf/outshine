@@ -142,11 +142,16 @@ profile at fixed contacts, cliffs, narrow inlets and vector tile edges.
 the profile across every terrain triangle supporting the paved width,
 then blend into the dry verge. Include departing footways in the fit
 and return them to their existing height before a protected contact.
+Query the expanded road envelopes for each run and each departure.
+Buffer each candidate road as a whole so that its junctions retain their shape.
 An inherited grade can remain steep where the available run is short.
 Check grades on the finished pavement.
 
 For paved banks in local and detailed regional terrain, `water/shore_grade.py` compares the dry run to the
 fitted rise at permanent lakes, ponds, reservoirs and bridge approaches.
+Select eligible shore sections before combining nearby paving. Views
+can share that footprint while the route geometry and selected sections
+agree. Recheck the rise against the current terrain and water level.
 At uncontrolled permanent still water, preserve a steep bank if both
 halves of the dry run climb at least 1:1 over a total run of 2.5 m or more.
 This samples the terrain profile and cannot identify the underlying rock.

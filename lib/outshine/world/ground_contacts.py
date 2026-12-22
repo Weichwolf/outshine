@@ -356,7 +356,6 @@ from outshine.terrain.surface_partition import partition_tile
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
-    bank_paving,
     bank_walks,
     paved_revetments,
     shore_grade,
@@ -3180,9 +3179,8 @@ def _fit_ground_contacts(
         )
     shore = shore_grade(water_plan, extent, protected)
     if shore.contacts:
-        paving = bank_paving(roads, shore.contacts)
         revetments = paved_revetments(
-            shore, source, crossings, paving, bridge_ground().heights if crossings else height
+            shore, source, crossings, roads, bridge_ground().heights if crossings else height
         )
         shore = replace(shore, revetments=revetments)
     support.shore = shore
