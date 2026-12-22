@@ -224,6 +224,37 @@ class ResidentFramesTest(unittest.TestCase):
             materials.draw([plain, dry])
             self.assertEqual([n for _, n in history[-2:]], [14, 15])
 
+    def test_turn_bakes_missing_detail_without_uploading_or_submitting_draws(self):
+        from outshine.rendering import glsl
+
+        def batch(name):
+            return SimpleNamespace(
+                name=name, pavement_response=(1., 0.), has_support_normals=False, world_detail=False,
+                vao=Mock(), placements=[1],
+            )
+
+        road, timber = batch("road"), batch("bank timber")
+        pane = SimpleNamespace(name=glsl.WINDOW_GLAZING)
+        frame = Mock()
+        frame.offset.return_value = (0., 0.)
+        world = SimpleNamespace(weather_state=None, detail_frame=frame, exterior_entrance_light_level=1.)
+        with (
+            patch.object(glsl, "detail_texture") as upload,
+            patch.object(glsl, "ground_detail") as bake,
+        ):
+            ctx, textures = Mock(), {}
+            materials = glsl.SurfaceMaterials(ctx, {}, textures, {}, world, None, Mock())
+            materials.draw([road])
+            upload.reset_mock()
+            materials.prepare_turn([road, pane, timber, batch(timber.name)])
+            bake.assert_called_once_with("bank timber")
+            upload.assert_not_called()
+            timber.vao.render.assert_not_called()
+            self.assertEqual(materials.binds, 1)
+            materials.draw([timber])
+            timber.vao.render.assert_called_once_with(instances=1)
+            upload.assert_called_once_with(ctx, textures, "bank timber")
+
     def test_depth_replay_selects_instances_once_and_leaves_glass_for_later(self):
         from outshine.rendering import glsl
 

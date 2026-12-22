@@ -331,6 +331,14 @@ check collisions or cross into a submerged view. Use `measure_turn --travel
 EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
 include GPU completion and exclude initialization and PNG readback.
 
+After submitting the first resident display pass, resolve the remaining
+surface variants against the CPU material cache before waiting for the GPU.
+This can overlap tile generation with outstanding draws. Keep texture
+uploads and uniform buffers demand driven. The first frame includes this
+preparation even when it exceeds the available GPU time. `new_details` counts
+texture uploads, including those backed by previously baked pixels.
+Single-image exports skip this preparation.
+
 Single-image GLSL exports print `host_stages` in the render log. Each interval
 reports elapsed seconds and CPU seconds on the calling thread. The intervals
 run from context setup through image metadata, with no extra GPU waits.
