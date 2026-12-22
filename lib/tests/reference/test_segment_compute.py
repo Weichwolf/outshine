@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.cut_cells import _line_cells, _successors, successor_kernel
 from outshine.geometry.cut_nodes import cut_nodes
 from outshine.geometry.polygons import (
     individual_polygons,
@@ -56,8 +57,53 @@ class SegmentComputeTest(unittest.TestCase):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(point_distance_kernel.get())
             self.assertIsNone(simple_ring_kernel.get())
+            self.assertIsNone(successor_kernel.get())
             self.assertIsNone(segment_grid.get())
             self.assertIsNone(surface_part_kernel.get())
+
+    def test_cut_successors_match_sorted_rays_and_defer_ambiguous_or_dense_nodes(self):
+        ctx = self.context()
+        rng = np.random.default_rng(343)
+        # Include opposite rays on the axes and directions either side of pi.
+        directions = np.array([(1., 0.), (0., 1.), (-1., 0.), (0., -1.), (-1., 1e-5), (-1., -1e-5)])
+        node = np.repeat(np.arange(1500), len(directions))
+        vectors = np.tile(directions, (1500, 1))
+        vectors *= rng.uniform(1e-5, 1e4, (len(node), 1))
+        order = rng.permutation(len(node))
+        node, vectors = node[order], vectors[order]
+        expected, _ = _successors(None, vectors, node)
+        with self.compute(ctx):
+            kernel = successor_kernel.get()
+            np.testing.assert_array_equal(kernel(node, vectors), expected)
+            np.testing.assert_array_equal(_successors(None, vectors, node)[0], expected)
+            bad = vectors.copy()
+            bad[0] = 0.
+            self.assertIsNone(kernel(node, bad))
+            bad[0] = vectors[np.flatnonzero(node == node[0])[-1]]
+            self.assertIsNone(kernel(node, bad))
+            crowded = node.copy()
+            crowded[:33] = 1500
+            angle = np.arange(33) * (2 * np.pi / 33)
+            vectors[:33] = np.column_stack((np.cos(angle), np.sin(angle)))
+            self.assertIsNone(kernel(crowded, vectors))
+        self.assertIsNone(successor_kernel.get())
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_cut_successors_keep_polygon_walk_order_on_a_shuffled_grid(self):
+        ctx = self.context()
+        ids = np.arange(65 * 65).reshape(65, 65)
+        starts = np.r_[ids[:-1].ravel(), ids[:, :-1].ravel()]
+        ends = np.r_[ids[1:].ravel(), ids[:, 1:].ravel()]
+        edges = np.column_stack((starts, ends))
+        np.random.default_rng(23).shuffle(edges)
+        nodes = edges.ravel()
+        xy = np.column_stack(divmod(nodes, 65)).astype(float)
+        sizes = np.full(len(edges), 2)
+        expected = _line_cells(xy, sizes, nodes)
+        with self.compute(ctx), patch("numpy.arctan2", side_effect=AssertionError):
+            actual = _line_cells(xy, sizes, nodes)
+        self.assertEqual(len(actual), 64 * 64)
+        np.testing.assert_array_equal(shapely.to_wkb(actual), shapely.to_wkb(expected))
 
     def test_simple_rings_defer_contacts_and_holes_before_footprint_repair(self):
         ctx = self.context()
