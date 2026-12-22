@@ -29,6 +29,7 @@ from .grade_constraints import (
     PAVEMENT_CROSS_SLOPE,
     ROAD_CROSSFALL_LIMIT,
     axial_frames,
+    bounded_segments,
     corridor_faces,
     corridor_segments,
     pavement_faces,
@@ -447,15 +448,9 @@ def _walk_contacts(mesh, features):
     # An arm incident to an in-mesh fork necessarily overlaps the mesh
     # bounds, even when its other endpoint is far outside the tile.
     index = mesh.index
-    lo, hi = mesh.bounds
     widths = np.asarray(widths)
-    radius = widths[owners, None] / 2
-    a, b = segments.transpose(1, 0, 2)
-    lower = np.nextafter(np.minimum(a, b) - radius, -np.inf)
-    upper = np.nextafter(np.maximum(a, b) + radius, np.inf)
-    near = ((lower <= hi) & (upper >= lo)).all(axis=1)
-    segments = segments[near]
-    hits, _, _ = segment_faces(index, segments, owners[near], widths, triangles=mesh.triangles)
+    segments, owners = bounded_segments(segments, owners, widths, mesh.bounds)
+    hits, _, _ = segment_faces(index, segments, owners, widths, triangles=mesh.triangles)
     # Count distinct neighbours so repeated or reversed ways cannot make a fork.
     xy = segments.reshape(-1, 2)
     first, ids = unique_rows(xy, sorted_rows=True)
@@ -570,10 +565,20 @@ class GradeMesh:
         self.triangles = np.asarray(xy[self.faces], dtype=float)
         self.index = shapely.STRtree(face_polygons(self.triangles))
         self.bounds = xy.min(axis=0), xy.max(axis=0)
+        self._corridors = {}
         corners = self.faces.ravel().astype(np.intp, copy=False)
         self.incidence = np.bincount(corners, minlength=len(vertices))
         # No patch may move a lattice boundary, even if all its faces are selected.
         self.incidence[((xy == self.bounds[0]) | (xy == self.bounds[1])).any(axis=1)] = -1
+
+    def corridor(self, lines, widths):
+        """Share XY contacts across street relief, road grading and rail grading."""
+        key = tuple(lines), tuple(np.broadcast_to(widths, (len(lines),)))
+        if key not in self._corridors:
+            self._corridors[key] = corridor_faces(
+                self.index, lines, widths, triangles=self.triangles, bounds=self.bounds,
+            )
+        return self._corridors[key]
 
 
 def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=(), mesh=None):
@@ -617,7 +622,7 @@ def _grade_passes(mesh, limits, axes, walks):
     if not axes:
         return
     lines, widths, grades = zip(*axes, strict=True)
-    axis_faces, heading, owner = corridor_faces(mesh.index, lines, widths, triangles=mesh.triangles)
+    axis_faces, heading, owner = mesh.corridor(lines, widths)
     within = np.isfinite(limits[axis_faces])
     if not within.any():
         return

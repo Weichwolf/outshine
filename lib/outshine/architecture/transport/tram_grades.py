@@ -1,5 +1,7 @@
 """Fit transit and carriageways on the same tile surface."""
 
+from functools import partial
+
 import numpy as np
 import shapely
 
@@ -36,10 +38,10 @@ TRAM_CROSSLEVEL_M = 0.075
 GRADE_TOLERANCE = 1e-7
 
 
-def _tram_faces(index, lines, *, triangles=None):
+def _tram_faces(corridor, lines):
     heads = shapely.get_parts(track_offsets(lines, RAIL_HEAD_SPACING_M / 2))
-    running_faces, bearing, _ = corridor_faces(index, heads, RAIL_HEAD_WIDTH_M, triangles=triangles)
-    bed_faces, direction, _ = corridor_faces(index, lines, TRAM_BED_WIDTH_M, triangles=triangles)
+    running_faces, bearing, _ = corridor(heads, RAIL_HEAD_WIDTH_M)
+    bed_faces, direction, _ = corridor(lines, TRAM_BED_WIDTH_M)
     side = direction[:, [1, 0]] * [-1, 1]
     return np.concatenate((running_faces, bed_faces)), np.concatenate(
         (
@@ -53,7 +55,7 @@ def _road_faces(mesh, carriageways, gradients):
     if not carriageways:
         return np.empty(0, dtype=int), np.empty((0, 2, 2))
     lines, widths, limits = zip(*carriageways, strict=True)
-    faces, direction, source = corridor_faces(mesh.index, lines, widths, triangles=mesh.triangles)
+    faces, direction, source = mesh.corridor(lines, widths)
     side = direction[:, [1, 0]] * [-1, 1]
     grade = abs(np.einsum("fi,fi->f", direction, gradients[faces]))
     crossfall = abs(np.einsum("fi,fi->f", side, gradients[faces]))
@@ -174,7 +176,7 @@ def fit_tram_grades(
     xy = vertices[:, :2]
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
-    tram_faces, frames = _tram_faces(index, trams, triangles=mesh.triangles)
+    tram_faces, frames = _tram_faces(mesh.corridor, trams)
     cover_nodes = np.zeros(len(vertices), dtype=bool)
     if len(tunnel_cover):
         _, cover_faces = index.query(tunnel_cover, predicate="intersects")
@@ -287,7 +289,7 @@ def track_curvature(mesh, index, footprint, lines):
 
 def track_gradients(mesh, index, lines):
     """Return affected faces and normalized grade and crosslevel rows."""
-    selected, frames = _tram_faces(index, lines)
+    selected, frames = _tram_faces(partial(corridor_faces, index), lines)
     if not len(selected):
         return selected, None
     faces = mesh.triangles[selected]

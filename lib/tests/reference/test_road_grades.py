@@ -105,6 +105,32 @@ class AxialGradeTest(unittest.TestCase):
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_corridor_keeps_tangencies_and_reuses_only_matching_mesh_contacts(self):
+        axis = np.arange(9) + 1e7
+        vertices, quads = lattice(axis, axis, np.zeros((9, 9)))
+        mesh = GradeMesh(vertices, quads)
+        lines = [
+            shapely.multilinestrings(np.asarray([
+                [(20, y), (30, y)] for y in range(64)
+            ] + [[(-2, 3), (10, 5)]]) + axis[0]),
+            shapely.LineString(np.array([(1, 9), (6, 9)]) + axis[0]),
+        ]
+        expected = corridor_faces(mesh.index, lines, 2.)
+        with patch("shapely.buffer", wraps=shapely.buffer) as buffer:
+            actual = mesh.corridor(lines, 2.)
+            self.assertEqual(len(buffer.call_args.args[0]), 2)
+        for result, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(result, reference)
+        self.assertIn(1, actual[2])
+        vertices[:, 2] += 1
+        self.assertIs(mesh.corridor(tuple(lines), [2., 2.]), actual)
+        self.assertNotIn(1, mesh.corridor(lines, (2., 1.))[2])
+        reversed_lines = lines[::-1]
+        other = mesh.corridor(reversed_lines, 2.)
+        for result, reference in zip(other, corridor_faces(mesh.index, reversed_lines, 2.), strict=True):
+            np.testing.assert_array_equal(result, reference)
+        self.assertEqual(len(mesh.corridor([], 2.)[0]), 0)
+
     def test_pinned_rise_is_bounded_along_connected_face_edges(self):
         xyz = np.array([
             [0., 0., -10.], [1., 0., 20.], [0., 1., -40.], [1., 1., -8.],

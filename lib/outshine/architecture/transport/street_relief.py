@@ -11,7 +11,7 @@ from scipy.sparse.linalg import spsolve
 from outshine.terrain.ground_surface import at_grade_width
 from outshine.terrain.lattice import axes
 
-from .grade_constraints import ROAD_CROSSFALL_LIMIT, corridor_faces
+from .grade_constraints import ROAD_CROSSFALL_LIMIT
 from .heights import _gradient_matrix, _gradient_weights, surface_bends
 from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
@@ -47,7 +47,7 @@ def street_datum(
     xy, z = vertices[:, :2], vertices[:, 2]
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
-    hit, bearing, _ = corridor_faces(index, tracks, TRAM_BED_WIDTH_M, triangles=mesh.triangles)
+    hit, bearing, _ = mesh.corridor(tracks, TRAM_BED_WIDTH_M)
     weights = _gradient_weights(xy, faces)
     slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])
     crossfall = abs(np.sum(slopes * bearing[:, ::-1] * [1, -1], axis=1))
@@ -69,7 +69,7 @@ def street_datum(
             return vertices
 
     lines, widths, limits = zip(*carriageways, strict=True)
-    roads, heading, owner = corridor_faces(index, lines, widths, triangles=mesh.triangles)
+    roads, heading, owner = mesh.corridor(lines, widths)
     seeds = severe
     if seam is None:
         seeds = np.union1d(severe, np.intersect1d(compound, roads))
@@ -181,7 +181,7 @@ def street_datum(
     walks = tuple(_walks(features))
     if walks:
         lines, widths, grades = zip(*walks, strict=True)
-        paths, tangent, path = corridor_faces(index, lines, widths, triangles=mesh.triangles)
+        paths, tangent, path = mesh.corridor(lines, widths)
         walk, walk_limits = directional(
             paths, tangent, np.asarray(grades)[path], CROSSING_CROSSFALL
         )
