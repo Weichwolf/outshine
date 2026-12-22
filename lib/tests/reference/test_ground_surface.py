@@ -2801,6 +2801,31 @@ class GroundSurfaceTest(unittest.TestCase):
             [field, "regional wood", field],
         )
 
+    def test_regional_deck_excludes_wood_across_inserted_local_rows(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.zeros_like(lat))
+        land = np.zeros((4, 4), dtype=int)
+        land[1:3, :] = REGIONAL_CODES["regional deck"]
+        land[0, 0] = land[3, 3] = REGIONAL_CODES["regional deck"]
+        extent = box(-20, -20, 20, 20)
+        with (
+            patch("outshine.world.regional.tile_rect", return_value=np.array([[-20., 20.], [20., -20.]])),
+            patch("outshine.world.regional.regional_tile_grid", return_value=(4, ())),
+            patch("outshine.world.regional.class_fields", return_value=(land, np.zeros_like(land))),
+        ):
+            products, _ = tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 700, 6, {}, (), (), water_plan=(),
+                woodland_prior=extent,
+            )
+        deck = shapely.union_all([box(-20, -10, 20, 10), box(-20, 10, -10, 20), box(10, -20, 20, -10)])
+        for material, expected in (
+            ("regional deck", deck.difference(box(-6, -6, 6, 6))),
+            ("regional wood", extent.difference(deck)),
+        ):
+            cells = [shapely.polygons(v[f, :2]) for name, v, f in products if name == material]
+            actual = shapely.union_all(np.concatenate(cells))
+            self.assertTrue(actual.equals(expected))
+
     def test_regional_rock_tracks_the_vector_edge_and_keeps_the_fitted_road(self):
         outline = Polygon(
             [(32, 12), (93, 29), (84, 86), (31, 65)],

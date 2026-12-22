@@ -279,6 +279,10 @@ def woodland_footprint(xy, score, width):
     ))
     vertices, faces = clip_triangles(xy, triangles, score)
     vertices = np.rint(vertices * 1000) / 1000
-    return shapely.union_all(
-        np.concatenate((strips, shapely.polygons(vertices[faces]))), grid_size=0.001,
-    )
+    fringe = shapely.polygons(vertices[faces])
+    # Strip sides can span many triangle edges. Remove the internal
+    # diagonals first, unless snapping collapsed or misaligned a cut.
+    if len(fringe) and shapely.is_valid(fringe).all() and shapely.coverage_is_valid(fringe):
+        rim = shapely.coverage_union_all(fringe)
+        return shapely.union(shapely.union_all(strips), rim, grid_size=0.001)
+    return shapely.union_all(np.concatenate((strips, fringe)), grid_size=0.001)
