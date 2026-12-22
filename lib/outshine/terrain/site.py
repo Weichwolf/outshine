@@ -33,17 +33,26 @@ class DEMHeights(NamedTuple):
         values, _ = self.elevation.sample_with_zoom(lat, lon, allow_missing=True)
         return values if self.frame is None else values - self.frame.datum
 
-    def _near_origin(self, lat, lon):
+    def can_share_probes(self, lat, lon, reach_m):
+        """Can all local probes use the same coordinates as absolute DEM samples?"""
+        # Even at the Mercator limit a degree on either axis exceeds 9 km.
+        margin = reach_m / 9000
+        return (
+            lat.size > 0 and np.abs(lat).max() + margin < MERCATOR_LATITUDE_LIMIT
+            and np.abs(lon).max() + margin < 180 and self._near_origin(lat, lon, margin)
+        )
+
+    def _near_origin(self, lat, lon, margin=0.0):
         # Near the origin, subtraction is exact and the two scale roundings
         # cost less than half an ulp. Else retain the local frame round trip.
         return not lat.size or all(
             axis.dtype == np.float64 and abs(value) >= np.finfo(float).tiny
-            and value - abs(value) / 16 < axis.min()
-            and axis.max() < value + abs(value) / 16
+            and value - abs(value) / 16 < axis.min() - margin
+            and axis.max() + margin < value + abs(value) / 16
             for value, axis in ((self.frame.lon, lon), (self.frame.lat, lat))
         )
 
-    def packed(self, latitude, longitude, east, north, offsets, repeats):
+    def packed(self, latitude, longitude, east, north, offsets, rows):
         # Pair west with south and east with north for each probe distance.
         # Keep projection in NumPy to preserve the reference transcendental functions.
         width = (len(offsets) + 1) // 2
@@ -63,7 +72,7 @@ class DEMHeights(NamedTuple):
         world = np.empty((*lon.shape, 2))
         world[:, :, 0] = (lon + 180) / 360
         y = _mercator_y(lat)
-        world[:, :, 1] = y if repeats is None else np.repeat(y, repeats, axis=0)
+        world[:, :, 1] = y if rows is None else y[rows]
         values = self.elevation.cardinal_heights(world)
         if values is not None and self.frame is not None:
             values -= self.frame.datum
@@ -73,13 +82,19 @@ class DEMHeights(NamedTuple):
 def _probe_heights(height_at, latitude, longitude, offsets):
     large = len(latitude) >= 1024 and latitude.dtype == longitude.dtype == np.float64
     # In regular fields the metric scale and all north/south offsets are
-    # constant along a parallel. Keep only complete runs of equal latitudes.
-    repeats = None
+    # constant along a parallel. Group only exactly equal latitudes.
+    rows = None
     if large and np.count_nonzero(np.diff(latitude[:128])) < 32:
         starts = np.r_[0, np.flatnonzero(latitude[1:] != latitude[:-1]) + 1]
         if len(starts) * 2 < len(latitude):
-            repeats = np.diff(np.r_[starts, len(latitude)])
+            rows = np.repeat(np.arange(len(starts)), np.diff(np.r_[starts, len(latitude)]))
             latitude = latitude[starts]
+    elif large and np.count_nonzero(np.diff(longitude[:128])) < 32:
+        # Woodland vertices arrive in longitude order. Project a parallel
+        # once across columns, then restore the original receiver order.
+        parallels, inverse = np.unique(latitude, return_inverse=True)
+        if len(parallels) * 2 < len(latitude):
+            latitude, rows = parallels, inverse
     east, north = metres_at(latitude)
 
     def wrap(values):
@@ -91,14 +106,14 @@ def _probe_heights(height_at, latitude, longitude, offsets):
     if large:
         # Cardinal neighbours move along one axis. Wrap the unchanged
         # longitude just once for the centre and both north/south pairs.
-        if repeats is not None:
-            east = np.repeat(east, repeats)
+        if rows is not None:
+            east = east[rows]
         if (
             isinstance(height_at, DEMHeights) and type(height_at.elevation) is Elevation
             and terrarium_kernel.get() is not None and len(offsets) in (5, 9, 13)
             and 32768 <= len(longitude) * len(offsets) <= 1 << 23
         ):
-            packed = height_at.packed(latitude, longitude, east, north, offsets, repeats)
+            packed = height_at.packed(latitude, longitude, east, north, offsets, rows)
             if packed is not None:
                 return packed
         lat = np.empty((len(latitude), len(offsets)))
@@ -112,12 +127,12 @@ def _probe_heights(height_at, latitude, longitude, offsets):
         lon = wrap(longitude[:, None] + offsets[:, 0] / east[:, None])
     limit = np.nextafter(MERCATOR_LATITUDE_LIMIT, 0.0)
     covered = np.abs(lat) <= limit
-    if repeats is not None:
-        lat = np.repeat(lat, repeats, axis=0)
+    if rows is not None:
+        lat = lat[rows]
     if large and covered.all():
         return height_at(lat, lon)
-    if repeats is not None:
-        covered = np.repeat(covered, repeats, axis=0)
+    if rows is not None:
+        covered = covered[rows]
     return np.where(covered, height_at(np.clip(lat, -limit, limit), lon), np.nan)
 
 
@@ -178,12 +193,17 @@ def sample_site(height_at, latitude, longitude, slope_m, *, landform_m=None):
     return _site(heights, latitude, slope_m, landform_m)
 
 
-def site_and_grade(height_at, latitude, longitude, slope_m, landform_m, grade_m):
+def site_and_grade(height_at, latitude, longitude, slope_m, landform_m, grade_m, *, site_datum=None):
     """Share the centre and metric frame across three cardinal probe radii."""
     offsets = np.vstack((np.zeros((1, 2)), slope_m * DIRECTIONS, landform_m * DIRECTIONS, grade_m * DIRECTIONS))
     heights = _probe_heights(height_at, latitude, longitude, offsets)
-    site = _site(heights[:, :9], latitude, slope_m, landform_m)
-    return site, _grade(site.height, heights[:, 9:13], grade_m)
+    local = heights[:, :9]
+    if site_datum is not None:
+        # Round the local elevations before differencing, keeping the mineral
+        # grade and its centre in the absolute elevation frame.
+        local = local - site_datum
+    site = _site(local, latitude, slope_m, landform_m)
+    return site, _grade(site.height if site_datum is None else heights[:, 0], heights[:, 9:13], grade_m)
 
 
 def _site(heights, latitude, slope_m, landform_m):
