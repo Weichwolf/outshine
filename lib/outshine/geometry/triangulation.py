@@ -100,15 +100,30 @@ def improve_terrain_diagonals(fitted, surface, faces, material, eligible, height
     for vertices in (fitted, surface):
         allowed &= _diagonal_height_difference(vertices, corners, along, across) <= height_tolerance_m
     adjacent = adjacent[allowed]
-    a, b, c, d = corners[allowed].T
-    alternative = np.stack((np.column_stack((c, a, d)), np.column_stack((c, d, b))), axis=1)
-    original, revised = surface[faces[adjacent]], surface[alternative]
-    before, after = minimum_angle(original), minimum_angle(revised)
+    # A face can border three candidate diagonals. Measure it once, then
+    # construct alternatives only for pairs containing an acute triangle.
+    needed = np.zeros(len(faces), dtype=bool)
+    needed[adjacent] = True
+    measured = minimum_angle(surface[faces[needed]])
+    angles = np.empty(len(faces), dtype=measured.dtype)
+    angles[needed] = measured
     target = np.deg2rad(30)
+    before = angles[adjacent]
+    acute = before.min(axis=1) < target
+    if not acute.any():
+        return faces
+    adjacent, before = adjacent[acute], before[acute]
+    a, b, c, d = corners[allowed][acute].T
+    alternative = np.stack((np.column_stack((c, a, d)), np.column_stack((c, d, b))), axis=1)
+    revised = surface[alternative]
+    after = minimum_angle(revised)
     gain = after.min(axis=1) - before.min(axis=1)
-    improvement = (before.min(axis=1) < target) & (gain > np.deg2rad(0.15))
-    improvement &= _acute_area(revised, after, target) <= _acute_area(original, before, target) + 1e-8
-    candidates = np.flatnonzero(improvement)
+    rows = np.flatnonzero(gain > np.deg2rad(0.15))
+    if not len(rows):
+        return faces
+    old_area = _acute_area(surface[faces[adjacent[rows]]], before[rows], target)
+    new_area = _acute_area(revised[rows], after[rows], target)
+    candidates = rows[new_area <= old_area + 1e-8]
     if not len(candidates):
         return faces
 

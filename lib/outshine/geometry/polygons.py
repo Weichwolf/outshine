@@ -20,7 +20,7 @@ def mesh_footprint(mesh, *, cache=None):
     if cache is None or not len(xy):
         return _dissolve(xy)
     recipe = (
-        "mesh-xy-v2", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
+        "mesh-xy-v3", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
         np.__version__, xy.shape, xy.dtype.str,
     )
     digest = sha256(repr(recipe).encode())
@@ -52,7 +52,12 @@ def _triangle_outline(xy, reverse, grid_size, panels=None):
     # Remaining edges can still cross or meet partway along another edge.
     # Coverage is constant inside each noded face. Test against the original
     # triangles so nested overlaps remain filled and real holes stay empty.
-    noded = shapely.node(shapely.multilinestrings(lines))
+    network = shapely.multilinestrings(lines)
+    if len(lines) >= 128:
+        # Join through degree-two vertices before noding. Keep every corner
+        # and let GEOS split the chains at crossings and T-junctions.
+        network = shapely.line_merge(network)
+    noded = shapely.node(network)
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
     samples = shapely.point_on_surface(faces)
     # Index the much smaller set of outline samples. Only triangles whose
