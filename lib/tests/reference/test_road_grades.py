@@ -8,6 +8,7 @@ import shapely
 from outshine.architecture.transport.grade_constraints import (
     ROAD_CROSSFALL_LIMIT,
     corridor_faces,
+    pavement_faces,
 )
 from outshine.architecture.transport.heights import _face_gradients, _gradient_weights
 from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
@@ -84,6 +85,15 @@ class AxialGradeTest(unittest.TestCase):
         np.testing.assert_allclose(heights, [0., 1., np.sqrt(3.)], atol=1e-6)
         self.assertEqual(report["matrix_shape"], [6, 3])
 
+    def test_fill_only_and_multiple_slacks_keep_their_own_constraints(self):
+        frames = [np.diag([1., 0.]), np.eye(2) / 4., np.diag([0., 1.])]
+        target = np.array([10., 11.5, 12.])
+        heights, report = self.fit(
+            target, frames, [0, 1], fill_only=[2], excess_limits=np.array([.5, 0., 1.]),
+        )
+        np.testing.assert_allclose(heights, target, atol=1e-6)
+        self.assertEqual(report["matrix_shape"], [16, 5])
+
     def test_softened_axis_keeps_slack_on_the_original_face(self):
         frames = [np.diag([1., 0.]), np.eye(2) / 2]
         heights, _ = self.fit(
@@ -119,6 +129,28 @@ class RoadGradeTest(unittest.TestCase):
             vertices[nodes[~fixed], 2] += 0.25
             region.refresh(vertices, faces, gradients)
             np.testing.assert_array_equal(gradients, _face_gradients(xy, faces, vertices[:, 2]))
+
+    def test_pavement_strips_retain_bends_holes_and_tangent_faces(self):
+        axis = np.arange(65) + 1e6
+        mesh = GradeMesh(*lattice(axis, axis, np.zeros((65, 65))))
+        origin = axis[0]
+        angle = shapely.LineString(np.array([(0, 0), (20, 36), (64, 64)]) + origin)
+        across = shapely.LineString(np.array([(0, 64), (64, 0)]) + origin)
+        ring = shapely.box(origin, origin, origin + 64, origin + 64)
+        bed = np.array([
+            angle.buffer(1), across.buffer(2), ring.difference(ring.buffer(-2)),
+            shapely.Polygon(), shapely.Point(origin, origin),
+        ])
+        expected = mesh.index.query(bed, "intersects")[1]
+
+        def check():
+            hits = pavement_faces(mesh.index, bed, mesh.triangles)
+            np.testing.assert_array_equal(np.sort(hits), np.sort(expected))
+
+        check()
+        with patch("outshine.architecture.transport.grade_constraints.bounded_pairs", return_value=None):
+            check()
+        self.assertEqual(len(pavement_faces(mesh.index, bed[:0], mesh.triangles)), 0)
 
     def test_walk_filter_keeps_diagonals_tangencies_and_forks(self):
         axis = np.arange(33) + 1e7

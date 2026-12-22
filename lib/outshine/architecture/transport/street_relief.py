@@ -47,7 +47,7 @@ def street_datum(
     xy, z = vertices[:, :2], vertices[:, 2]
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
-    hit, bearing, _ = corridor_faces(index, tracks, TRAM_BED_WIDTH_M)
+    hit, bearing, _ = corridor_faces(index, tracks, TRAM_BED_WIDTH_M, triangles=mesh.triangles)
     weights = _gradient_weights(xy, faces)
     slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])
     crossfall = abs(np.sum(slopes * bearing[:, ::-1] * [1, -1], axis=1))
@@ -69,7 +69,7 @@ def street_datum(
             return vertices
 
     lines, widths, limits = zip(*carriageways, strict=True)
-    roads, heading, owner = corridor_faces(index, lines, widths)
+    roads, heading, owner = corridor_faces(index, lines, widths, triangles=mesh.triangles)
     seeds = severe
     if seam is None:
         seeds = np.union1d(severe, np.intersect1d(compound, roads))
@@ -181,7 +181,7 @@ def street_datum(
     walks = tuple(_walks(features))
     if walks:
         lines, widths, grades = zip(*walks, strict=True)
-        paths, tangent, path = corridor_faces(index, lines, widths)
+        paths, tangent, path = corridor_faces(index, lines, widths, triangles=mesh.triangles)
         walk, walk_limits = directional(
             paths, tangent, np.asarray(grades)[path], CROSSING_CROSSFALL
         )
