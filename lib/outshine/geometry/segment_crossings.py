@@ -305,7 +305,7 @@ def line_margin_distance(edge, xy, width):
     return shapely.distance(shapely.points(xy), edge)
 
 
-def grid_distances(index, xy, reach, *, owners=None, points=None):
+def grid_distances(index, xy, reach, *, owners=None, points=None, owner_only=False):
     """Reduce bounded distance queries in the segment grid without materializing pairs."""
     grid = segment_grid.get()
     if grid is None or reach is None or not 0 < reach < np.inf:
@@ -320,7 +320,10 @@ def grid_distances(index, xy, reach, *, owners=None, points=None):
     if not np.isfinite(samples).all() or not np.isfinite(lines).all():
         return None
     with grid(lines.reshape(-1, 4), sample_count=len(samples)) as query:
-        ids = query(samples, reach=reach, unique_edge=owners is not None)
+        ids = query(
+            samples, reach=reach, unique_edge=owners is not None,
+            edge_owners=owners if owner_only else None,
+        )
     if ids is None:
         return None
     gaps = np.full(len(samples), np.inf)
@@ -357,7 +360,10 @@ def _ordered_nearest(index, samples, reach, owners):
 
 
 def segment_clearance(index, *, owners=None):
-    """Query distances to segments and optionally return IDs with ties in owner order."""
+    """Query distances and optional segment IDs in owner order.
+
+    With owner_only, any tied segment of the winning owner is interchangeable.
+    """
     @lru_cache(maxsize=1)
     def band(reach):
         # Round outwards so the envelope includes points at the search limit.
@@ -370,9 +376,9 @@ def segment_clearance(index, *, owners=None):
     def endpoints():
         return shapely.get_coordinates(index.geometries).reshape(-1, 2, 2).transpose(1, 2, 0).copy()
 
-    def clearance(xy, reach, *, points=None):
+    def clearance(xy, reach, *, points=None, owner_only=False):
         if owners is not None:
-            ranked = grid_distances(index, xy, reach, owners=owners, points=points)
+            ranked = grid_distances(index, xy, reach, owners=owners, points=points, owner_only=owner_only)
             if ranked is not None:
                 return ranked
         result = np.full(len(xy), np.inf)
@@ -407,9 +413,14 @@ def segment_clearance(index, *, owners=None):
                 chosen = gaps == best[hits]
                 rows = hits[chosen]
                 nearest[first + rows] = segments[chosen]
-                # GEOS traversal order decides ties within one owner. Repeat
-                # only those queries where multiple segments share a minimum.
-                ties = np.flatnonzero(np.bincount(rows) > 1)
+                if owner_only:
+                    # Exact minima from the bounded query already identify the
+                    # body unless the tied segments belong to different bodies.
+                    other = owners[segments[chosen]] != owners[nearest[first + rows]]
+                    ties = np.unique(rows[other])
+                else:
+                    # GEOS traversal order decides ties within one owner.
+                    ties = np.flatnonzero(np.bincount(rows) > 1)
                 if not len(ties):
                     continue
                 samples = samples[ties]
