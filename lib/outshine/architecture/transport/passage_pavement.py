@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.route_sections import profile_triangles, profile_vertices
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import (
@@ -105,7 +106,7 @@ class GroundSections:
         ]
         triangles = [vertices[terrain_triangles(quads), :2]]
         triangles.extend(j.mesh.vertices[j.mesh.triangles, :2] for j in junctions)
-        borders = shapely.boundary(shapely.polygons(np.concatenate(triangles)))
+        borders = shapely.boundary(face_polygons(np.concatenate(triangles)))
         self.edges = shapely.STRtree(borders)
 
     def heights(self, points):
@@ -136,7 +137,7 @@ class GroundSections:
 
 
 def pavement_ground_cells(pavement, terrain):
-    panels = shapely.polygons(pavement.points[pavement.triangles])
+    panels = face_polygons(pavement.points[pavement.triangles])
     face, ground = terrain.query(panels, "intersects")
     return face, ground, shapely.intersection(panels[face], terrain.geometries[ground])
 

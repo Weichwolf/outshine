@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 
 from ..contracts import Mesh
-from .mesh_buffers import ordered_rows
+from .mesh_buffers import face_polygons, ordered_rows
 
 SURFACE_FACE_LIMIT = 65536
 SURFACE_QUERY_LIMIT = 65536
@@ -93,7 +93,7 @@ class SurfaceSampler:
             normal /= np.hypot(np.hypot(gradient[:, 0], gradient[:, 1]), 1.0)[:, None]
         if not np.isfinite(gradient).all() or not np.isfinite(normal).all():
             raise ValueError("surface gradient cannot be represented")
-        polygons = shapely.polygons(p[:, :, :2])
+        polygons = face_polygons(p[:, :, :2])
         polygons.setflags(write=False)
         object.__setattr__(self, "_polygons", polygons)
         object.__setattr__(self, "_tree", shapely.STRtree(polygons))

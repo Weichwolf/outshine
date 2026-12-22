@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.segment_crossings import segment_grid
 from outshine.geometry.surface_overlay import (
@@ -186,7 +187,7 @@ def _segment_minima(a, b, edges, faces):
     if uncertain.any():
         subset = np.flatnonzero(uncertain)
         walls = shapely.linestrings(np.stack((a[edges[subset]], b[edges[subset]]), axis=1))
-        contact = shapely.intersection(walls, shapely.polygons(xy[subset]))
+        contact = shapely.intersection(walls, face_polygons(xy[subset]))
         points, owners = shapely.get_coordinates(contact, return_index=True)
         touched = subset[owners]
         weights = triangle_weights(xy[touched], points)
@@ -226,17 +227,7 @@ class WallGround:
         self.maximum = xyz[valid, :, 2].max(axis=1)
         self.slopes = -normals[valid, :2] / normals[valid, 2, None]
         xy = xyz[valid, :, :2]
-        if len(xy) >= 512 and xy.shape[1] == 3:
-            # Build one shell per triangle without intermediate LinearRing objects.
-            shells = np.arange(len(xy) + 1)
-            panels = shapely.from_ragged_array(
-                shapely.GeometryType.POLYGON,
-                np.ascontiguousarray(xy, dtype=float).reshape(-1, 2),
-                (3 * shells, shells),
-            )
-        else:
-            panels = shapely.polygons(xy)
-        self.index = shapely.STRtree(panels)
+        self.index = shapely.STRtree(face_polygons(xy))
 
     def _intersection_heights(self, shape, hits, *, tolerance=0.0):
         panels = self.index.geometries[hits]

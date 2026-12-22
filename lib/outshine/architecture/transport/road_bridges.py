@@ -14,6 +14,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import face_polygons
 from outshine.geometry.route_sections import profile_triangles, route_sections
 from outshine.geometry.surface_overlay import face_height, triangle_weights
 from outshine.terrain.ground_surface import (
@@ -162,7 +163,7 @@ class BridgeGround:
             ground, faces = replace_terrain_patch(
                 ground, faces, surface.vertices, surface.triangles
             )
-        return shapely.STRtree(shapely.polygons(ground[faces, :2]))
+        return shapely.STRtree(face_polygons(ground[faces, :2]))
 
     @cached_property
     def sections(self):
@@ -388,7 +389,7 @@ def _lower_routes(*args, **kwargs):
 
 
 def _maximum_mesh_heights(surface, cells):
-    projected = shapely.polygons(surface.vertices[surface.triangles, :2])
+    projected = face_polygons(surface.vertices[surface.triangles, :2])
     panel, face = shapely.STRtree(projected).query(cells, "intersects")
     areas = shapely.intersection(cells[panel], projected[face])
     positive = shapely.area(areas) > 0

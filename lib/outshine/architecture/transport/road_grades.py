@@ -9,7 +9,7 @@ import shapely
 from scipy.ndimage import binary_dilation, label
 from shapely.ops import substring
 
-from outshine.geometry.mesh_buffers import grouped_rows
+from outshine.geometry.mesh_buffers import face_polygons, grouped_rows, unique_rows
 from outshine.geometry.polygons import simple_parts
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -199,7 +199,7 @@ def _reserved_cells(vertices, quads, protected):
     nearby = parts[(east >= low[0]) & (west <= high[0]) & (north >= low[1]) & (south <= high[1])]
     if not len(nearby):
         return unsafe
-    index = shapely.STRtree(shapely.polygons(xy))
+    index = shapely.STRtree(face_polygons(xy))
     # Bound pair storage even if many protected surfaces cover the patch.
     batch = max(1, (1 << 19) // len(quads))
     for start in range(0, len(nearby), batch):
@@ -410,8 +410,8 @@ def _walk_contacts(mesh, features):
         return np.empty(0, dtype=int), np.empty(0, dtype=int)
     lines, widths = zip(*paths, strict=True)
     segments, owners = corridor_segments(lines)
-    # A multipart way can span the entire source tile. Clip only the
-    # buffer workload. Fork degree still depends on the full set of arms.
+    # An arm incident to an in-mesh fork necessarily overlaps the mesh
+    # bounds, even when its other endpoint is far outside the tile.
     index = mesh.index
     lo, hi = mesh.bounds
     widths = np.asarray(widths)
@@ -420,13 +420,15 @@ def _walk_contacts(mesh, features):
     lower = np.nextafter(np.minimum(a, b) - radius, -np.inf)
     upper = np.nextafter(np.maximum(a, b) + radius, np.inf)
     near = ((lower <= hi) & (upper >= lo)).all(axis=1)
-    hits, _, _ = segment_faces(
-        index, segments[near], owners[near], widths, triangles=mesh.triangles
-    )
+    segments = segments[near]
+    hits, _, _ = segment_faces(index, segments, owners[near], widths, triangles=mesh.triangles)
     # Count distinct neighbours so repeated or reversed ways cannot make a fork.
-    points, ids = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
+    xy = segments.reshape(-1, 2)
+    first, ids = unique_rows(xy, sorted_rows=True)
+    points = xy[first]
     edges = ids.reshape(-1, 2)
-    edges = np.unique(np.sort(edges[edges[:, 0] != edges[:, 1]], axis=1), axis=0)
+    edges = np.sort(edges[edges[:, 0] != edges[:, 1]], axis=1)
+    edges = edges[unique_rows(edges, sorted_rows=True)[0]]
     forks = np.flatnonzero(np.bincount(edges.ravel()) >= 3)
     _, contacts = index.query(shapely.points(points[forks]), predicate="intersects")
     return np.unique(hits), contacts
@@ -532,7 +534,7 @@ class GradeMesh:
         xy = vertices[:, :2]
         self.faces = terrain_triangles(quads)
         self.triangles = np.asarray(xy[self.faces], dtype=float)
-        self.index = shapely.STRtree(shapely.polygons(self.triangles))
+        self.index = shapely.STRtree(face_polygons(self.triangles))
         self.bounds = xy.min(axis=0), xy.max(axis=0)
         corners = self.faces.ravel().astype(np.intp, copy=False)
         self.incidence = np.bincount(corners, minlength=len(vertices))
