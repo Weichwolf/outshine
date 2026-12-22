@@ -7,10 +7,10 @@ import shapely
 class PointGrid:
     """Store points in contiguous columns of grid cells."""
 
-    def __init__(self, xy, *, minimum=0):
+    def __init__(self, xy, *, minimum=0, target_cells=0):
         self.xy = xy
         self._tree = None
-        self.side = min(int(np.sqrt(len(xy))), 1024) if len(xy) >= minimum else 0
+        self.side = min(int(np.sqrt(max(len(xy), target_cells))), 1024) if len(xy) >= max(1, minimum) else 0
         if self.side:
             # Reduce contiguous axes once. Separate X and Y also avoid
             # materializing an interleaved pair of cells for every point.
