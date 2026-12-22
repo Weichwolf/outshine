@@ -58,6 +58,16 @@ def sand_rut_cross_section(offset, width):
     return tread, shoulder, wear
 
 
+def _with_extrema(parts, near):
+    """Keep the original envelope for GEOS precision selection."""
+    bounds = shapely.bounds(parts)
+    keep = np.zeros(len(parts), dtype=bool)
+    keep[near] = True
+    keep[bounds[:, :2].argmin(axis=0)] = True
+    keep[bounds[:, 2:].argmax(axis=0)] = True
+    return keep
+
+
 @dataclass(frozen=True, slots=True)
 class NativeTracks:
     footprint: shapely.Geometry
@@ -92,11 +102,28 @@ class NativeTracks:
     def meets_road(self, vertices, faces):
         return self.footprint.intersects(_road_bounds(vertices, faces))
 
-    def for_road_meshes(self, meshes):
+    def for_road_meshes(self, meshes, *, visible_only=False):
         """Limit wear contours to complete track groups near fitted unpaved roads."""
         windows = [_road_bounds(v, f) for v, f in meshes if len(f)]
         if not windows:
             return None
+        selected = self._road_groups(windows)
+        if selected is None or not visible_only or not isinstance(selected.tyres, shapely.MultiLineString):
+            return selected
+        # A connected road network can cross an entire region. Only complete
+        # tyre lines within wear reach can affect a visible road panel.
+        tyres = selected.tyres
+        if len(tyres.geoms) < 64 or shapely.get_precision(tyres) or shapely.get_precision(selected.footprint):
+            return selected
+        parts = shapely.get_parts(tyres)
+        reach = max(TRACK_WEAR_REACH_M, TYRE_MARGIN_M) + 1e-6
+        near = shapely.STRtree(parts).query(shapely.geometrycollections(windows), predicate="dwithin", distance=reach)
+        keep = _with_extrema(parts, near)
+        if keep.all():
+            return selected
+        return NativeTracks(selected.footprint, shapely.multilinestrings(parts[keep]), selected.axis)
+
+    def _road_groups(self, windows):
         if not isinstance(self.footprint, shapely.MultiPolygon) or shapely.get_precision(self.footprint):
             return self
         parts = shapely.get_parts(self.footprint)
@@ -105,13 +132,8 @@ class NativeTracks:
         if not len(near):
             return None
 
-        # Preserve the original envelope for GEOS precision selection. Follow
-        # touching tyre buffers beyond the window before constructing contours.
-        bounds = shapely.bounds(parts)
-        used = np.zeros(len(parts), dtype=bool)
-        used[near] = True
-        used[bounds[:, :2].argmin(axis=0)] = True
-        used[bounds[:, 2:].argmax(axis=0)] = True
+        # Follow touching tyre buffers beyond the window before constructing contours.
+        used = _with_extrema(parts, near)
         pending = parts[used]
         while len(pending):
             if used.all():

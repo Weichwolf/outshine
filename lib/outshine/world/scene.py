@@ -3877,7 +3877,7 @@ class SceneView:
                         return
                     selected = tracks
                 else:
-                    selected = tracks.for_road_meshes(visible)
+                    selected = tracks.for_road_meshes(visible, visible_only=True)
                 if selected is None:
                     geometry = None, None, None
                 else:

@@ -884,6 +884,38 @@ class RegionalPartitionTest(TestCase):
         self.assertIsNone(tracks.for_road_meshes([(self.vertices + 100, self.quads)]))
         self.assertIsNone(tracks.for_road_meshes([(self.vertices, self.quads[:0])]))
 
+    def test_visible_panels_keep_complete_nearby_tyres_in_a_connected_network(self):
+        # Two panels see separate pieces of one connected footprint. The
+        # narrow tyre just outside the first panel still influences its wear.
+        footprint = shapely.box(-15, -5, 215, 5)
+        axis = shapely.LineString([(-15, .5), (215, .5)])
+        runs = [[(x, .2), (x + 1, .2)] for x in range(4, 205, 2)]
+        runs.append([(50, 3.), (51, 3.)])
+        runs.extend([[(-12, .7), (3, .7)], [(0, 1.53), (2, 1.53)], [(0, 1.56), (2, 1.56)]])
+        network = NativeTracks(footprint, shapely.MultiLineString(runs), axis)
+        mesh = self.vertices, self.quads
+        other = self.vertices + [100., 0., 0.], self.quads
+        self.assertIs(network.for_road_meshes([mesh, other]), network)
+        selected = network.for_road_meshes([mesh, other], visible_only=True)
+        self.assertIs(selected.footprint, footprint)
+        self.assertIs(selected.axis, axis)
+        self.assertEqual(selected.tyres.bounds, network.tyres.bounds)
+        self.assertLess(len(selected.tyres.geoms), 10)
+        self.assertIn(shapely.LineString(runs[-3]), selected.tyres.geoms)
+        self.assertIn(shapely.LineString(runs[-2]), selected.tyres.geoms)
+        self.assertIn(shapely.LineString([(100, .2), (101, .2)]), selected.tyres.geoms)
+        self.assertNotIn(shapely.LineString(runs[-1]), selected.tyres.geoms)
+
+        def draw(tracks, vertices, faces):
+            return native_track_surfaces(vertices, faces, tracks, tracks.partition_edges(cache=self.cache))
+
+        for vertices, faces in (mesh, other):
+            self.check_parts(draw(selected, vertices, faces), draw(network, vertices, faces))
+            pressure = np.ones(len(vertices))
+            np.testing.assert_array_equal(
+                selected.vegetation_blend(vertices, pressure), network.vegetation_blend(vertices, pressure),
+            )
+
     def test_track_cuts_reuse_fitted_planes_until_the_wheel_path_moves(self):
         def draw(y, cache):
             axis = shapely.LineString([(0., y), (2., y)])
