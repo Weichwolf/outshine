@@ -430,6 +430,13 @@ def segment_clearance(index, *, owners=None):
     return clearance
 
 
+def line_segments(edges):
+    """Extract consecutive XY pairs without joining separate line parts."""
+    coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
+    start = np.flatnonzero(owner[:-1] == owner[1:])
+    return coords[start[:, None] + [0, 1]]
+
+
 def grid_crossings(xy, lines, *, triangles=None):
     """Accept strict GPU hits and resolve uncertain face and segment pairs in GEOS."""
     grid = segment_grid.get()

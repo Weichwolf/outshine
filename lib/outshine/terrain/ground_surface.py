@@ -36,6 +36,7 @@ from outshine.geometry.segment_crossings import (
     first_containing_parts,
     grid_crossings,
     line_margin_distance,
+    line_segments,
     surface_part_kernel,
     triangle_parents,
 )
@@ -1301,9 +1302,7 @@ def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
 
 
 def _crossing_faces(xy, edges, *, triangles=None):
-    coords, owner = shapely.get_coordinates(shapely.get_parts(edges), return_index=True)
-    start = np.flatnonzero(owner[:-1] == owner[1:])
-    lines = coords[start[:, None] + [0, 1]]
+    lines = line_segments(edges)
     indexed = triangles is not None
     if triangles is not None and len(xy) > 2 * len(triangles):
         # A small crop can still reference a whole tile of vertices.
