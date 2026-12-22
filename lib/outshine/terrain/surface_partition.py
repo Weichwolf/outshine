@@ -44,11 +44,11 @@ def _identity(arrays, footprints, breaks, cover_base, recipe):
     return geometry_key(digest, [*footprints.values(), *breaks])
 
 
-def _repair_clusters(clusters):
+def _repair_clusters(clusters, windows=None):
     """Resolve simple pairs with a single overlay, preserving shared walls."""
     pairs = np.flatnonzero(shapely.get_num_geometries(clusters) == 2)
     if len(pairs) < 32:
-        return repair_blocks(clusters)
+        return repair_blocks(clusters, windows=windows)
     a, b = (shapely.get_geometry(clusters[pairs], i) for i in range(2))
     simple = (shapely.get_num_interior_rings(a) == 0) & (shapely.get_num_interior_rings(b) == 0)
     pairs, a, b = pairs[simple], a[simple], b[simple]
@@ -65,11 +65,11 @@ def _repair_clusters(clusters):
     result[pairs[wall]] = shapely.geometrycollections(np.column_stack((result[pairs[wall]], contact[wall])))
     other = np.ones(len(clusters), dtype=bool)
     other[pairs[use]] = False
-    result[other] = repair_blocks(clusters[other])
+    result[other] = repair_blocks(clusters[other], windows=windows)
     return result
 
 
-def _repair_building_group(group):
+def _repair_building_group(group, windows=None):
     """Keep all touching rings together when repairing a tiled MultiPolygon."""
     if group.is_valid:
         return group
@@ -102,13 +102,13 @@ def _repair_building_group(group):
     indices = np.r_[0, np.cumsum(np.diff(labels[order]) != 0)]
     clusters = shapely.multipolygons(parts[order], indices=indices)
     try:
-        repaired = _repair_clusters(clusters)
+        repaired = _repair_clusters(clusters, windows)
     except shapely.errors.GEOSException:
         repaired = shapely.make_valid(clusters)
     return shapely.geometrycollections(np.r_[parts[~shared], repaired])
 
 
-def _repair_buildings(buildings):
+def _repair_buildings(buildings, windows=None):
     buildings = np.asarray(buildings, dtype=object)
     grouped = (shapely.get_type_id(buildings) == shapely.GeometryType.MULTIPOLYGON) & (
         shapely.get_num_geometries(buildings) >= 16
@@ -116,17 +116,25 @@ def _repair_buildings(buildings):
     repaired = np.empty_like(buildings)
     repaired[~grouped] = shapely.make_valid(buildings[~grouped])
     for i in np.flatnonzero(grouped):
-        repaired[i] = _repair_building_group(buildings[i])
+        repaired[i] = _repair_building_group(buildings[i], windows)
     return repaired
 
 
-def repaired_footprints(buildings, *, cache):
-    """Keep source order and individual parts when reusing repaired obstacles."""
+def repaired_footprints(buildings, *, cache, windows=None):
+    """Preserve source order. With windows only overlapping blocks are guaranteed."""
+    if windows is not None:
+        if not len(windows) or not len(buildings):
+            return np.empty(0, dtype=object)
+        rows = np.unique(shapely.STRtree(buildings).query(windows)[1])
+        buildings = np.asarray(buildings, dtype=object)[rows]
     if cache is None or not len(buildings):
-        return _repair_buildings(buildings)
+        return _repair_buildings(buildings, windows)
     recipe = ("obstacles-v6", shapely.__version__, shapely.geos_version)
+    if windows is not None:
+        recipe += ("sparse", len(windows))
     repaired = cached_layout(
-        cache, recipe, buildings, lambda: shapely.GeometryCollection(_repair_buildings(buildings)),
+        cache, recipe, buildings if windows is None else [*buildings, *windows],
+        lambda: shapely.GeometryCollection(_repair_buildings(buildings, windows)),
     )
     return shapely.get_parts(repaired)
 

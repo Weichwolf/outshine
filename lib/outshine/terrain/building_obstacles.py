@@ -58,12 +58,25 @@ def _adjacency(lines, groups, faces, owners):
     )
 
 
-def repair_blocks(blocks):
+def repair_blocks(blocks, *, windows=None):
     """Batch the first two layers of linework repair on connected buildings."""
-    if (
+    direct = (
         len(blocks) < 16 or np.all(shapely.get_num_geometries(blocks) == 2)
         or shapely.get_num_coordinates(blocks).sum() > 100_000
-    ):
+    )
+    # Keep the full batch's repair algorithm. Switching it after selection
+    # can reorder ring vertices and change subsequent clearance buffers.
+    if windows is None:
+        return _repair(blocks, direct)
+    rows = np.unique(shapely.STRtree(blocks).query(windows)[1])
+    result = np.full(len(blocks), None)
+    if len(rows):
+        result[rows] = _repair(blocks[rows], direct)
+    return result
+
+
+def _repair(blocks, direct):
+    if direct:
         return shapely.make_valid(blocks)
     boundary = shapely.boundary(blocks)
     # Node against the first vertex just as in GEOS linework repair.

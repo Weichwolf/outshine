@@ -692,6 +692,25 @@ class RegionalPartitionTest(TestCase):
         changed = regional.tile_reservation(shapes, cache=self.cache)
         self.assertEqual(changed.area, expected.area + 1)
 
+    def test_sparse_rock_repair_keeps_the_entire_connected_building(self):
+        # Selecting one of sixteen blocks before choosing the repair algorithm
+        # would switch to direct GEOS repair and could change buffered corners.
+        lots = shapely.MultiPolygon([
+            shapely.box(i, y, i + 1, y + 1) for y in range(0, 160, 10) for i in range(8)
+        ])
+        windows = [shapely.box(-1, -1, 1, 1)]
+        full = regional.repaired_footprints([lots], cache=self.cache)
+        sparse = regional.repaired_footprints([lots], cache=self.cache, windows=windows)
+        self.assertTrue(sparse[0].covers(shapely.Point(7.5, .5)))
+        self.assertFalse(sparse[0].intersects(shapely.Point(.5, 10.5)))
+        other = regional.repaired_footprints([lots], cache=self.cache, windows=[shapely.box(0, 10, 1, 11)])
+        self.assertTrue(other[0].covers(shapely.Point(.5, 10.5)))
+
+        def reserve(shapes):
+            return regional.relief_reservation(shapes, np.zeros((1, 2)), margin=.5, fade=.5, cache=self.cache)
+
+        self.assertEqual(reserve(sparse).wkb, reserve(full).wkb)
+
     def test_sparse_relief_keeps_entire_near_parts_through_the_fade(self):
         near = shapely.box(4, -1, 40, 1)
         far = shapely.box(90, 90, 91, 91)
