@@ -13,7 +13,7 @@ from outshine.architecture.buildings.roof_finish import pitched_finish
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.materials.palette import surface_properties
 from outshine.world.mesh import assemble
-from outshine.world.regional_detail import building_shells
+from outshine.world.regional_detail import building_shells, regional_pitched_roofs
 from shapely.geometry import box, mapping
 
 PARENT = {"colour": "#c68d94", "hide_3d": True, "render_height": 17}
@@ -83,6 +83,25 @@ class BuildingColourTest(unittest.TestCase):
             data, np.array([0, 64]), np.array([64, 0]), source, dem, 1, 700
         )
         self.assertIn(finish.field, {name for name, _, _ in regional})
+
+    def test_regional_attic_glass_closes_both_gable_walls(self):
+        source = SimpleNamespace(metres=np.array([80000, 110000]), lon=9, lat=49, datum=0)
+        tags = {"roof:shape": "gabled", "roof:height": 3., "id": 101}
+        meshes, _, eaves = regional_pitched_roofs(
+            np.array([box(10, 5, 30, 15)]), np.array([0]), np.array([0.]), np.array([12.]),
+            np.array([[0., 12.]]), np.array([False]), np.array([tags]), np.array(["walls"]), 700., source,
+        )
+        self.assertEqual(eaves[0], 9.)
+        walls, panes = (next(v[f] for n, v, f in meshes if n == name) for name in ("walls", "glass"))
+        self.assertEqual(panes.shape, (2, 4, 3))
+        for end in (10., 30.):
+            panel, = panes[np.all(panes[:, :, 0] == end, axis=1)]
+            triangles = walls[np.all(walls[:, :, 0] == end, axis=1)]
+            normal = np.cross(panel[1] - panel[0], panel[2] - panel[0])
+            self.assertGreater(normal[0] * (end - 20.), 0)
+            edges = triangles[:, 1:] - triangles[:, :1]
+            area = np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1).sum() / 2
+            self.assertAlmostEqual(area + abs(normal[0]), 15.)
 
     def test_wings_share_the_parent_finish_unless_painted(self):
         outlines = [
