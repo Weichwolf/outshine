@@ -250,6 +250,23 @@ class WoodlandSitesTest(unittest.TestCase):
         expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
         np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
+    def test_straight_walk_rejects_stems_in_the_root_margin_without_a_strip(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        walk = shapely.LineString([(0, 0), (30, 40)])
+        features = [("transportation", walk, {"class": "path", "width": 1.8})]
+        available = woodland_stem_filter(woods, features)
+        normal = np.array([-0.8, 0.6])
+        centre = np.array([15., 20.])
+        with patch("outshine.vegetation.woodland_placement.route_strips", wraps=route_strips) as strips:
+            # Outside the round 1.4 m setback but inside the 1.5 m root margin.
+            xy = centre + np.array([[-1.45], [1.45]]) * normal
+            np.testing.assert_array_equal(available(xy), [False, False])
+            strips.assert_not_called()
+            edge = centre + np.array([[1.499], [1.501]]) * normal
+            cap = 1.45 * normal - 0.5 * np.array([0.6, 0.8])
+            np.testing.assert_array_equal(available(np.vstack((edge, cap))), [False, True, True])
+            strips.assert_called_once()
+
     def test_stem_query_keeps_a_chain_of_joins_and_skips_a_remote_strip(self):
         woods = shapely.box(-100, -100, 100, 100)
         axes = shapely.MultiLineString([
