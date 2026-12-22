@@ -589,6 +589,9 @@ class TerrainField:
     sampled_litter: bool = False
 
     def filtered(self):
+        return np.stack(self.filtered_planes(), axis=-1)
+
+    def filtered_planes(self):
         """Integrate premultiplied responses over shared geographic cells."""
         nodes = self.nodes
         cells = nodes[:-1, :-1] + nodes[1:, :-1]
@@ -596,12 +599,12 @@ class TerrainField:
         cells += nodes[1:, 1:]
         cells *= 0.25
         if cells.shape[:2] == self.shape:
-            return cells
+            return np.moveaxis(cells, -1, 0)
         height, width = self.shape
-        return np.stack([
+        return [
             np.asarray(Image.fromarray(channel).resize((width, height), Image.Resampling.BILINEAR))
             for channel in np.moveaxis(cells, 2, 0)
-        ], axis=2)
+        ]
 
     @cached_property
     def _axes(self):
@@ -832,18 +835,21 @@ def _woodland_cells(subpixels, woodland):
     )
 
 
-def open_ground_pixels(field, mask):
-    """Keep eligible ground and its optical response paired along mixed edges."""
-    values = field.filtered()
-    fraction = subpixel_mean(mask)
-    values[fraction == 0] = 0
-    rows, cols = np.nonzero((fraction > 0) & (fraction < 1))
-    for start in range(0, len(rows), SUBPIXEL_BATCH):
-        batch = slice(start, start + SUBPIXEL_BATCH)
-        row, col = rows[batch], cols[batch]
-        samples = field.at_subpixels(row, col)
-        values[row, col] = (samples * mask[row, :, col, :, None]).mean(axis=(1, 2))
-    return values, fraction
+def open_ground_strips(field, mask):
+    """Keep mixed edges and optical responses together without full atlas temporaries."""
+    planes = field.filtered_planes()
+    for first in range(0, len(mask), 32):
+        strip = slice(first, first + 32)
+        values = np.stack([plane[strip] for plane in planes])
+        fraction = subpixel_mean(mask[strip])
+        values[:, fraction == 0] = 0
+        rows, cols = np.nonzero((fraction > 0) & (fraction < 1))
+        for start in range(0, len(rows), SUBPIXEL_BATCH):
+            batch = slice(start, start + SUBPIXEL_BATCH)
+            row, col = rows[batch], cols[batch]
+            samples = field.at_subpixels(first + row, col)
+            values[:, row, col] = (samples * mask[first + row, :, col, :, None]).mean(axis=(1, 2)).T
+        yield strip, values, fraction
 
 
 def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, texel_m):
@@ -1208,11 +1214,11 @@ def regional_vegetation(
     if save is not None:
         save(alpha, optical, woodland_profile, grid)
     if ground is not None and present[0]:
-        sward, _ = open_ground_pixels(ground, subpixels == 0)
-        amount = sward[..., 3]
-        alpha += amount
-        optical[..., :3] += 255 * sward[..., :3]
-        optical[..., 3] += 255 * amount * SURFACES["grass blades"][1]
+        for strip, sward, _ in open_ground_strips(ground, subpixels == 0):
+            amount = sward[3]
+            alpha[strip] += amount
+            optical[strip, :, :3] += np.moveaxis(255 * sward[:3], 0, -1)
+            optical[strip, :, 3] += 255 * amount * SURFACES["grass blades"][1]
     if sparse_woodland is not None:
         crowns = sparse_woodland_pixels(
             source, sparse_woodland, subpixels, lower + start * pitch, lower + stop * pitch, 110,
@@ -1553,13 +1559,14 @@ def _horizon_pixels(
             soil=soil if getattr(open_ground, "substrate", None) is not None else None,
         )
         if is_open.any():
-            samples, fraction = open_ground_pixels(ground, is_open.reshape(size, 2, size, 2))
-            sward = samples[..., :4]
-            opacity = sward[..., 3]
-            revealed = samples[..., 4:] if samples.shape[-1] == 8 else (fraction - opacity)[..., None] * soil
-            difference = sward + revealed - fraction[..., None] * soil
-            difference[..., 3] += opacity * (SURFACES["grass blades"][1] - 1)
-            pixels[:] = np.rint(np.clip(pixels + 255 * difference, 0, 255))
+            base = soil[:, None, None]
+            for strip, samples, fraction in open_ground_strips(ground, is_open.reshape(size, 2, size, 2)):
+                opacity = samples[3]
+                revealed = samples[4:] if len(samples) == 8 else (fraction - opacity) * base
+                difference = samples[:4] + revealed - fraction * base
+                difference[3] += opacity * (SURFACES["grass blades"][1] - 1)
+                target = np.moveaxis(pixels[strip], -1, 0)
+                target[:] = np.rint(np.clip(target + 255 * difference, 0, 255))
     woodland_profile = None
     if woodland:
         stands = _woodland_cells(codes.reshape(size, 2, size, 2), woodland)
