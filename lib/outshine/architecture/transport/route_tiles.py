@@ -74,6 +74,13 @@ def _clip_lines(coordinates, extent, core):
         if inside_a and inside_b:
             start, end = a, b
         else:
+            # Tile buffers can contain long runs outside one side. Only
+            # potential crossings need the exact cut and its source support.
+            if not inside_a and not inside_b and (
+                a[0] < 0 and b[0] < 0 or a[0] > extent and b[0] > extent
+                or a[1] < 0 and b[1] < 0 or a[1] > extent and b[1] > extent
+            ):
+                continue
             clipped = intersection(LineString((a, b)), core)
             if clipped.geom_type != "LineString" or clipped.is_empty:
                 if fragment:
