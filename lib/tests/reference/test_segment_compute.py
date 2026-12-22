@@ -14,6 +14,7 @@ from outshine.geometry.segment_crossings import (
     grid_distances,
     point_distance_kernel,
     polygon_clearance,
+    segment_clearance,
     segment_grid,
     surface_part_kernel,
     triangle_parents,
@@ -161,6 +162,42 @@ class SegmentComputeTest(unittest.TestCase):
                 self.assertIsNotNone(actual)
                 np.testing.assert_array_equal(actual, np.where(expected <= reach, expected, np.inf))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_bank_grid_keeps_owner_priority_and_shared_endpoint_order(self):
+        edges = shapely.linestrings([
+            [(0, 0), (4, 0)], [(4, 0), (4, 4)], [(0, 2), (3, 2)], [(6, 0), (6, 0)],
+        ])
+        owners = np.array([5, 2, 1, 3])
+        index = shapely.STRtree(edges)
+        xy = np.tile([
+            [4., 0.], [4.5, -.5], [1., 1.], [2., -1.], [6., 0.], [8., 1.],
+            [2., np.nextafter(-1., -2.)], [1., .25],
+        ], (2200, 1))
+        points = shapely.points(xy)
+        query = segment_clearance(index, owners=owners)
+        expected = query(xy, 1., points=points)
+        ctx = self.context()
+        with self.compute(ctx):
+            ranked = grid_distances(index, xy, 1., owners=owners)
+            self.assertIsNotNone(ranked)
+            for actual in (ranked, query(xy, 1., points=points)):
+                for result, reference in zip(actual, expected, strict=True):
+                    np.testing.assert_array_equal(result, reference)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_overloaded_bank_grid_retries_the_full_ordered_query(self):
+        # Each diagonal touches all 64 cells, exceeding the link budget.
+        lines = np.tile([[-10., -10.], [10., 10.]], (64, 1, 1))
+        index = shapely.STRtree(shapely.linestrings(lines))
+        owners = np.arange(64)[::-1]
+        xy = np.tile([[0., 0.], [1., 1.5], [1., 9.], [20., 0.]], (256, 1))
+        query = segment_clearance(index, owners=owners)
+        expected = query(xy, 1.)
+        with self.compute(self.context()):
+            self.assertIsNone(grid_distances(index, xy, 1., owners=owners))
+            actual = query(xy, 1.)
+        for result, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(result, reference)
 
     def test_shore_clearance_preserves_holes_and_buried_edges(self):
         ctx = self.context()

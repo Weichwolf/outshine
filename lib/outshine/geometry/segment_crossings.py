@@ -280,12 +280,13 @@ def first_containing_parts(points, parts):
     return kernel(xy, vertices, edges, ranges)
 
 
-def grid_distances(index, xy, reach):
+def grid_distances(index, xy, reach, *, owners=None, points=None):
     """Reduce bounded distance queries in the segment grid without materializing pairs."""
     grid = segment_grid.get()
     if grid is None or reach is None or not 0 < reach < np.inf:
         return None
-    if not (8192 <= len(xy) <= 1 << 22 and 1 <= len(index) <= 500000):
+    minimum = 1024 if owners is not None else 8192
+    if not (minimum <= len(xy) <= 1 << 22 and 1 <= len(index) <= 500000):
         return None
     samples = np.ascontiguousarray(xy, dtype=float)
     lines = shapely.get_coordinates(index.geometries)
@@ -294,20 +295,40 @@ def grid_distances(index, xy, reach):
     if not np.isfinite(samples).all() or not np.isfinite(lines).all():
         return None
     with grid(lines.reshape(-1, 4), sample_count=len(samples)) as query:
-        ids = query(samples, reach=reach)
+        ids = query(samples, reach=reach, unique_edge=owners is not None)
     if ids is None:
         return None
     gaps = np.full(len(samples), np.inf)
     rows = np.flatnonzero(ids >= 0)
     edges = lines.reshape(-1, 4)[ids[rows]]
     gaps[rows] = segment_distance(*samples[rows].T, *edges.T)
+    # Equal distances to incident edges are interchangeable only for
+    # distance-only queries. For bank ownership keep the original tree order.
     ties = np.flatnonzero(ids == -2)
+    if owners is not None:
+        gaps[gaps > reach] = np.inf
+        nearest = np.where(np.isfinite(gaps), ids, -1).astype(np.intp)
+        for start in range(0, len(ties), 8192):
+            rows = ties[start:start + 8192]
+            subset = shapely.points(samples[rows]) if points is None else points[rows]
+            hits, chosen, exact = _ordered_nearest(index, subset, reach, owners)
+            gaps[rows[hits]] = exact
+            nearest[rows[hits]] = chosen
+        return gaps, nearest
     if len(ties):
         _, gaps[ties] = index.query_nearest(
             shapely.points(samples[ties]), all_matches=False, return_distance=True,
         )
     gaps[gaps > reach] = np.inf
     return gaps
+
+
+def _ordered_nearest(index, samples, reach, owners):
+    (hits, ids), gaps = index.query_nearest(samples, max_distance=reach, return_distance=True)
+    order = np.lexsort((owners[ids], gaps, hits))
+    _, starts = np.unique(hits[order], return_index=True)
+    chosen = order[starts]
+    return hits[chosen], ids[chosen], gaps[chosen]
 
 
 def segment_clearance(index, *, owners=None):
@@ -325,6 +346,10 @@ def segment_clearance(index, *, owners=None):
         return shapely.get_coordinates(index.geometries).reshape(-1, 2, 2).transpose(1, 2, 0).copy()
 
     def clearance(xy, reach, *, points=None):
+        if owners is not None:
+            ranked = grid_distances(index, xy, reach, owners=owners, points=points)
+            if ranked is not None:
+                return ranked
         result = np.full(len(xy), np.inf)
         if owners is not None:
             nearest = np.full(len(xy), -1, dtype=np.intp)
@@ -363,17 +388,15 @@ def segment_clearance(index, *, owners=None):
                 if not len(ties):
                     continue
                 samples = samples[ties]
-            (hits, ids), gaps = index.query_nearest(
-                samples, max_distance=reach, all_matches=owners is not None, return_distance=True,
-            )
-            if owners is not None:
-                order = np.lexsort((owners[ids], gaps, hits))
-                _, starts = np.unique(hits[order], return_index=True)
-                chosen = order[starts]
-                hits, gaps = hits[chosen], gaps[chosen]
+            if owners is None:
+                (hits, _), gaps = index.query_nearest(
+                    samples, max_distance=reach, all_matches=False, return_distance=True,
+                )
+            else:
+                hits, ids, gaps = _ordered_nearest(index, samples, reach, owners)
                 if ties is not None:
                     hits = ties[hits]
-                nearest[first + hits] = ids[chosen]
+                nearest[first + hits] = ids
             result[first + hits] = gaps
         if owners is not None:
             return result, nearest
