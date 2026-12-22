@@ -24,7 +24,7 @@ def patch_inputs(source, vectors):
     detail = [(row.get("tile"), row["sha256"]) for row in source.detail_receipts]
     # Bump when changing grade, tram alignment or crossfall construction.
     recipe = (
-        "road-patch-v2", np.__version__, scipy.__version__, clarabel.__version__,
+        "road-patch-v3", np.__version__, scipy.__version__, clarabel.__version__,
         shapely.__version__, shapely.geos_version, elevation, detail,
         options["detail_provider"], options["detail_raster"], sorted(source.dry_intermittent_ids),
     )

@@ -255,6 +255,43 @@ def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_
         yield _GradePatch(selected, regions, region)
 
 
+def _patch_heights(faces, xyz, frames, coefficients, fixed, weights, options):
+    pinned = np.flatnonzero(fixed)
+    target = xyz[:, 2]
+
+    def fit(rows):
+        return solve(
+            faces[rows], target, frames[rows], coefficients[rows], pinned,
+            target[pinned], weights, GRADE_BUDGET, **options,
+        )
+
+    if len(faces) >= 100 and "excess_limits" not in options:
+        # Removing hard limits leaves the same convex objective. A minimum
+        # feasible for every omitted limit also minimizes the full problem.
+        # Soft limits carry their own costs and must stay in the full fit.
+        def grades(z):
+            heights = z[faces]
+            slopes = np.einsum("fij,fj->fi", coefficients, heights - heights[:, :1])
+            return _frame_grades(frames, slopes)
+
+        active = grades(target) > 0.65
+        for _ in range(3):
+            if active.all():
+                break
+            heights, report = fit(active)
+            if report["solver_status"] != "Solved" or heights is None or not np.isfinite(heights).all():
+                break
+            heights[pinned] = target[pinned]
+            slopes = grades(heights)
+            missing = ~active & (slopes >= 1 - 1e-7)
+            if not missing.any():
+                if np.isfinite(slopes).all() and not _over_grade(frames, slopes).any():
+                    return heights
+                break
+            active |= missing
+    return fit(slice(None))[0]
+
+
 def _fit_patch(vertices, faces, patch, incidence, prior, limits, directions):
     selected = patch.rows
     framed = patch.contains(directions.faces)
@@ -320,17 +357,7 @@ def _fit_patch(vertices, faces, patch, incidence, prior, limits, directions):
             if relief > 0:
                 options["smoothing"] = (xyz[:, :2], smoothing_length / scale)
             options["excess_limits"] = excess
-        heights, _ = solve(
-            local,
-            xyz[:, 2],
-            frames,
-            coefficients,
-            np.flatnonzero(fixed),
-            xyz[fixed, 2],
-            weights,
-            GRADE_BUDGET,
-            **options,
-        )
+        heights = _patch_heights(local, xyz, frames, coefficients, fixed, weights, options)
         if heights is None or not np.isfinite(heights).all():
             continue
         heights[fixed] = xyz[fixed, 2]

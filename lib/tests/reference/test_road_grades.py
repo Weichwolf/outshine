@@ -22,6 +22,7 @@ from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
     GRADE_BUDGET,
     GradeMesh,
+    _patch_heights,
     _patches,
     _reserved_cells,
     _walk_contacts,
@@ -103,6 +104,44 @@ class AxialGradeTest(unittest.TestCase):
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_grade_fit_adds_limits_that_become_binding_after_the_first_cut(self):
+        vertices, quads = lattice(
+            np.arange(61, dtype=float), np.arange(2, dtype=float),
+            lambda xy: np.minimum(3 * xy[:, 0], 3),
+        )
+        faces = terrain_triangles(quads)
+        coefficients = _gradient_weights(vertices[:, :2], faces)
+        frames = np.tile(np.eye(2), (len(faces), 1, 1))
+        fixed = vertices[:, 0] == 0
+        weights = np.ones(len(vertices))
+        with patch("outshine.architecture.transport.road_grades.solve", wraps=solve) as fit:
+            heights = _patch_heights(faces, vertices, frames, coefficients, fixed, weights, {})
+        sizes = [len(call.args[0]) for call in fit.call_args_list]
+        self.assertGreater(len(sizes), 1)
+        self.assertLess(sizes[0], sizes[1])
+        self.assertLess(sizes[-1], len(faces))
+        np.testing.assert_array_equal(heights[fixed], vertices[fixed, 2])
+        np.testing.assert_allclose(heights, np.minimum(vertices[:, 0], 3), atol=1e-4)
+        gradients = _face_gradients(vertices[:, :2], faces, heights)
+        self.assertLessEqual(np.linalg.norm(gradients, axis=1).max(), 1 + 1e-7)
+
+    def test_inconclusive_grade_reduction_retries_all_limits(self):
+        vertices = np.array([[0., 0., 0.], [1., 0., 2.], [0., 1., 0.]])
+        faces = np.tile([0, 1, 2], (100, 1))
+        coefficients = _gradient_weights(vertices[:, :2], faces)
+        frames = np.tile(np.eye(2) / 5, (len(faces), 1, 1))
+        frames[0] = np.eye(2)
+        fixed = np.array([True, False, True])
+        expected = np.array([0., 1., 0.])
+        with patch("outshine.architecture.transport.road_grades.solve") as fit:
+            fit.side_effect = [
+                (np.zeros(3), {"solver_status": "AlmostSolved"}),
+                (expected, {"solver_status": "Solved"}),
+            ]
+            heights = _patch_heights(faces, vertices, frames, coefficients, fixed, np.ones(3), {})
+        self.assertEqual([len(call.args[0]) for call in fit.call_args_list], [1, 100])
+        np.testing.assert_array_equal(heights, expected)
+
     def test_local_grade_updates_match_full_tile_with_repeated_constraints(self):
         vertices, quads = lattice(
             np.arange(30), np.arange(14), lambda xy: 0.03 * xy[:, 0] - 0.07 * xy[:, 1]
