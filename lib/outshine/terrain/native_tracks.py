@@ -292,32 +292,22 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True, tracks_onl
         return None
     native, imported, axes = [], [], []
     for geometry, tags in features:
-        width = at_grade_width(tags)
-        if (
-            width is None
-            or tags["class"] == "path"
-            or not geometry.intersects(carriageway)
-        ):
-            continue
+        # Only loose surfaces can contribute tyre marks or mask them with
+        # imported aggregate. Reject paved networks before width and XY tests.
         surface = carriageway_surface(tags)
-        if tracks_only and (
+        if surface not in UNPAVED_SURFACES or tags.get("class") == "path":
+            continue
+        width = at_grade_width(tags)
+        if width is None or not geometry.intersects(carriageway):
+            continue
+        excluded = tracks_only and (
             tags["class"] != "track"
             or width < 2 * (TYRE_OFFSET_M + TYRE_CORE_M)
             or not geometry.geom_type.endswith("LineString")
-        ):
-            if surface in UNPAVED_SURFACES:
-                imported.append(route_area(geometry, width))
-            continue
-        if (
-            not allow_generic_roads
-            and surface == "unpaved"
-            and tags["class"] != "track"
-        ):
+        )
+        generic = surface == "unpaved" and tags["class"] != "track"
+        if excluded or surface not in NATIVE_SURFACES or (generic and not allow_generic_roads):
             imported.append(route_area(geometry, width))
-            continue
-        if surface not in NATIVE_SURFACES:
-            if surface in {"compacted", "fine_gravel", "gravel", "pebblestone"}:
-                imported.append(route_area(geometry, width))
             continue
         native.append(route_area(geometry, width))
         if geometry.geom_type.endswith("LineString"):

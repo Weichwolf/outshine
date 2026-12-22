@@ -64,6 +64,7 @@ from outshine.terrain.ground_surface import (
     _walk_crossing,
     _walk_cut_unions,
     at_grade_routes,
+    at_grade_width,
     carriageway_footprint,
     dirt_road_weights,
     forest_trail_edges,
@@ -1629,6 +1630,23 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
         np.testing.assert_allclose(scene.substrate_blends[id(vertices)], 1)
+
+    def test_track_wear_skips_pavement_and_keeps_imported_aggregate(self):
+        features = [
+            (LineString([(-10, y), (10, y)]), tags)
+            for y, tags in enumerate((
+                {"class": "track", "tracktype": "grade1"},
+                {"class": "path", "surface": "ground"},
+                {"class": "service", "surface": "asphalt"},
+                {"class": "track", "tracktype": "grade2"},
+                {"class": "track", "surface": "dirt"},
+            ))
+        ]
+        with patch("outshine.terrain.native_tracks.at_grade_width", wraps=at_grade_width) as width:
+            tracks = native_tracks(iter(features), box(-12, -5, 12, 10), tracks_only=True)
+        self.assertEqual([call.args[0] for call in width.call_args_list], [tags for _, tags in features[3:]])
+        self.assertFalse(tracks.footprint.covers(Point(0, 3)))
+        self.assertTrue(tracks.footprint.covers(Point(0, 5)))
 
     def test_procedural_track_wear_matches_across_two_fitted_road_meshes(self):
         source = SimpleNamespace(lon=21., lat=45., metres=np.array([78800., 111132.]))
