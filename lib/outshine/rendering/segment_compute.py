@@ -102,7 +102,9 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
     shader.run(((len(segments) << build_shift) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
-    def query(boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0.):
+    def query(
+        boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0., unique_edge=False,
+    ):
         # Without external queries the resident segments are both operands.
         self_pairs = boxes is None
         if self_pairs:
@@ -128,6 +130,7 @@ def _build(ctx, shader, batch, segments, parent_count, sample_count):
         else:
             bind(3, data=boxes)
         shader["selfPairs"].value = self_pairs
+        shader["uniqueEdge"].value = unique_edge
         # Keep atomics on a fresh counter after each host readback.
         state = bind(5, data=bytes(12))
         shader["build"].value = False

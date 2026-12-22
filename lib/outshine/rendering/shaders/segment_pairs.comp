@@ -13,7 +13,7 @@ uniform dvec2 origin, scale;
 uniform double reach;
 uniform int side, laneShift;
 uniform bool build, contacts, faces, allFaces, indexed, parents;
-uniform bool selfPairs;
+uniform bool selfPairs, uniqueEdge;
 
 dvec4 envelope(dvec4 line) {
     return dvec4(min(line.xy, line.zw), max(line.xy, line.zw));
@@ -188,7 +188,7 @@ void main() {
                 dvec3 endpoint;
                 double gap = distanceToEdge(queries[row], other.xy, other.zw, endpoint);
                 // Two incident edges often project to the very same vertex.
-                if (endpoint.z != 0.0LF && endpoint == closest) continue;
+                if (!uniqueEdge && endpoint.z != 0.0LF && endpoint == closest) continue;
                 if (gap < best) {
                     second = best;
                     best = gap;
