@@ -159,6 +159,37 @@ class ElevationComputeTest(unittest.TestCase):
         self.assertIsNone(terrarium_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_point_queries_report_resident_levels_and_only_retry_missing_tiles(self):
+        ctx = self.context()
+        dem = Elevation([])
+        for key in ((2, 0, 0), (1, 1, 0), (0, 0, 0)):
+            dem.receipts[key] = {}
+            raster = np.full((8, 8), 42, dtype=np.float32)
+            raster.flags.writeable = False
+            dem._rasters[key] = raster
+
+        # Equal heights make the reported source level independently observable.
+        lat = np.tile([78., 60., -45.], 12_000)
+        lon = np.tile([-135., 90., 0.], 12_000)
+        expected = dem.sample_with_zoom(lat, lon)
+        np.testing.assert_array_equal(expected[1], np.tile([2, 1, 0], 12_000))
+        with self.compute(ctx), patch.object(dem, "_sample_world", wraps=dem._sample_world) as retry:
+            actual = dem.sample_with_zoom(lat, lon)
+            retry.assert_not_called()
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+
+            # A declared but unloaded middle level must not fall through to zoom zero.
+            middle = (1, 1, 0)
+            missing = dem._rasters.pop(middle)
+            with patch.object(dem, "raster", return_value=missing):
+                actual = dem.sample_with_zoom(lat, lon)
+            retry.assert_called_once()
+            self.assertEqual(len(retry.call_args.args[0]), 12_000)
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_packed_probes_use_finest_declared_tile_and_same_level_taps(self):
         ctx = self.context()
         dem = Elevation([])

@@ -280,11 +280,10 @@ class Elevation:
                 world = mercator_samples(latitude[batch], longitude[batch], row_width=width)
                 if (
                     kernel is not None and len(world) >= 32768
-                    and kernel(world, levels, self._rasters, result[batch])
+                    and kernel(world, levels, self._rasters, result[batch], used_zoom=used_zoom[batch])
                 ):
                     # Missing taps must retain the exact edge and lower-level
                     # coverage rules, including points on retained boundaries.
-                    used_zoom[batch] = levels[0][0]
                     missing = np.flatnonzero(~np.isfinite(result[batch]))
                     if len(missing):
                         result[first + missing], used_zoom[first + missing] = self._sample_world(world[missing])

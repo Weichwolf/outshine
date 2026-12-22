@@ -21,11 +21,11 @@ def elevation_compute(ctx):
         return
 
     with ExitStack() as resources, ExitStack() as level:
-        program = atlas = sites = result = None
+        program = atlas = sites = result = zooms = None
         resident = []
 
-        def sample(world, levels, rasters, output, *, width=1):
-            nonlocal program, atlas, sites, result
+        def sample(world, levels, rasters, output, *, width=1, used_zoom=None):
+            nonlocal program, atlas, sites, result, zooms
             zoom, finest = levels[0]
             if len(finest) > MAX_TILES or world.dtype != np.float64 or not world.flags.c_contiguous:
                 return False
@@ -45,6 +45,8 @@ def elevation_compute(ctx):
                 resources.callback(sites.release)
                 result = ctx.buffer(reserve=COMPUTE_BLOCK * 8)
                 resources.callback(result.release)
+                zooms = ctx.buffer(reserve=COMPUTE_BLOCK * 4)
+                resources.callback(zooms.release)
             size = len(keys) * first.nbytes
             if atlas is None or atlas.size < size or resident[0].shape != first.shape:
                 level.close()
@@ -68,18 +70,24 @@ def elevation_compute(ctx):
                 resident[i] = raster
                 directory[i] = x, y, 1 << z, start
             program["dims"].value = first.shape[::-1]
-            # Ordinary point queries report the winning zoom to the caller.
-            # Only cardinal probes can resolve lower levels without that output.
-            program["count"].value = len(finest) if width == 1 else len(keys)
+            # A single level has a known zoom. Packed probes only need heights.
+            report = used_zoom is not None and len(keys) > len(finest)
+            program["reportZoom"].value = report
+            program["count"].value = len(keys)
             program["width"].value = width
             program["tiles"].write(directory)
             atlas.bind_to_storage_buffer(0)
             sites.write(world)
             sites.bind_to_storage_buffer(1, size=world.nbytes)
             result.bind_to_storage_buffer(2)
+            zooms.bind_to_storage_buffer(3)
             program.run((output.size + 127) // 128)
             ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
             result.read_into(output, size=output.nbytes)
+            if report:
+                used_zoom[:] = np.frombuffer(zooms.read(4 * output.size), dtype=np.int32)
+            elif used_zoom is not None:
+                used_zoom.fill(zoom)
             return True
 
         token = terrarium_kernel.set(sample)
