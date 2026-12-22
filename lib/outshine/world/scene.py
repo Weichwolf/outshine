@@ -3865,8 +3865,11 @@ class SceneView:
         # local cut must still cover every deferred panel, including mirrors.
         geometry = None
 
-        def finish(vertices, faces, *, visible=None):
+        def finish(vertices, faces, *, visible=None, hidden=None):
             nonlocal geometry
+            if hidden is not None:
+                yield "unpaved road", vertices, faces[hidden], None
+                faces = faces[~hidden]
             if geometry is None:
                 if visible is None:
                     if not tracks.meets_road(vertices, faces):
@@ -3913,13 +3916,21 @@ class SceneView:
                 lo, hi = xy.min(axis=1), xy.max(axis=1)
                 outside = (lo > LOCAL_RADIUS_M + 1) | (hi < -LOCAL_RADIUS_M - 1)
                 remote = (lo > self.eye[:2] + 64) | (hi < self.eye[:2] - 64)
-                if outside.any(axis=1).all() and remote.any(axis=1).all():
-                    # Two fitted meshes may share an index array. A view gives
-                    # this draw a stable identity without copying its indices.
-                    faces = faces.view()
-                    deferred_tracks[id(faces)] = partial(finish, vertices, faces)
-                    yield name, vertices, faces
-                    continue
+                defer = outside.any(axis=1) & remote.any(axis=1)
+                if defer.any():
+                    # A gravel edge at the window seam needs welding but no
+                    # track cuts. Keep connected wear at the seam on one mesh.
+                    local = faces[~defer]
+                    if not len(local) or not tracks.meets_road(vertices, local):
+                        if len(local):
+                            yield name, vertices, local
+                            faces = faces[defer]
+                        else:
+                            # Multiple draws can share an index array.
+                            faces = faces.view()
+                        deferred_tracks[id(faces)] = partial(finish, vertices, faces)
+                        yield name, vertices, faces
+                        continue
             for material, points, indices, blend in finish(vertices, faces):
                 if blend is not None:
                     self.substrate_blends[id(points)] = blend

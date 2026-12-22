@@ -10,7 +10,12 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.sources.elevation import Elevation, ElevationDetail, decode_terrarium
+from outshine.sources.elevation import (
+    Elevation,
+    ElevationDetail,
+    decode_terrarium,
+    shared_terrain_rasters,
+)
 from outshine.sources.esri_elevation import EsriElevation, reconcile_elevation_nodes
 from outshine.sources.raster_elevation import RasterElevationDetail
 from outshine.sources.tiles import (
@@ -333,11 +338,40 @@ class PlaceHeightTests(unittest.TestCase):
             np.testing.assert_array_equal(replay, heights)
 
     def test_lossless_fractional_terrarium_and_owned_readonly_raster(self):
-        expected = np.array(((0, 10.5), (20.25, 30)))
+        expected = np.array(((-11500, -11499 - 1/256, -1/256), (1/256, 9499 + 255/256, 9500)))
         decoded = decode_terrarium(webp(expected))
+        self.assertEqual(decoded.dtype, np.float32)
         np.testing.assert_array_equal(decoded, expected)
         with self.assertRaises(ValueError):
             decoded.setflags(write=True)
+
+    def test_scene_rasters_share_values_but_still_verify_each_source(self):
+        tile = (0, 0, 0)
+        with tempfile.TemporaryDirectory() as root:
+            old = stored(root, ((1, 2), (3, 4)))
+            with shared_terrain_rasters():
+                first = Elevation([old]).raster(tile)
+                second = Elevation([old]).raster(tile)
+                self.assertTrue(np.shares_memory(first, second))
+                self.assertIsNot(first, second)
+                self.assertFalse(second.flags.writeable)
+                new = stored(root, ((5, 6), (7, 8)))
+                with self.assertRaisesRegex(ValueError, "pinned source bytes changed"):
+                    Elevation([old]).raster(tile)
+                current = Elevation([new]).raster(tile)
+                self.assertEqual(current[0, 0], 5)
+                self.assertEqual(first[0, 0], 1)
+            self.assertFalse(np.shares_memory(current, Elevation([new]).raster(tile)))
+
+    def test_scene_rasters_evict_least_recently_used_samples(self):
+        tile = (0, 0, 0)
+        with tempfile.TemporaryDirectory() as root, shared_terrain_rasters():
+            rows = [stored(root, ((i, 0), (0, 0)), name=str(i)) for i in range(17)]
+            rasters = [Elevation([row]).raster(tile) for row in rows[:-1]]
+            Elevation([rows[0]]).raster(tile)
+            Elevation([rows[-1]]).raster(tile)
+            self.assertTrue(np.shares_memory(rasters[0], Elevation([rows[0]]).raster(tile)))
+            self.assertFalse(np.shares_memory(rasters[1], Elevation([rows[1]]).raster(tile)))
 
     def test_invalid_wire_container_alpha_lossy_and_earth_domain_refuse(self):
         valid = webp(((0, 10), (20, 30)))

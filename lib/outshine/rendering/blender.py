@@ -2375,16 +2375,18 @@ def display_linear(paths, output):
 
 def render_request():
     from outshine.materials.detail_cache import material_tiles
+    from outshine.sources.elevation import shared_terrain_rasters
     from outshine.vegetation.template_cache import woodland_templates
     from outshine.world.scene import prepare_view
 
     place, config, options = json.loads(
         Path(sys.argv[sys.argv.index("--") + 1]).read_text()
     )
-    world = prepare_view(place, config)
     cache = config.get("source_cache")
-    with woodland_templates(cache), material_tiles(cache):
-        render(world, place, config, SimpleNamespace(**options))
+    with shared_terrain_rasters():
+        world = prepare_view(place, config)
+        with woodland_templates(cache), material_tiles(cache):
+            render(world, place, config, SimpleNamespace(**options))
 
 
 def display_request():

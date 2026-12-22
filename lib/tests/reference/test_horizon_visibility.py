@@ -170,7 +170,7 @@ class HorizonVisibilityTest(unittest.TestCase):
                     batch = glsl.upload(ctx, program, "unpaved road", vertices, faces, [(0, 0, 0, 0, 1)])
                     roads.append(batch)
 
-                    def finish(y=y, points=vertices, cells=faces, *, visible):
+                    def finish(y=y, points=vertices, cells=faces, *, visible, hidden):
                         if visible is not None:
                             self.assertTrue(any(v is points and f is cells for v, f in visible))
                         built.append(y)
@@ -196,6 +196,30 @@ class HorizonVisibilityTest(unittest.TestCase):
             self.assertEqual(resolve([2.], near), [2.])
             self.assertTrue(visible(distant))
             self.assertFalse(visible(distant, near))
+
+            # Disconnected sections share one upload. The reverse view
+            # needs the rear section even though the primary camera misses it.
+            for reverse in (None, rear):
+                points = np.array([
+                    [x, y, z] for y in (100., -100.) for x in np.arange(-4., 5.) for z in (-5., 5.)
+                ])
+                cells = np.array([[i, i+2, i+3, i+1] for i in range(0, 34, 2) if i != 16])
+                road = glsl.upload(ctx, program, "unpaved road", points, cells, [(0, 0, 0, 0, 1)])
+
+                def build(*, visible, hidden, points=points, cells=cells, reverse=reverse):
+                    if reverse is None:
+                        np.testing.assert_array_equal(hidden, np.arange(16) >= 8)
+                        np.testing.assert_array_equal(visible[0][1], cells[:8])
+                    else:
+                        self.assertIsNone(hidden)
+                        self.assertIsNone(visible)
+                    yield "unpaved road", points, cells, None
+
+                views = camera, None, reverse, (), None, view.eye
+                tracks = {id(road): (points, cells, build)}
+                [resolved] = glsl.finish_tracks(ctx, program, target, [road], tracks, views)
+                stack.callback(resolved.release)
+                self.assertIsNot(resolved, road)
 
             # Hidden geometry remains a caster and never requests material data.
             draws = [near, far]

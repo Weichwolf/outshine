@@ -1779,6 +1779,46 @@ class GroundSurfaceTest(unittest.TestCase):
                     self.assertTrue(footprint.intersects(box(405, -1, 410, 1)))
                     self.assertTrue(footprint.disjoint(box(505, -1, 510, 1)))
 
+        # One fitted mesh can contain both the visible and occluded roads.
+        vertices = np.vstack([road(x)[1] for x in (400, 500)])
+        cells = np.vstack((faces, faces + 4))
+        pending = {}
+        [base] = SceneView.procedural_road_draws(
+            scene, [("unpaved road", vertices, cells)], tracks, deferred_tracks=pending,
+        )
+        mask = np.array([False, False, True, True])
+        shadow, *details = pending[id(base[2])](visible=[(vertices, cells[~mask])], hidden=mask)
+        self.assertEqual(shadow[0], "unpaved road")
+        self.assertIs(shadow[1], vertices)
+        np.testing.assert_array_equal(shadow[2], cells[mask])
+        self.assertTrue(any(name == NATIVE_ROAD for name, *_ in details))
+        for _, points, indices, _ in details:
+            self.assertLessEqual(points[indices, 0].max(), 420.)
+
+    def test_gravel_at_window_seam_does_not_force_remote_track_cuts(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111320., 111132.]))
+        scene = SimpleNamespace(source=source, eye=np.array([0., 0., 2.]), canopy_seed=8, substrate_blends={})
+        vertices = np.array([[x, y, 0.] for x in (250., 260., 400., 410.) for y in (-1., 1.)])
+        faces = np.array([[0, 2, 3], [4, 6, 7], [0, 3, 1], [4, 7, 5]])
+        road = ("unpaved road", vertices, faces)
+        pending = {}
+        for start in (400, 240):
+            tracks = native_tracks(
+                [(LineString([(start, 0), (420, 0)]), {"class": "track"})],
+                box(230, -20, 430, 20), tracks_only=True,
+            )
+            groups = list(SceneView.procedural_road_draws(scene, [road], tracks, deferred_tracks=pending))
+            if start == 400:
+                local, remote = groups
+                np.testing.assert_array_equal(local[2], faces[::2])
+                np.testing.assert_array_equal(remote[2], faces[1::2])
+                self.assertEqual(set(pending), {id(remote[2])})
+                refined = pending.pop(id(remote[2]))()
+                self.assertTrue(any(name == NATIVE_ROAD for name, *_ in refined))
+            else:
+                self.assertFalse(pending)
+                self.assertTrue(any(name == NATIVE_ROAD for name, *_ in groups))
+
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
             return "transportation", LineString([(-10, offset), (10, offset)]), tags
