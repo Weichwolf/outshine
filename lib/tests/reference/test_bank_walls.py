@@ -76,6 +76,19 @@ class BankWallTests(TestCase):
         with patch("shapely.buffer", side_effect=AssertionError):
             self.assertEqual(shore.breaks(wet, shapely.box(-2, 60, 2, 64)), [])
 
+    def test_segmented_bank_offsets_match_full_buffer_across_window(self):
+        y = np.arange(-100., 101.)
+        xy = np.column_stack((2 * np.sin(y / 8), y))
+        bank = shapely.multilinestrings(np.stack((xy[:-1], xy[1:]), axis=1))
+        wet = shapely.Polygon([(-50, -100), *xy, (-50, 100)])
+        window = shapely.box(-8, -20, 20, 20)
+        dry = window.difference(wet, grid_size=1e-6)
+        contours = ShoreGrade((), (bank,), None).breaks(wet, window)
+        for contour, width in zip(contours, (.8, 2.5, 6., SHORE_REACH_M), strict=True):
+            reference = bank.buffer(width, quad_segs=3).boundary.intersection(dry, grid_size=1e-6)
+            self.assertFalse(contour.is_empty)
+            self.assertLessEqual(shapely.hausdorff_distance(contour, reference), 2e-6)
+
     def test_guard_search_keeps_whole_walks_at_either_crest(self):
         edge = np.array([[[0., 0., 2.], [0., 10., 2.]]])
         level = np.zeros((1, 2))
