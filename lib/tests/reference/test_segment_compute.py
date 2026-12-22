@@ -582,6 +582,19 @@ class SegmentComputeTest(unittest.TestCase):
                 rows, _ = search(np.array([[1., 2., 8., 9.], [1., 1., 8., 8.]]))
                 np.testing.assert_array_equal(rows, np.ones(16))
 
+    def test_mixed_query_lengths_cover_the_last_partial_workgroup(self):
+        x = np.arange(1024, dtype=float) + .5
+        segments = np.column_stack((x, np.zeros_like(x), x, np.ones_like(x)))
+        # Mix short and tile-wide cuts in the same dispatch. The final
+        # workgroup contains only one query and must still visit every cell.
+        end = np.arange(65) * 16
+        cuts = np.tile([0., .25, 0., .75], (len(end), 1))
+        cuts[:, 2] = end
+        with self.compute(self.context()), segment_grid.get()(segments) as search:
+            rows, edges = search(cuts)
+        expected = np.flatnonzero(x < end[:, None])
+        np.testing.assert_array_equal(np.sort(rows * len(x) + edges), expected)
+
     def test_pair_ownership_can_start_on_different_axes_of_each_envelope(self):
         # The two diagonals overlap across several grid rows and columns.
         # One starts farther west, the other farther south.
