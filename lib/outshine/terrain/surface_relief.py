@@ -10,8 +10,11 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import mesh_footprint, polygonal_area
 from outshine.geometry.segment_crossings import (
+    grid_crossings,
     grid_distances,
+    line_segments,
     segment_clearance,
+    segment_grid,
     segment_index,
 )
 from outshine.geometry.triangulation import (
@@ -351,6 +354,16 @@ def relief_support(targets, *, whole=False):
 
 
 def coarse_face_coverage(vertices, faces, coverage, *, split_contacts):
+    if len(faces) >= 8192 and segment_grid.get() is not None:
+        # Off the boundary, a single corner classifies the entire triangle.
+        # Keep exact coverage tests for tangencies and enclosed holes.
+        lines = line_segments(coverage.boundary)
+        crossed = grid_crossings(vertices[:, :2], lines, triangles=faces)
+        if crossed is not None:
+            inside = shapely.contains_xy(coverage, *vertices[faces[:, 0], :2].T)
+            triangles = shapely.polygons(vertices[faces[crossed], :2])
+            inside[crossed] = shapely.covers(coverage, triangles)
+            return inside, crossed & ~inside if split_contacts else None
     triangles = shapely.polygons(vertices[faces, :2])
     inside = shapely.covers(coverage, triangles)
     contacts = None
@@ -493,13 +506,17 @@ def coarse_reliefs(
             parents = parents[ancestors]
             inside = inside[ancestors]
             if split_contacts:
+                # Only bisected contact faces can change classification.
+                changed = contacts.copy()
+                changed[contacts] = active[index.edges[contacts]].any(axis=1)
+                recheck = np.flatnonzero(changed[ancestors])
                 contacts = contacts[ancestors]
-                # Children of wholly covered or disjoint faces inherit their
-                # classification. Recheck only children of contact faces.
-                recheck = np.flatnonzero(contacts)
-                inside[recheck], contacts[recheck] = coarse_face_coverage(
-                    fitted, faces[recheck], coverage, split_contacts=True,
-                )
+                if len(recheck):
+                    inside[recheck], touching = coarse_face_coverage(
+                        fitted, faces[recheck], coverage, split_contacts=level + 1 < levels,
+                    )
+                    if touching is not None:
+                        contacts[recheck] = touching
                 sampled = np.r_[sampled, np.full(len(fitted) - old_size, np.nan)]
                 dz = coarse_vertex_relief(
                     fitted,

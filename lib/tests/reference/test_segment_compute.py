@@ -24,6 +24,7 @@ from outshine.rendering.compute import supports_compute
 from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
 from outshine.terrain.ground_surface import surface_labels
+from outshine.terrain.surface_relief import coarse_face_coverage
 from outshine.vegetation.woodland_placement import woodland_stem_filter
 from outshine.water.shore_grade import SHORE_REACH_M, ShoreProtection
 
@@ -306,6 +307,26 @@ class SegmentComputeTest(unittest.TestCase):
         expected[touched] = True
         with self.compute(self.context()):
             np.testing.assert_array_equal(grid_crossings(faces, lines), expected)
+
+    def test_relief_classification_handles_holes_and_boundary_contacts(self):
+        xy = np.indices((101, 101)).reshape(2, -1).T.astype(float)
+        vertices = np.column_stack((xy, xy.sum(axis=1)))
+        start = np.arange(len(xy)).reshape(101, 101)[:-1, :-1].ravel()
+        faces = start[:, None] + [0, 101, 1]
+        faces[::2] = faces[::2, ::-1]
+        # Include a hole strictly inside a triangle and a disconnected island.
+        area = shapely.box(5, 5, 75, 90).difference(shapely.box(22.1, 23.1, 22.2, 23.2))
+        area = area.union(shapely.box(80.3, 20, 94.5, 40))
+        shapely.prepare(area)
+        expected, contacts = coarse_face_coverage(vertices, faces, area, split_contacts=True)
+        with self.compute(self.context()), patch("shapely.polygons", wraps=shapely.polygons) as polygons:
+            actual, touching = coarse_face_coverage(vertices, faces, area, split_contacts=True)
+            self.assertLess(len(polygons.call_args.args[0]), len(faces))
+            np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(touching, contacts)
+            actual, touching = coarse_face_coverage(vertices, faces, area, split_contacts=False)
+            np.testing.assert_array_equal(actual, expected)
+            self.assertIsNone(touching)
 
     def test_indexed_sparse_cuts_preserve_tangencies_and_shared_corners(self):
         xy = np.indices((101, 101)).reshape(2, -1).T.astype(float)

@@ -603,6 +603,26 @@ class NaturalReliefTest(TestCase):
             self.assertGreater(len(refined[name][1]), len(meshes[name][1]))
             self.assertLess(len(refined[name][1]), 2 * len(meshes[name][1]))
 
+    def test_only_split_contact_faces_need_new_coverage_queries(self):
+        # The small isolated triangle crosses the same reservation as the
+        # large patch but has no shared edges that can be bisected.
+        vertices, faces = plane(0., 0., 6., 6.)
+        vertices = np.vstack((vertices, [[0, 8, 0], [0.5, 8, 0], [0, 8.5, 0]]))
+        faces = np.vstack((faces, [4, 5, 6]))
+        coverage = surface_relief.coarse_face_coverage
+        with patch.object(surface_relief, "coarse_face_coverage", wraps=coverage) as queries:
+            refine_surface_relief(
+                (vertices, faces), np.array([3, 3]), lambda p, *_: np.zeros(len(p)),
+                reach_m=10, step_m=None, clearance_m=0, reserve=plane(-1, -1, 0.2, 9),
+                retain_coarse=True, coarse_error_m=0.005, coarse_levels=2,
+            )
+        first, *later = queries.call_args_list
+        self.assertTrue(np.any(first.args[0][first.args[1], 1] > 7))
+        self.assertTrue(later)
+        for query in later:
+            self.assertTrue(np.all(query.args[0][query.args[1], 1] <= 6))
+        self.assertFalse(later[-1].kwargs["split_contacts"])
+
     def test_coarse_contact_refinement_keeps_unsplit_route_edge(self):
         vertices, quads = lattice(
             np.arange(0, 7, 3, dtype=float), np.arange(0, 7, 3, dtype=float),
