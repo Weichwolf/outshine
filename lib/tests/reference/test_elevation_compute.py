@@ -40,17 +40,25 @@ class ElevationComputeTest(unittest.TestCase):
         dem = Elevation([])
         rng = np.random.default_rng(143)
         for tile in ((1, 0, 0), (1, 0, 1), (1, 1, 0), (0, 0, 0)):
-            heights = rng.integers(-100000, 600000, (33, 57)).astype(float) / 256
+            heights = rng.integers(-100000, 600000, (33, 57)).astype(np.float32) / 256
             heights.flags.writeable = False
             dem.receipts[tile] = {}
             dem._rasters[tile] = heights
+
+        # Compare both CPU and GPU interpolation against full-width source rasters.
+        reference = Elevation([])
+        reference.receipts = dem.receipts.copy()
+        reference._rasters = {key: values.astype(float) for key, values in dem._rasters.items()}
 
         # Repeated rows, an irregular tail and a partial second dispatch.
         lat = np.repeat(np.linspace(-4., 4., 257), 211)
         lon = rng.uniform(-5., 5., len(lat))
         lat[-221:] = rng.uniform(-4., 4., 221)
         for distance in (None, 380.):
-            expected = sample_site(DEMHeights(dem), lat, lon, 7., landform_m=distance)
+            expected = sample_site(DEMHeights(reference), lat, lon, 7., landform_m=distance)
+            cpu = sample_site(DEMHeights(dem), lat, lon, 7., landform_m=distance)
+            for a, b in zip(cpu, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
             with self.compute(ctx), patch.object(dem, "sample_with_zoom", side_effect=AssertionError):
                 actual = sample_site(DEMHeights(dem), lat, lon, 7., landform_m=distance)
             for a, b in zip(actual, expected, strict=True):
@@ -71,7 +79,7 @@ class ElevationComputeTest(unittest.TestCase):
         tiles = [(1, x, y) for x in range(2) for y in range(2)]
 
         def add(tile):
-            heights = rng.integers(-100000, 600000, (33, 57)).astype(float) / 256
+            heights = rng.integers(-100000, 600000, (33, 57)).astype(np.float32) / 256
             heights.flags.writeable = False
             dem.receipts[tile] = {}
             dem._rasters[tile] = heights
@@ -119,7 +127,7 @@ class ElevationComputeTest(unittest.TestCase):
 
         def add(key, value):
             dem.receipts[key] = {}
-            raster = np.full((8, 8), float(value))
+            raster = np.full((8, 8), value, dtype=np.float32)
             raster.flags.writeable = False
             dem._rasters[key] = raster
 
@@ -151,7 +159,7 @@ class ElevationComputeTest(unittest.TestCase):
         dem = Elevation([])
         for tile in ((2, 0, 0), (2, 1, 0), (1, 0, 0)):
             dem.receipts[tile] = {}
-            raster = np.full((8, 8), float(tile[0]))
+            raster = np.full((8, 8), tile[0], dtype=np.float32)
             raster.flags.writeable = False
             dem._rasters[tile] = raster
         fine = dem._rasters.pop((2, 1, 0))
@@ -169,7 +177,7 @@ class ElevationComputeTest(unittest.TestCase):
         dem = Elevation([])
         for tile in ((2, 0, 0), (1, 0, 0), (1, 1, 0), (0, 0, 0)):
             dem.receipts[tile] = {}
-            raster = np.full((8, 8), float(tile[0] + tile[1]))
+            raster = np.full((8, 8), tile[0] + tile[1], dtype=np.float32)
             raster.flags.writeable = False
             dem._rasters[tile] = raster
         # Restrict the atlas to two slots. The remaining coarse tile
@@ -196,7 +204,7 @@ class ElevationComputeTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "not loaded"),
             ):
                 dem.sample(lat, 0)
-            dem._rasters[tile] = np.ones((3, 3))
+            dem._rasters[tile] = np.ones((3, 3), dtype=np.float32)
             np.testing.assert_array_equal(dem.sample(lat, 0), 1)
             dem._rasters[tile][:] = 2
             np.testing.assert_array_equal(dem.sample(lat, 0), 2)

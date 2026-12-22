@@ -30,7 +30,7 @@ def elevation_compute(ctx):
             if len(finest) > MAX_TILES or world.dtype != np.float64 or not world.flags.c_contiguous:
                 return False
             first = rasters.get((zoom, *finest[0]))
-            if first is None or first.dtype != np.float64 or first.flags.writeable:
+            if first is None or first.dtype != np.float32 or first.flags.writeable:
                 return False
             capacity = min(MAX_TILES, MAX_BYTES // first.nbytes)
             if len(finest) > capacity:
@@ -58,7 +58,7 @@ def elevation_compute(ctx):
                 start = -1
                 if (
                     raster is not None and not raster.flags.writeable
-                    and raster.shape == first.shape and raster.dtype == np.float64
+                    and raster.shape == first.shape and raster.dtype == np.float32
                 ):
                     start = i * first.size
                     if resident[i] is not raster:

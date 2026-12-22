@@ -2,7 +2,7 @@
 // Directory entries are (tile x, tile y, level side, raster offset).
 // A negative offset reserves a declared tile for CPU resolution.
 layout(local_size_x = 128) in;
-layout(std430, binding = 0) readonly buffer Tiles { double raster[]; };
+layout(std430, binding = 0) readonly buffer Tiles { float raster[]; };
 layout(std430, binding = 1) readonly buffer Sites { dvec2 world[]; };
 layout(std430, binding = 2) writeonly buffer Output { double heights[]; };
 uniform int count, width;

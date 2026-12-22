@@ -49,11 +49,16 @@ def decode_terrarium(data):
             or not all(2 <= n <= 1024 for n in image.size)
         ):
             raise ValueError("bounded opaque RGB Terrarium raster required")
-        pixels = np.asarray(image, dtype=np.float64)
-    height = pixels[..., 0] * 256 + pixels[..., 1] + pixels[..., 2] / 256 - 32768
+        pixels = np.asarray(image)
+    # A Terrarium sample is a 24-bit integer scaled by 2**-8. Binary32
+    # stores every code exactly. Only interpolation needs double precision.
+    height = np.multiply(pixels[..., 0], 256, dtype=np.float32)
+    height += pixels[..., 1]
+    height += np.multiply(pixels[..., 2], 1 / 256, dtype=np.float32)
+    height -= 32768
     if np.any((height < -11500) | (height > 9500)):
         raise ValueError("Terrarium height lies outside the declared Earth domain")
-    return np.frombuffer(height.tobytes(), dtype=np.float64).reshape(height.shape)
+    return np.frombuffer(height.tobytes(), dtype=np.float32).reshape(height.shape)
 
 
 def _tile_groups(east, south, side, tiles):

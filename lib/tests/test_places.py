@@ -333,8 +333,9 @@ class PlaceHeightTests(unittest.TestCase):
             np.testing.assert_array_equal(replay, heights)
 
     def test_lossless_fractional_terrarium_and_owned_readonly_raster(self):
-        expected = np.array(((0, 10.5), (20.25, 30)))
+        expected = np.array(((-11500, -11499 - 1/256, -1/256), (1/256, 9499 + 255/256, 9500)))
         decoded = decode_terrarium(webp(expected))
+        self.assertEqual(decoded.dtype, np.float32)
         np.testing.assert_array_equal(decoded, expected)
         with self.assertRaises(ValueError):
             decoded.setflags(write=True)
