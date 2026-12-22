@@ -14,7 +14,7 @@ def weld_vertices(
 ) -> tuple[np.ndarray, np.ndarray, dict[str, int | float]]:
     """Return owned read-only first vertices, labels and actual displacement/work.
 
-    Count radius candidates before allocating their array. Connected components
+    Bound the number of pairs before allocating their array. Connected components
     retain their first supplied vertex only if every member lies within the
     displacement bound. A long transitive chain raises; it is never silently
     compressed. This is numeric canonicalization, not a topology/mesh validator.
@@ -50,19 +50,34 @@ def weld_vertices(
             "positive finite numeric displacement bound at most one metre required"
         )
     tree = cKDTree(points)
-    count = (int(tree.count_neighbors(tree, tolerance_m)) - len(points)) // 2
+    # Small fronts can fit every possible pair. Count only when a dense
+    # cluster could exceed the materialization budget.
+    count = len(points) * (len(points) - 1) // 2
     if count > max_pairs:
-        raise ValueError("vertex weld pair budget exhausted")
-    labels = np.arange(len(points))
-    first = labels
+        count = (int(tree.count_neighbors(tree, tolerance_m)) - len(points)) // 2
+        if count > max_pairs:
+            raise ValueError("vertex weld pair budget exhausted")
+    first = labels = np.arange(len(points))
     if count:
         pairs = tree.query_pairs(tolerance_m, output_type="ndarray")
-        graph = coo_matrix(
-            (np.ones(count), pairs.T), shape=(len(points), len(points))
-        ).tocsr()
-        _, labels = connected_components(graph, directed=False)
-        first = np.full(int(labels.max()) + 1, len(points), dtype=int)
-        np.minimum.at(first, labels, np.arange(len(points)))
+        count = len(pairs)
+    if count:
+        # query_pairs emits i < j. If both ends of every edge already
+        # agree on the earliest neighbour, each component has one root.
+        lower, upper = pairs.T
+        labels = first.copy()
+        np.minimum.at(labels, upper, lower)
+        if np.array_equal(labels[lower], labels[upper]):
+            roots = labels == first
+            first = np.flatnonzero(roots)
+            labels = roots.cumsum(dtype=np.int32)[labels] - 1
+        else:
+            graph = coo_matrix(
+                (np.ones(count), pairs.T), shape=(len(points), len(points))
+            ).tocsr()
+            _, labels = connected_components(graph, directed=False)
+            first = np.full(int(labels.max()) + 1, len(points), dtype=int)
+            np.minimum.at(first, labels, np.arange(len(points)))
     result = points[first]
     drift = float(np.linalg.norm(points - result[labels], axis=1).max(initial=0))
     if drift > tolerance_m:
