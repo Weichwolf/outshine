@@ -297,27 +297,33 @@ def diffuse_coefficients(radiance):
     longitude = np.pi - 2 * np.pi * (np.arange(width) + 0.5) / width
     edges = np.linspace(-np.pi / 2, np.pi / 2, height + 1)
     latitude = (edges[1:] + edges[:-1]) * 0.5
-    z = np.broadcast_to(np.sin(latitude)[:, None], (height, width))
-    cos_lat = np.cos(latitude)[:, None]
-    x, y = cos_lat * np.cos(longitude), cos_lat * np.sin(longitude)
-    basis = np.stack(
-        (
-            np.full_like(z, 0.2820947918),
-            0.4886025119 * y,
-            0.4886025119 * z,
-            0.4886025119 * x,
-            1.092548431 * x * y,
-            1.092548431 * y * z,
-            0.3153915653 * (3 * z * z - 1),
-            1.092548431 * x * z,
-            0.5462742153 * (x * x - y * y),
-        ),
-        axis=-1,
-    )
+    # The nine harmonics share five longitude factors. Integrate those
+    # along each row before applying latitude and pixel solid angle.
+    u, v = np.cos(longitude), np.sin(longitude)
+    factors = np.stack((np.ones_like(u), v, u, u * v, u * u - v * v))
+    # Bound the temporary float64 conversion of the RGB archive.
+    moments = np.empty((height, 5, 3))
+    for start in range(0, height, 32):
+        rows = slice(start, start + 32)
+        moments[rows] = factors @ radiance[rows]
+    dc, y, x, xy, difference = np.moveaxis(moments, 1, 0)
+    z, c = np.sin(latitude), np.cos(latitude)
     solid_angle = (2 * np.pi / width) * np.diff(np.sin(edges))
-    weighted = radiance * solid_angle[:, None, None]
+    horizontal = solid_angle * c
+    coefficients = np.stack(
+        (
+            0.2820947918 * (solid_angle @ dc),
+            0.4886025119 * (horizontal @ y),
+            0.4886025119 * ((solid_angle * z) @ dc),
+            0.4886025119 * (horizontal @ x),
+            1.092548431 * ((horizontal * c) @ xy),
+            1.092548431 * ((horizontal * z) @ y),
+            0.3153915653 * ((solid_angle * (3 * z * z - 1)) @ dc),
+            1.092548431 * ((horizontal * z) @ x),
+            0.5462742153 * ((horizontal * c) @ difference),
+        )
+    )
     kernel = np.array([1, 2 / 3, 2 / 3, 2 / 3, 1 / 4, 1 / 4, 1 / 4, 1 / 4, 1 / 4])
-    coefficients = basis.reshape(-1, 9).T @ weighted.reshape(-1, 3)
     return (coefficients * kernel[:, None]).astype("f4")
 
 
