@@ -33,6 +33,25 @@ class Welding(unittest.TestCase):
         points[:] = 10
         np.testing.assert_array_equal(result, [[0, 0], [1, 0]])
 
+    def test_interleaved_clusters_use_first_vertex_without_graph_or_pair_count(self):
+        from scipy.spatial import cKDTree
+
+        points = np.zeros((7, 2))
+        points[:, 0] = [2., 5., 2.75, 8., 4.5, 1.25, 5.5]
+
+        class QueryOnly:
+            query_pairs = cKDTree(points).query_pairs
+
+        with (
+            patch("scipy.spatial.cKDTree", return_value=QueryOnly()),
+            patch("scipy.sparse.csgraph.connected_components", side_effect=AssertionError),
+        ):
+            actual, labels, note = weld_vertices(points, 1., max_pairs=21)
+        np.testing.assert_array_equal(actual, points[[0, 1, 3]])
+        np.testing.assert_array_equal(labels, [0, 1, 0, 2, 1, 0, 1])
+        self.assertEqual(note["candidate_pairs"], 5)
+        self.assertEqual(note["maximum_displacement_m"], .75)
+
     def test_long_transitive_chain_is_rejected_instead_of_exceeding_the_bound(self):
         with self.assertRaisesRegex(ValueError, "displacement"):
             weld_vertices(np.array([[0, 0], [0.75e-8, 0], [1.5e-8, 0]]), 1e-8)

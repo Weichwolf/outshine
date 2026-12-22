@@ -12,7 +12,7 @@ def shared_points(points, tolerance, fixed=0):
     result, labels, _ = weld_vertices(
         points, tolerance, max_vertices=16384, max_pairs=262144
     )
-    if len(np.unique(labels[:fixed])) != fixed:
+    if fixed and len(np.unique(labels[:fixed])) != fixed:
         raise ValueError(
             "Distinct original vertices lie inside the numerical node guard"
         )
@@ -46,15 +46,28 @@ def subdivide_ring(points, anchors, tolerance):
     a, b = np.nonzero(
         (parameter > guard) & (parameter < 1 - guard) & (distance <= tolerance)
     )
+    if not len(a):
+        return points
     rows = np.r_[np.arange(len(points)), a]
     stations = np.r_[np.zeros(len(points)), parameter[a, b]]
     result = np.vstack((points, anchors[b]))
     return result[np.lexsort((stations, rows))]
 
 
+def _turns(ids, points):
+    corners = ids != np.roll(ids, 1)
+    if np.count_nonzero(corners) < 3:
+        raise ValueError("Contour has fewer than three source-plane corners")
+    return ids[corners], points[corners]
+
+
 def stitch_contacts(loops, tolerance):
-    points = shared_points(np.concatenate([p for _, p in loops]), tolerance)
-    coordinates, labels = np.unique(points, axis=0, return_inverse=True)
+    coordinates, labels, _ = weld_vertices(
+        np.concatenate([p for _, p in loops]), tolerance, max_vertices=16384, max_pairs=262144
+    )
+    if len(labels) == len(coordinates):
+        # No shared node can redirect a walk. Keep only source-plane turns.
+        return [_turns(ids, points) for ids, points in loops]
     starts, ends, owners, offset = [], [], [], 0
     for ids, p in loops:
         count = len(p)
@@ -95,11 +108,7 @@ def stitch_contacts(loops, tolerance):
             edge = following[edge]
         if edge != first:
             raise ValueError("Contour contact walk joined a different cycle")
-        ids = owners[ring]
-        corners = ids != np.roll(ids, 1)
-        if np.count_nonzero(corners) < 3:
-            raise ValueError("Contour has fewer than three source-plane corners")
-        result.append((ids[corners], coordinates[starts[ring]][corners]))
+        result.append(_turns(owners[ring], coordinates[starts[ring]]))
     return result
 
 
