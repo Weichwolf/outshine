@@ -348,7 +348,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_array_equal(actual, expected)
 
     def test_tile_noise_matches_wrapped_discrete_gaussian(self):
-        for scale in (0.65, 12, (46, 29), (0, 97)):
+        for scale in (0.65, (2.5, 0.95), 12, (46, 29), (0, 97)):
             with self.subTest(scale=scale):
                 rng = np.random.default_rng(53)
                 reference = np.random.default_rng(53)
@@ -655,6 +655,14 @@ class NaturalMaterialsTest(unittest.TestCase):
         fall = wall_runoff_drop(vertices, faces)
         np.testing.assert_allclose(fall, [0, 0, 3, 4] * 2 + [RUNOFF_DROP_M] * 3)
         np.testing.assert_array_equal(fall, wall_runoff_drop(vertices + [9, -12, -7], faces))
+
+    def test_runoff_spans_match_full_width_including_wrapped_streaks(self):
+        from outshine.materials import ground_detail as detail
+
+        with patch.object(detail, "_runoff_columns", return_value=np.arange(detail.SIZE)):
+            expected = detail.wall_runoff()
+        self.assertTrue(expected[:, [0, -1], 0].max(axis=0).all())
+        np.testing.assert_array_equal(detail.wall_runoff(), expected)
 
     def test_wall_runoff_thins_into_isolated_trickles_below_the_crest(self):
         texture = ground_detail(WALL_RUNOFF)[..., 0]

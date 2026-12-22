@@ -678,13 +678,14 @@ def noise(rng, scale):
     sy, sx = (scale, scale) if np.isscalar(scale) else scale
     # Short kernels cost less than a transform pair on the 512-square tiles.
     if sy + sx < 6:
-        signal = gaussian_filter(signal, scale, mode="wrap")
+        gaussian_filter(signal, scale, mode="wrap", output=signal)
     else:
         spectrum = rfft2(signal, workers=1)
         spectrum *= _wrap_response(SIZE, sy)[:, None]
         spectrum *= _wrap_response(SIZE, sx)[:spectrum.shape[1]]
         signal = irfft2(spectrum, s=signal.shape, overwrite_x=True, workers=1)
-    return np.clip(signal / signal.std(), -3, 3)
+    signal /= signal.std()
+    return np.clip(signal, -3, 3, out=signal)
 
 
 def soil_aggregate_relief(rng, grain):
@@ -735,6 +736,12 @@ def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0
     )
 
 
+def _scar_profile(distance_squared):
+    # The curved rim and bud occupy only a fraction of their common box.
+    # Skip exponentials that would underflow even in float64.
+    return np.exp(-distance_squared, out=np.zeros_like(distance_squared), where=distance_squared < 28**2)
+
+
 def beech_scars(rng):
     axis = np.arange(SIZE, dtype=np.float32)
     scars = np.zeros((SIZE, SIZE))
@@ -750,8 +757,8 @@ def beech_scars(rng):
         cols = np.flatnonzero((1.2 * x2 <= along.max() + 28.) | (4.8 * x2 <= 28**2))
         x2 = x2[cols]
         y = along[rows, None]
-        lower_rim = np.exp(-((y - 1.2 * x2) ** 2 + 1.6 * x2))
-        bud = np.exp(-((y + 0.8) ** 2 + 4.8 * x2))
+        lower_rim = _scar_profile((y - 1.2 * x2) ** 2 + 1.6 * x2)
+        bud = _scar_profile((y + 0.8) ** 2 + 4.8 * x2)
         active = np.ix_(rows, cols)
         scars[active] = np.maximum(scars[active], 0.72 * lower_rim + 0.44 * bud)
     return scars
@@ -1008,10 +1015,17 @@ def stone_colonies(rng, fine, grain, joints=0.0, relief=0.0):
     return moss, lichen, areoles, shoots, height
 
 
+def _runoff_columns(x, centre, width, drift):
+    # Beyond eleven widths even the widest stroke rounds to zero in
+    # float32. Include the whole drift and both sides of the tile seam.
+    distance = np.abs(x - centre)
+    return np.flatnonzero(np.minimum(distance, RUNOFF_WIDTH_M - distance) <= 11 * width + drift)
+
+
 def wall_runoff():
     """Bake irregular, gravity-aligned mineral streaks fading below the crest."""
     rng = np.random.default_rng(0x5CB721)
-    x = (np.arange(SIZE)[None, :] + 0.5) * RUNOFF_WIDTH_M / SIZE
+    x = (np.arange(SIZE) + 0.5) * RUNOFF_WIDTH_M / SIZE
     rows = (np.arange(SIZE)[:, None] + 0.5) * RUNOFF_DROP_M / SIZE
     stain = np.zeros((SIZE, SIZE))
     for _ in range(38):
@@ -1020,8 +1034,10 @@ def wall_runoff():
         length = rng.uniform(0.25, 4.4)
         drop = rows[:np.searchsorted(rows[:, 0], length)]
         darkness = rng.uniform(0.15, 0.88)
-        wander = rng.uniform(0.008, 0.075) * np.sin(drop * 1.8 + rng.uniform(0, 6.28))
-        offset = (x - centre + wander + RUNOFF_WIDTH_M / 2) % RUNOFF_WIDTH_M
+        drift = rng.uniform(0.008, 0.075)
+        wander = drift * np.sin(drop * 1.8 + rng.uniform(0, 6.28))
+        cols = _runoff_columns(x, centre, width, drift)
+        offset = (x[cols] - centre + wander + RUNOFF_WIDTH_M / 2) % RUNOFF_WIDTH_M
         offset -= RUNOFF_WIDTH_M / 2
         taper = width * np.clip(1.1 - 0.67 * drop / length, 0.30, 1)
         reach = np.clip((length - drop) / (0.16 + 0.26 * length), 0, 1)
@@ -1030,8 +1046,9 @@ def wall_runoff():
         # Short runs lose their sediment sooner than sustained flows.
         wash = np.exp(-2.6 * drop / length)
         channel = stroke ** 5 * np.exp(-1.4 * drop / length)
+        deposit = darkness * reach * (0.68 * stroke * wash + 0.32 * channel)
         band = stain[:len(drop)]
-        np.maximum(band, darkness * reach * (0.68 * stroke * wash + 0.32 * channel), out=band)
+        band[:, cols] = np.maximum(band[:, cols], deposit)
     grain = np.clip(0.88 + 0.15 * noise(rng, (15, 2.2)), 0.45, 1)
     return np.repeat((stain * grain).astype("f4")[..., None], 4, axis=-1)
 
@@ -1852,8 +1869,8 @@ def _bake_detail(name):
             np.clip(0.5 + height / detail_scale(name)[2], 0, 1),
             np.clip(macro, 0, 1),
         ),
-        axis=-1,
-    ).astype("f4")
+        axis=-1, dtype=np.float32,
+    )
     if _detail_side(name) != SIZE:
         half = SIZE // 2
         return pixels.reshape(half, 2, half, 2, 4).mean(axis=(1, 3))
