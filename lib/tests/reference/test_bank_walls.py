@@ -11,6 +11,7 @@ import shapely
 from outshine.architecture.transport.bank_walls import bank_wall_faces
 from outshine.geometry.geodesy import metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.segment_crossings import segment_index
 from outshine.materials.ground_detail import SURFACE_DETAIL, ground_detail
 from outshine.materials.palette import SURFACES
 from outshine.terrain.stone_cover import (
@@ -21,6 +22,7 @@ from outshine.terrain.stone_cover import (
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
     ShoreGrade,
+    _revetment_segments,
     bank_paving,
     bank_walks,
     paved_revetments,
@@ -273,6 +275,37 @@ class BankWallTests(TestCase):
                     np.testing.assert_allclose(
                         stations(shifted[name][0] + [0., 10., 0.]), stations(points), atol=1e-5,
                     )
+
+    def test_revetment_search_skips_far_runs_without_moving_bank_stations(self):
+        # Both ends of the central segment are outside the pavement search.
+        shore = shapely.MultiLineString([
+            [(-800, 0), (-100.4, 0), (102.9, 0), (800, 400)],
+            [(60, 80), (60, -80)],
+            [(200, 400), (300, 400)],
+        ])
+        walk = shapely.box(-3, SHORE_REACH_M, 65, 20)
+        index, _ = segment_index((walk.boundary,))
+        original, _ = segment_index((shapely.segmentize(shore, 1.),))
+        selected = _revetment_segments(shore, index)
+        self.assertLess(len(selected), len(original) // 4)
+
+        def hits(segments):
+            feet = shapely.line_interpolate_point(segments, .5, normalized=True)
+            rows, edges = index.query_nearest(feet, max_distance=SHORE_REACH_M, all_matches=False)
+            return shapely.to_wkb(segments[rows]), edges
+
+        expected = hits(original.geometries)
+        self.assertGreater(len(expected[0]), 60)
+        for before, after in zip(expected, hits(selected), strict=True):
+            np.testing.assert_array_equal(before, after)
+        remote = shapely.LineString([(200, 300), (600, 400)])
+        self.assertEqual(len(_revetment_segments(remote, index)), 0)
+
+    def test_dense_paving_falls_back_to_the_full_bank(self):
+        contact = shapely.LineString([(0, 0), (350, 0)])
+        index, _ = segment_index([shapely.box(i, 1, i + .5, 3).boundary for i in range(100)])
+        segments = _revetment_segments(contact, index)
+        self.assertEqual(len(segments), 350)
 
     def test_bank_paving_keeps_whole_near_parts_and_the_exact_search_limit(self):
         body = WaterBody(self.water, 0., water_class="lake")
