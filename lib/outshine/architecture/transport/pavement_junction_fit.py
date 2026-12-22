@@ -25,6 +25,7 @@ from .crossing_drainage import constrain_drainage, drain_walk
 from .crossing_grades import (
     AREA_TOLERANCE_M2,
     clip_grade_cells,
+    clip_grade_pairs,
     walk_needs_fit,
     walking_grade_bands,
 )
@@ -341,24 +342,66 @@ def fit_walk_grades(
     return change
 
 
+def _piece_peak(pieces, before, after):
+    # The difference is affine on each overlap. New vertices alone can
+    # miss an old ridge cut by a new edge.
+    samples, owner = shapely.get_coordinates(pieces, return_index=True)
+    xy = samples[:, None, :]
+    return float(np.max(abs(
+        height_on_triangles(xy, after[owner]) - height_on_triangles(xy, before[owner])
+    )))
+
+
+def _overlap_peak(before, after, panels, grid, *, max_faces=None):
+    new, old = shapely.STRtree(panels).query(grid, "intersects")
+
+    def exact(rows):
+        j, i, pieces = clip_grade_pairs(panels, grid, new[rows], old[rows])
+        if not len(pieces):
+            return None
+        if max_faces is not None and len(pieces) > max_faces:
+            return np.inf
+        return _piece_peak(pieces, before[i], after[j])
+
+    # If the budget could bind, count all positive-area overlaps exactly.
+    if len(new) < 256 or (max_faces is not None and len(new) > max_faces):
+        return exact(slice(None))
+
+    # Each plane attains both extrema over a rectangle at its corners.
+    # The common envelope encloses the polygon intersection. Independent
+    # height ranges give a conservative upper bound even across ridges.
+    a, b = shapely.bounds(panels)[old], shapely.bounds(grid)[new]
+    box = np.column_stack((np.maximum(a[:, :2], b[:, :2]), np.minimum(a[:, 2:], b[:, 2:])))
+    corners = box[:, [[0, 1], [0, 3], [2, 1], [2, 3]]]
+    # Degenerate faces can touch the grid without enclosing area.
+    # Keep their pairs on the exact path.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = height_on_triangles(corners, before[old])
+        w = height_on_triangles(corners, after[new])
+        upper = np.maximum(z.max(axis=1) - w.min(axis=1), w.max(axis=1) - z.min(axis=1))
+
+    # Seed the lower bound with real intersections only. A high envelope
+    # may belong to two faces that meet at a single point.
+    first = np.argpartition(-upper, 64)[:64]
+    peak = exact(first)
+    pending = np.ones(len(new), dtype=bool)
+    pending[first] = False
+    if peak is not None:
+        pending &= ~(upper < peak - CONTACT_TOLERANCE_M)
+    if pending.any():
+        rest = exact(pending)
+        if rest is not None:
+            return rest if peak is None else max(peak, rest)
+    return peak
+
+
 def peak_surface_change(original, fitted):
-    # Each difference is affine on the overlap of two triangles. Checking
-    # only the new vertices can miss an old ridge cut by a new edge.
     before = original.vertices[original.triangles]
     after = fitted.vertices[fitted.triangles]
-    new, old, pieces = clip_grade_cells(
-        shapely.polygons(before[:, :, :2]), shapely.polygons(after[:, :, :2])
+    peak = _overlap_peak(
+        before, after, shapely.polygons(before[:, :, :2]), shapely.polygons(after[:, :, :2]),
     )
-    samples, owner = shapely.get_coordinates(pieces, return_index=True)
-    if not len(samples):
-        return np.inf
-    xy = samples[:, None, :]
-    return np.max(
-        abs(
-            height_on_triangles(xy, after[new[owner]])
-            - height_on_triangles(xy, before[old[owner]])
-        )
-    )
+    return np.inf if peak is None else peak
 
 
 def project_grade_correction(mesh, grid, fragments, change):
@@ -509,18 +552,22 @@ def _rebuild_crossing(
     total = 0
     maximum_change = 0.0
     for name, (native, faces, panels) in local.items():
-        owner, source, pieces = clip_grade_cells(panels, grid)
-        cut_faces = len(pieces)
-        if cut_faces > JUNCTION_BUDGET.max_faces:
-            return None
-        if not len(pieces):
+        if not len(panels):
             continue
-        sample, part = shapely.get_coordinates(pieces, return_index=True)
-        sample = sample[:, None, :]
-        before = height_on_triangles(sample, native[faces[source[part]]])
-        after = height_on_triangles(sample, points[owner[part]])
-        maximum_change = max(maximum_change, float(abs(after - before).max()))
-        if maximum_change > height_limit + CONTACT_TOLERANCE_M:
+        if retessellate:
+            peak = _overlap_peak(native[faces], points, panels, grid, max_faces=JUNCTION_BUDGET.max_faces)
+            if peak is None:
+                continue
+        else:
+            owner, source, pieces = clip_grade_cells(panels, grid)
+            cut_faces = len(pieces)
+            if cut_faces > JUNCTION_BUDGET.max_faces:
+                return None
+            if not cut_faces:
+                continue
+            peak = _piece_peak(pieces, native[faces[source]], points[owner])
+        maximum_change = max(maximum_change, peak)
+        if not np.isfinite(peak) or maximum_change > height_limit + CONTACT_TOLERANCE_M:
             return None
         if retessellate:
             cells = shapely.intersection(grid, projected_union(panels, None))
