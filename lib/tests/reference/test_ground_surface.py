@@ -1747,6 +1747,38 @@ class GroundSurfaceTest(unittest.TestCase):
             list(SceneView.procedural_road_draws(scene, [road(x)], tracks, deferred_tracks=pending))
             self.assertFalse(pending)
 
+    def test_local_gravel_miss_leaves_contours_for_visible_tracks_only(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111320., 111132.]))
+        scene = SimpleNamespace(source=source, eye=np.array([0., 0., 2.]), canopy_seed=8, substrate_blends={})
+        tracks = native_tracks(
+            [(LineString([(x, 0), (x+30, 0)]), {"class": "track"}) for x in (300, 400, 500, 600)],
+            box(290, -20, 640, 20), tracks_only=True,
+        )
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+
+        def road(x):
+            xy = np.array([[x, -1.], [x+20, -1.], [x+20, 1.], [x, 1.]])
+            return "unpaved road", np.c_[xy, xy[:, 0] * .01], faces
+
+        for x in (720, 400):
+            pending = {}
+            with patch.object(type(tracks), "partition_edges", autospec=True, side_effect=type(tracks).partition_edges) as cut:
+                _local, active, hidden = SceneView.procedural_road_draws(
+                    scene, [road(0), road(x), road(500)], tracks, deferred_tracks=pending,
+                )
+                self.assertEqual(set(pending), {id(active[2]), id(hidden[2])})
+                cut.assert_not_called()
+                refined = list(pending[id(active[2])](visible=[active[1:3]]))
+                if x == 720:
+                    cut.assert_not_called()
+                    self.assertEqual(refined, [(*active, None)])
+                else:
+                    cut.assert_called_once()
+                    self.assertTrue(any(name == NATIVE_ROAD for name, *_ in refined))
+                    footprint = cut.call_args.args[0].footprint
+                    self.assertTrue(footprint.intersects(box(405, -1, 410, 1)))
+                    self.assertTrue(footprint.disjoint(box(505, -1, 510, 1)))
+
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):
             return "transportation", LineString([(-10, offset), (10, offset)]), tags

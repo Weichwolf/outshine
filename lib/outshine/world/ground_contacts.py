@@ -258,6 +258,7 @@ from outshine.architecture.transport.surface_rail import (
     surface_rail_axes,
     surface_rail_blockers,
 )
+from outshine.architecture.transport.trail_links import trail_links
 from outshine.architecture.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_embedded_tram_surface,
@@ -3026,6 +3027,17 @@ def _fit_ground_contacts(
             roads[material] = roads[material].union(added)
             paved_areas = paved_areas.union(added)
         ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
+    trail_additions = trail_links(
+        paved, extent, roads,
+        [
+            *footprints.values(), *structures, track_paving, reserved_decks, junction_area, ramp_cut,
+            *(pad.footprint for pad in foundations), *(form.polygon for form in building_forms),
+            *(g for layer, g, _ in source.features if layer in ("barrier", "waterway")),
+        ],
+        surface, indices,
+    )
+    if trail_additions is not None:
+        roads["unpaved path"] = roads["unpaved path"].union(trail_additions)
     roads["road"] = round_road_islands(
         roads["road"],
         [
@@ -3344,6 +3356,7 @@ def _fit_ground_contacts(
                 reserved,
                 vegetation,
                 sand=sand_area if blend_dune_trails else None,
+                links=trail_additions,
             )
             if support.trail_shoulders:
                 support.trail_footprint = trail.difference(reserved)

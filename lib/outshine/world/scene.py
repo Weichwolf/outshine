@@ -4,7 +4,7 @@ import math
 from collections import deque
 from dataclasses import replace
 from datetime import datetime
-from functools import cache, cached_property, partial
+from functools import cached_property, partial
 from weakref import ref
 
 import numpy as np
@@ -3861,25 +3861,43 @@ class SceneView:
             return
         partition_cache = getattr(self.source, "partition_cache", None)
 
-        # Remote panels can all fail the visibility probes. Build the
-        # shared contours and distance indices only on the first request.
-        @cache
-        def wear_geometry():
-            edges = tracks.partition_edges(cache=partition_cache)
-            return edges, (
-                indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
-            )
+        # Build one set of contours for all requested panels. An eager
+        # local cut must still cover every deferred panel, including mirrors.
+        geometry = None
 
-        def finish(vertices, faces):
-            edges, distances = wear_geometry()
-            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges, cache=partition_cache):
+        def finish(vertices, faces, *, visible=None):
+            nonlocal geometry
+            if geometry is None:
+                if visible is None:
+                    if not tracks.meets_road(vertices, faces):
+                        yield "unpaved road", vertices, faces, None
+                        return
+                    selected = tracks
+                else:
+                    selected = tracks.for_road_meshes(visible)
+                if selected is None:
+                    geometry = None, None, None
+                else:
+                    edges = selected.partition_edges(cache=partition_cache)
+                    distances = (
+                        indexed_boundary_distance(selected.tyres),
+                        indexed_boundary_distance(selected.footprint.boundary),
+                    )
+                    geometry = selected, edges, distances
+            selected, edges, distances = geometry
+            if selected is None:
+                yield "unpaved road", vertices, faces, None
+                return
+            for material, points, indices in native_track_surfaces(
+                vertices, faces, selected, edges, cache=partition_cache,
+            ):
                 blend = None
                 if material == NATIVE_ROAD:
                     points, indices = index_triangles(points, indices)
                     points, indices = refine_near_surface(points, indices, self.eye)
                     xy = points[:, :2]
                     pressure = track_pressure(self.source, xy, self.canopy_seed)
-                    wear = tracks.vegetation_blend(xy, pressure, distances=distances)
+                    wear = selected.vegetation_blend(xy, pressure, distances=distances)
                     blend = track_turf_blend(self.source, xy, self.canopy_seed, wear)
                 yield material, points, indices, blend
 

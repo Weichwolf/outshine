@@ -1427,6 +1427,9 @@ class NaturalMaterialsTest(unittest.TestCase):
             return detail.pixels[row, column, 3]
 
         near = open_ground_landscape(habitat, near_eye, reserved, exclude)
+        for finish in ("footpath on mineral soil", "footpath adjoining grass", "footpath adjoining meadow"):
+            self.assertIn(finish, near.materials)
+            self.assertEqual(LANDSCAPE_BLEND[finish], (1, 0))
         for finish in ("sidewalk", "paving"):
             self.assertIn(finish, near.materials)
             slope, offset = LANDSCAPE_BLEND[finish]

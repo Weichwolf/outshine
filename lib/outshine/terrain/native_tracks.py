@@ -89,6 +89,9 @@ class NativeTracks:
             ),
         )
 
+    def meets_road(self, vertices, faces):
+        return self.footprint.intersects(_road_bounds(vertices, faces))
+
     def for_road_meshes(self, meshes):
         """Limit wear contours to complete track groups near fitted unpaved roads."""
         windows = [_road_bounds(v, f) for v, f in meshes if len(f)]
