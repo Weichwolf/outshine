@@ -29,7 +29,7 @@ from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_response
 from outshine.vegetation.meadow import coarse_tuft, meadow_tuft, short_tuft
 from outshine.vegetation.observed_low import forb_clump
-from outshine.vegetation.plant_sites import earth_pattern
+from outshine.vegetation.plant_sites import earth_patterns
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
     woodland_herb_mixture,
@@ -573,8 +573,10 @@ class OpenGroundHabitat:
         earth = ecef(latitude, longitude, 0)
 
         # Vary unresolved soil retention at patch and stand scales.
-        patch = earth_pattern(earth, self.seed ^ 0x83D7, 38.0)
-        stand = earth_pattern(earth, self.seed ^ 0x24B7, 130.0)
+        patch, stand, fine, coarse, herbs_patch = earth_patterns(
+            earth, (self.seed ^ 0x83D7, 38.0), (self.seed ^ 0x24B7, 130.0),
+            (self.seed ^ 0x3E79, 6.0), (self.seed ^ 0x94AF, 27.0), (self.seed ^ 0xECAA, 7.0),
+        )
         retention = 0.32 * patch + 0.68 * stand - 0.5
         establishment = 0.58 + 0.92 * retention + 0.30 * shelter + 0.07 * hollow
         establishment -= 0.17 * solar_exposure
@@ -624,12 +626,7 @@ class OpenGroundHabitat:
         growing_capacity = smoothstep(np.clip((warmth + 6) / 12, 0, 1))
         cure = 0.12 + 0.58 * (1 - growth) + 0.67 * dormant + 0.26 * seasonal_dryness
         cure = np.clip(cure + 0.25 * (0.60 - occupancy) + 0.10 * solar_exposure, 0, 1)
-        sward, straw = sward_response(
-            earth_pattern(earth, self.seed ^ 0x3E79, 6.0),
-            earth_pattern(earth, self.seed ^ 0x94AF, 27.0),
-            cure,
-        )
-        herbs_patch = earth_pattern(earth, self.seed ^ 0xECAA, 7.0)
+        sward, straw = sward_response(fine, coarse, cure)
         herbs = 0.07 + 0.23 * herbs_patch
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
         rooting = np.where(land, growing_capacity * rootable, 0.0)

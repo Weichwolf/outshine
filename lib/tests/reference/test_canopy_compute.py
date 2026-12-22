@@ -34,7 +34,12 @@ from outshine.terrain.horizon_cover import (
 from outshine.vegetation import GroundCoverPlan, _cell_streams
 from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
-from outshine.vegetation.plant_sites import earth_pattern, patch_density, pattern_kernel
+from outshine.vegetation.plant_sites import (
+    earth_pattern,
+    earth_patterns,
+    patch_density,
+    pattern_kernel,
+)
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandSample
 from outshine.vegetation.woodland_sites import (
     geographically_spaced_sites,
@@ -118,6 +123,19 @@ class CanopyComputeTest(unittest.TestCase):
                 np.testing.assert_array_equal(patch_density(source, xy, seed, scale=spacing), density)
             self.assertIsNone(pattern_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_pattern_batches_match_cpu_in_field_order_with_partial_workgroup(self):
+        points = np.random.default_rng(3999).uniform(-6e6, 6e6, (8193, 4))[:, :3]
+        fields = ((-1, 38.), (2**44 + 1, 130.), (5, 6.), (6, 27.), (7, 7.), (8, 210.))
+        expected = tuple(earth_pattern(points, *field) for field in fields)
+        with self.compute(self.context()):
+            kernel = pattern_kernel.get()
+            for size in (5, 2, 1, 6):
+                with patch("outshine.vegetation.plant_sites.pattern_kernel") as hook:
+                    hook.get.return_value.side_effect = kernel
+                    result = earth_patterns(points, *fields[:size])
+                    self.assertEqual(hook.get.return_value.call_count, 1 if size <= 5 else 7)
+                np.testing.assert_array_equal(result, expected[:size])
 
     def test_pattern_fallback_for_unsupported_coordinates(self):
         points = np.ones((8193, 3))
