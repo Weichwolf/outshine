@@ -1,5 +1,7 @@
 """Bake the meadow's lower canopy into a repeatable terrain material."""
 
+from contextvars import ContextVar
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
@@ -9,9 +11,39 @@ from outshine.vegetation.observed_low import forb_clump
 from outshine.vegetation.open_ground import OPEN_ROOTS_M2, SHORT_TUFT_FRACTION
 from outshine.vegetation.plant_sites import scatter_mesh
 
+sward_mask_kernel = ContextVar("sward_mask_kernel", default=None)
+
 MEADOW_TILE_M = 5.12
 SWARD_RELIEF_FADE_M = (110.0, 240.0)
 SWARD_TINT_FADE_M = (260.0, 520.0)
+
+
+def _raster(texels, size, height=None):
+    # Sorted overpainting with a monotone height encoding is a per-pixel maximum.
+    shade = None if height is None else np.clip(1 + height * 253 / 0.65, 1, 254).astype(np.uint8)
+    kernel = sward_mask_kernel.get()
+    if kernel is not None and (pixels := kernel(texels, size, shade)) is not None:
+        return pixels
+    canvas = Image.new("L", (size, size))
+    paint = ImageDraw.Draw(canvas)
+    lower, upper = texels.min(axis=1), texels.max(axis=1)
+    wrapped, depths = [], []
+    for east in (-size, 0, size):
+        for north in (-size, 0, size):
+            shift = np.array((east, north))
+            visible = ((upper + shift >= 0) & (lower + shift < size)).all(axis=1)
+            triangles = (texels[visible] + shift).reshape(-1, 6)
+            if height is None:
+                for triangle in triangles:
+                    paint.polygon(triangle.tolist(), fill=255)
+            else:
+                wrapped.append(triangles)
+                depths.append(shade[visible])
+    if height is not None:
+        triangles, shades = np.concatenate(wrapped), np.concatenate(depths)
+        for i in np.argsort(shades, kind="stable"):
+            paint.polygon(triangles[i].tolist(), fill=int(shades[i]))
+    return np.asarray(canvas)
 
 
 def sward_shadow_tile(sun, size=512):
@@ -47,15 +79,7 @@ def sward_shadow_tile(sun, size=512):
         # sward material and wrap shadows that cross the texture boundary.
         triangles = np.concatenate(projected)[..., [1, 0]] * [-1, 1] * (raster_size / MEADOW_TILE_M)
         triangles -= raster_size * np.floor(triangles.mean(axis=1, keepdims=True) / raster_size)
-        lower, upper = triangles.min(axis=1), triangles.max(axis=1)
-        canvas = Image.new("L", (raster_size, raster_size))
-        paint = ImageDraw.Draw(canvas)
-        for x in (-raster_size, 0, raster_size):
-            for y in (-raster_size, 0, raster_size):
-                shift = np.array((x, y))
-                active = ((upper + shift >= 0) & (lower + shift < raster_size)).all(axis=1)
-                for triangle in (triangles[active] + shift).reshape(-1, 6):
-                    paint.polygon(triangle.tolist(), fill=255)
+        canvas = Image.fromarray(_raster(triangles, raster_size))
         filtered = canvas.resize((size, size), Image.Resampling.BOX)
         channels.append(np.asarray(filtered, dtype=np.float32) / 255)
     return np.stack((*channels, np.zeros_like(channels[0]), np.ones_like(channels[0])), axis=-1)
@@ -80,23 +104,7 @@ def canopy_tile(rng, size):
     triangles = np.concatenate(surface)
     height = triangles[:, :, 2].mean(axis=1)
     texels = triangles[:, :, :2] * (size / MEADOW_TILE_M)
-    wrapped, depths = [], []
-    lower, upper = texels.min(axis=1), texels.max(axis=1)
-    for east in (-size, 0, size):
-        for north in (-size, 0, size):
-            shift = np.array((east, north))
-            visible = ((upper + shift >= 0) & (lower + shift < size)).all(axis=1)
-            wrapped.append(texels[visible] + shift)
-            depths.append(height[visible])
-    texels, height = np.concatenate(wrapped), np.concatenate(depths)
-    canvas = Image.new("L", (size, size))
-    paint = ImageDraw.Draw(canvas)
-    order = np.argsort(height, kind="stable")
-    shade = np.clip(1 + height * 253 / 0.65, 1, 254).astype(np.uint8)
-    texels = texels.reshape(-1, 6)
-    for i in order:
-        paint.polygon(texels[i].tolist(), fill=int(shade[i]))
-    pixels = np.asarray(canvas, dtype=np.float32)
+    pixels = _raster(texels, size, height).astype(np.float32)
     return gaussian_filter(
         pixels > 0, 0.65, mode="wrap", output=np.float32
     ), pixels / 254

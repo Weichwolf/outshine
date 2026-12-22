@@ -14,6 +14,7 @@ from outshine.materials.canopy_material import (
     crown_sky_kernel,
 )
 from outshine.materials.far_vegetation import FAR_LAYER_COVER
+from outshine.materials.meadow_material import sward_mask_kernel
 from outshine.materials.palette import SURFACES
 from outshine.rendering.compute import compute_program, supports_compute
 from outshine.terrain.horizon_cover import (
@@ -115,6 +116,7 @@ class CanopyCompute:
         self.draw_fallback = False
         self.seed_fallback = False
         self.pattern = None
+        self.sward = None
 
     def _program(self, name):
         return compute_program(self.ctx, self.resources, name)
@@ -523,6 +525,31 @@ class CanopyCompute:
         leaves, roughness = SURFACES["shrub leaves"]
         program["shrub"].value = (*np.multiply(leaves, 0.70), roughness**4)
 
+    def sward_mask(self, triangles, side, shade=None):
+        if (
+            not np.little_endian or side % 4 or not 4 <= side <= 4096
+            or not 0 < len(triangles) <= 1 << 20 or not np.isfinite(triangles).all()
+        ):
+            return None
+        if self.sward is None:
+            self.sward = self._program("sward_mask.comp")
+        with ExitStack() as batch:
+            vertices = self._buffer(batch, data=np.ascontiguousarray(triangles, dtype="f8"))
+            dtype = np.uint8 if shade is None else np.uint32
+            pixels = np.empty((side, side), dtype=dtype)
+            result = self._buffer(batch, reserve=pixels.nbytes)
+            result.clear()
+            heights = vertices if shade is None else self._buffer(batch, data=shade.astype("u4"))
+            heights.bind_to_storage_buffer(2)
+            self.sward["heightMap"].value = shade is not None
+            vertices.bind_to_storage_buffer(0)
+            result.bind_to_storage_buffer(1)
+            self.sward["side"].value = side
+            self.sward.run((len(triangles) + 127) // 128)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            result.read_into(pixels)
+            return pixels.astype("u1", copy=False)
+
     def _buffer(self, resources, **kwargs):
         buffer = self.ctx.buffer(**kwargs)
         resources.callback(buffer.release)
@@ -574,6 +601,8 @@ def canopy_compute(ctx):
             resources.callback(site_draw_kernel.reset, draws)
             seeds = cell_seed_kernel.set(compute.cell_seeds)
             resources.callback(cell_seed_kernel.reset, seeds)
+        sward = sward_mask_kernel.set(compute.sward_mask)
+        resources.callback(sward_mask_kernel.reset, sward)
         patterns = pattern_kernel.set(compute.plant_pattern)
         resources.callback(pattern_kernel.reset, patterns)
         spacing = stem_spacing_kernel.set(compute.stem_spacing)

@@ -16,6 +16,12 @@ from outshine.materials.canopy_material import (
     crown_sky_kernel,
     rooted_crown_horizon,
 )
+from outshine.materials.meadow_material import (
+    _raster,
+    canopy_tile,
+    sward_mask_kernel,
+    sward_shadow_tile,
+)
 from outshine.rendering.image import gl_context
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
@@ -67,9 +73,34 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(pattern_kernel.get())
             self.assertIsNone(crown_sky_kernel.get())
             self.assertIsNone(crown_grid_kernel.get())
+            self.assertIsNone(sward_mask_kernel.get())
             self.assertIsNone(stem_spacing_kernel.get())
             self.assertIsNone(_cell_streams.cell_seed_kernel.get())
             self.assertIsNone(_cell_streams.site_draw_kernel.get())
+
+    def test_periodic_meadow_raster_matches_overpaint_and_shadow_union(self):
+        ctx = self.context()
+        # Thin tips at half-pixel crossings, a collapsed tip wrapping through
+        # column zero, a horizontal blade and overlapping heights.
+        triangles = np.array([
+            [[-16, 0], [-15, 1], [24, 48]],
+            [[2, 10], [-3, 12], [-3, 12]],
+            [[61, 63], [68, 63], [61, 63]],
+            [[1, 9], [1, 11], [9, 10]],
+            [[63, 57], [61, 68], [68, 70]],
+        ], dtype=float)
+        heights = np.array([0.25, 0.5, 0.3, 0.2, 0.3])
+        mask = _raster(triangles, 64)
+        field = _raster(triangles, 64, heights)
+        sun = (-0.6, 0.8, 0.01)
+        shadow = sward_shadow_tile(sun, 192)
+        canopy = canopy_tile(np.random.default_rng(12), 512)
+        with self.compute(ctx), patch("outshine.materials.meadow_material.ImageDraw.Draw", side_effect=AssertionError):
+            np.testing.assert_array_equal(_raster(triangles, 64), mask)
+            np.testing.assert_array_equal(_raster(triangles, 64, heights), field)
+            np.testing.assert_array_equal(sward_shadow_tile(sun, 192), shadow)
+            np.testing.assert_array_equal(canopy_tile(np.random.default_rng(12), 512), canopy)
+        self.assertIsNone(sward_mask_kernel.get())
 
     def test_patterns_cross_dateline_and_match_cpu_on_strided_inputs(self):
         ctx = self.context()

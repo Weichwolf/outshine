@@ -1,0 +1,67 @@
+#version 430
+// Rasterize blade silhouettes and canopy heights on the periodic meadow grid.
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Triangles { dvec2 points[]; };
+layout(std430, binding=1) buffer Coverage { uint pixels[]; };
+layout(std430, binding=2) readonly buffer Heights { uint shades[]; };
+uniform int side;
+uniform bool heightMap;
+
+float edgeX(ivec2 a, ivec2 b, int y) {
+    // Round the ratio once to float32, even on hardware using approximate float division.
+    precise float slope = float(double(b.x - a.x) / double(b.y - a.y));
+    precise float x = float(y - a.y) * slope + float(a.x);
+    return x;
+}
+
+void raster(ivec2 p[3], uint shade) {
+    int bottom = min(p[0].y, min(p[1].y, p[2].y));
+    int top = max(p[0].y, max(p[1].y, p[2].y));
+    for (int y = max(bottom, 0); y <= min(top, side - 1); ++y) {
+        float left = 1e10, right = -1e10;
+        float lo = 1e10, hi = -1e10;
+        int stepY = y == bottom ? 1 : -1;
+        for (int i = 0; i < 3; ++i) {
+            ivec2 a = p[i], b = p[(i+1)%3];
+            if (y < min(a.y,b.y) || y > max(a.y,b.y)) continue;
+            if (a.y == b.y) {
+                left = min(left, float(min(a.x,b.x)));
+                right = max(right, float(max(a.x,b.x)));
+            } else {
+                float x = edgeX(a,b,y);
+                left = min(left,x);
+                right = max(right,x);
+                if (y == bottom || y == top) {
+                    float nextX = edgeX(a,b,y + stepY);
+                    lo = min(lo,nextX);
+                    hi = max(hi,nextX);
+                }
+            }
+        }
+        // Connect an acute tip to the nearest covered column on the adjacent row.
+        if (floor(right + 0.5) == floor(left + 0.5) && bottom < top && (y == bottom || y == top)) {
+            if (right < lo - 1.0) right = sign(lo) * floor(abs(lo) + 0.5) - 1.0;
+            if (left > hi + 1.0) left = sign(hi) * floor(abs(hi) + 0.5) + 1.0;
+        }
+        int first = max(0, int(floor(left + 0.5)));
+        int last = min(side - 1, int(sign(right) * ceil(abs(right) - 0.5)));
+        for (int x = first; x <= last; ++x) {
+            int row = y * side + x;
+            if (heightMap) atomicMax(pixels[row], shade);
+            else atomicOr(pixels[row >> 2], 255u << ((x & 3) * 8));
+        }
+    }
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x * 3u;
+    if (i >= uint(points.length())) return;
+    dvec2 a = points[i], b = points[i+1u], c = points[i+2u];
+    dvec2 low = min(a,min(b,c)), high = max(a,max(b,c));
+    for (int u = high.x >= side ? -1 : 0; u <= (low.x < 0 ? 1 : 0); ++u)
+    for (int v = high.y >= side ? -1 : 0; v <= (low.y < 0 ? 1 : 0); ++v) {
+        dvec2 offset = dvec2(u,v) * double(side);
+        if (any(lessThan(high+offset,dvec2(0))) || any(greaterThanEqual(low+offset,dvec2(side)))) continue;
+        raster(ivec2[3](ivec2(a+offset), ivec2(b+offset), ivec2(c+offset)), heightMap ? shades[i/3u] : 255u);
+    }
+}
