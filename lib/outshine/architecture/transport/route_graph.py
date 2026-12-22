@@ -216,30 +216,46 @@ def _endpoint_key(fragments, path, index):
 def _node(fragments, path, index, domain, seams):
     vertices = fragments[path].vertices
     vertex = vertices[index]
-    endpoint = -1 if index == len(vertices) - 1 else index
-    point, paired, _ = seams.get((path, endpoint), (vertex.point, None, None))
-    key = _endpoint_key(fragments, *paired) if paired is not None else None
-    if not vertex.observed and (path, endpoint) not in seams:
-        key = _endpoint_key(fragments, path, endpoint)
-    return RouteNode((point[0] % WORLD_CELLS, point[1]), domain, key)
+    point, key = vertex.point, None
+    # Seam matches can move only the first and last point of a fragment.
+    if not vertex.observed or index == 0 or index == len(vertices) - 1:
+        endpoint = -1 if index == len(vertices) - 1 else index
+        match = seams.get((path, endpoint))
+        if match is not None:
+            point, paired, _ = match
+            if paired is not None:
+                key = _endpoint_key(fragments, *paired)
+        elif not vertex.observed:
+            key = _endpoint_key(fragments, path, endpoint)
+    if not 0 <= point[0] < WORLD_CELLS:
+        point = point[0] % WORLD_CELLS, point[1]
+    return RouteNode(point, domain, key)
+
+
+def _surface_neighbours(paths, kinds, points=None):
+    incidence = defaultdict(set)
+    for path in paths:
+        if path.attributes.kind not in kinds or path.attributes.domain[1:] != (0, "", "", False):
+            continue
+        for i, node in enumerate(path.nodes):
+            if node.cut is not None or (points is not None and node.point not in points):
+                continue
+            adjacent = incidence[node]
+            if i:
+                adjacent.add(path.nodes[i - 1].point)
+            if i + 1 < len(path.nodes):
+                adjacent.add(path.nodes[i + 1].point)
+    return incidence
 
 
 def _level_crossings(paths):
-    roads, railway = defaultdict(set), defaultdict(set)
-    for path in paths:
-        if path.attributes.domain[1:] != (0, "", "", False):
-            continue
-        if path.attributes.kind in ROADS:
-            incidence = roads
-        elif path.attributes.kind in RAILS:
-            incidence = railway
-        else:
-            continue
-        for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
-            if a.cut is None:
-                incidence[a].add(b.point)
-            if b.cut is None:
-                incidence[b].add(a.point)
+    # A crossing needs two distinct rail neighbours in the same domain.
+    # Only these locations can require road incidence, even on split ways.
+    railway = _surface_neighbours(paths, RAILS)
+    points = {node.point for node, peers in railway.items() if len(peers) >= 2}
+    if not points:
+        return ()
+    roads = _surface_neighbours(paths, ROADS, points)
     road_vertices = {n.point: n for n, adjacent in roads.items() if len(adjacent) >= 2}
     return tuple(
         RouteContact(
