@@ -107,7 +107,7 @@ def triangle_parents(ground, source, samples):
     grid = segment_grid.get()
     if (
         grid is not None and ground.dtype == np.float64
-        and 2048 <= len(ground) <= 500000 and 4096 <= len(samples) <= 1000000
+        and 256 <= len(ground) <= 500000 and 512 <= len(samples) <= 1000000
     ):
         pairs = _grid_parents(grid, ground, source, samples)
         if pairs is not None:
@@ -443,7 +443,7 @@ def grid_crossings(xy, lines, *, triangles=None):
     if grid is None or xy.dtype != np.float64 or lines.dtype != np.float64:
         return None
     count = len(xy) if triangles is None else len(triangles)
-    if not (8192 <= count <= 500000 and 1 <= len(lines) <= 500000):
+    if not (512 <= count <= 500000 and 1 <= len(lines) <= 500000):
         return None
     if triangles is not None and (
         xy.shape[1:] != (2,) or triangles.shape[1:] != (3,)

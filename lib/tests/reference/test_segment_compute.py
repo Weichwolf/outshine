@@ -292,6 +292,25 @@ class SegmentComputeTest(unittest.TestCase):
             for a, b in zip(actual, expected, strict=True):
                 np.testing.assert_array_equal(a, b)
 
+    def test_medium_cut_uses_grid_for_faces_paths_and_parent_lookup(self):
+        xy = np.indices((16, 32)).reshape(2, -1).T.astype(float)
+        faces = xy[:, None] + np.array([[0., 0.], [1., 0.], [0., 1.]])
+        ground = np.dstack((faces, np.zeros(faces.shape[:2])))
+        lines = np.array([[[0., 0.25], [16., 0.25]], [[0., 2.], [16., 2.]]])
+        rings = shapely.linestrings(faces[:, [0, 1, 2, 0]])
+        edges = shapely.multilinestrings(lines)
+        expected = cut_nodes(rings, edges, 1e-6)
+        self.assertIsNotNone(expected)
+        with self.compute(self.context()):
+            np.testing.assert_array_equal(grid_crossings(faces, lines), xy[:, 1] <= 2)
+            with patch("outshine.geometry.cut_nodes.bounded_pairs", side_effect=AssertionError):
+                actual = cut_nodes(rings, edges, 1e-6)
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b)
+            with patch("shapely.STRtree", side_effect=AssertionError):
+                owners = triangle_parents(ground, None, xy + .25)
+            np.testing.assert_array_equal(owners, np.tile(np.arange(len(xy)), (2, 1)))
+
     def test_face_hits_with_tangencies_and_both_windings(self):
         xy = np.indices((96, 96)).reshape(2, -1).T
         faces = xy[:, None, :] + np.array([[0., 0.], [1., 0.], [0., 1.]])
