@@ -6,7 +6,7 @@ layout(std430, binding=1) buffer Grid { uint nodes; uint failed; uint head[]; };
 layout(std430, binding=2) buffer Links { uvec2 links[]; };
 layout(std430, binding=3) readonly buffer Queries { dvec2 queries[]; };
 layout(std430, binding=4) writeonly buffer Matches { uvec2 matches[]; };
-layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint blocks; };
+layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint blocks; int owners[]; };
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
 uniform dvec2 origin, scale;
@@ -88,7 +88,7 @@ void locate(uint row) {
         if (low == 0 || high == 0 || owner >= 0) { owner = -2; break; }
         owner = int(item.x);
     }
-    matches[row] = uvec2(uint(owner), 0u);
+    owners[row] = owner;
 }
 
 // Rank candidates here. The CPU repeats the winning projection with GEOS rounding.
@@ -224,6 +224,6 @@ void main() {
         // Resolve ambiguous minima with the original nearest search.
         dvec2 span = max(abs(origin), abs(queries[row])) + double(side) / scale;
         double tol = 1.4210854715202004e-14LF * max(1.0LF, max(span.x, span.y));
-        matches[row] = uvec2(second - best <= tol ? uint(-2) : winner, 0u);
+        owners[row] = second - best <= tol ? -2 : int(winner);
     }
 }

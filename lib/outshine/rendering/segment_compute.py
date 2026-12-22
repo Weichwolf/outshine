@@ -178,9 +178,16 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
     edges.bind_to_storage_buffer(3)
     edges.bind_to_storage_buffer(6)
     edges.bind_to_storage_buffer(7)
-    capacity = parent_count or sample_count or min(1 << 22, max(1 << 18, 16 * len(segments)))
-    matches = bind(4, reserve=8 * capacity)
-    bind(5, data=bytes(12))
+    # Fixed-size point queries return one signed owner per point directly
+    # after the status words. Variable pair lists need their count first.
+    points = parent_count or sample_count
+    if points:
+        edges.bind_to_storage_buffer(4)
+        result = bind(5, reserve=12 + 4 * points)
+    else:
+        capacity = min(1 << 22, max(1 << 18, 16 * len(segments)))
+        matches = bind(4, reserve=8 * capacity)
+        bind(5, data=bytes(12))
     shader.run(((len(segments) << build_shift) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
@@ -191,9 +198,9 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         self_pairs = boxes is None
         if self_pairs:
             boxes = segments
-        if boxes.nbytes > 128 << 20 or (parents and len(boxes) != parent_count):
+        if boxes.nbytes > 128 << 20 or bool(sample_count) != (reach > 0):
             return None
-        if sample_count and len(boxes) != sample_count:
+        if points and (boxes.shape != (points, 2) or triangles is not None):
             return None
         shader["reach"].value = reach
         faces = faces or all_faces
@@ -222,8 +229,10 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
             bind(3, data=boxes)
         shader["selfPairs"].value = self_pairs
         shader["uniqueEdge"].value = unique_edge
-        # Keep atomics on a fresh counter after each host readback.
-        state = bind(5, data=bytes(12))
+        if points:
+            result.write(bytes(12))
+        else:
+            state = bind(5, data=bytes(12))
         shader["build"].value = False
         # Four lanes share wide segment queries. Short cuts leave most of an
         # eight-lane group idle. Point and face queries keep one lane each.
@@ -231,11 +240,12 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         shader["laneShift"].value = shift
         shader.run(((count << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
+        if points:
+            values = np.frombuffer(result.read(12 + 4 * points), dtype="i4")
+            return None if values[1] else values[3:]
         count, failed = np.frombuffer(state.read(8), dtype="u4")
         if failed:
             return None
-        if parents or sample_count:
-            return np.frombuffer(matches.read(8 * len(boxes)), dtype="i4")[::2]
         data = matches.read(8 * int(count)) if count else b""
         return np.frombuffer(data, dtype="u4").reshape(-1, 2).T
 
