@@ -133,14 +133,16 @@ def repaired_footprints(buildings, *, cache):
 
 def route_footprints(group, nw, se, domain, focal, *, sand_area=None, cache=None):
     """Reuse the on-grade layout only for identical projected ways and tags."""
-    features = list(metric_at_grade_features(group, nw, se))
+    # Zoom changes only the eligibility of linear features. Key the layout
+    # on the ordered survivors so the same network can serve adjacent scales.
+    features = list(metric_at_grade_features(group, nw, se, focal=focal))
 
     def fit():
-        return at_grade_routes(features, domain, focal=focal, sand_area=sand_area)
+        return at_grade_routes(features, domain, regional=focal is not None, sand_area=sand_area)
 
     if cache is None or not features:
         return fit()
-    recipe = ("routes-v8", shapely.__version__, shapely.geos_version, np.__version__, focal, ROUTE_MATERIALS)
+    recipe = ("routes-v9", shapely.__version__, shapely.geos_version, np.__version__, focal is not None, ROUTE_MATERIALS)
     digest = cache_digest(repr(recipe).encode())
     digest.update(repr([props for _, props in features]).encode())
     shapes = [domain, *(geometry for geometry, _ in features)]
