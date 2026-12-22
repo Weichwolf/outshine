@@ -7,6 +7,7 @@ from outshine.architecture.buildings.building_envelope import (
     building_neighbours,
     exposed_cap,
     exposed_wall,
+    stacked_facade_bases,
 )
 from outshine.architecture.buildings.facade import draw_facade
 from outshine.architecture.buildings.facade_layout import FacadeView
@@ -15,6 +16,22 @@ from shapely.geometry import box
 
 
 class BuildingEnvelopeTest(unittest.TestCase):
+    def test_facades_choose_the_highest_eligible_deck_in_their_own_complex(self):
+        full = box(0, 0, 10, 10)
+        outlines = [full, full, box(0, 0, 9, 10), box(0, 0, 8.99, 10), full, full, full]
+        # The 9 m deck belongs to another complex, the 8 m deck is
+        # ineligible, and the 7 m deck covers just under 90 percent.
+        groups = {i: int(i == 4) for i in range(len(outlines))}
+        tops = np.array([12., 3., 6., 7., 9., 8., 10.])
+        low = np.array([0., 0., 0., 0., 0., 0., -3.])
+        eligible = np.arange(len(outlines)) != 5
+        for order in (np.arange(len(outlines)), np.arange(len(outlines))[::-1]):
+            bases = stacked_facade_bases(
+                outlines, groups, order, eligible[order], low[order], tops[order],
+            )
+            # The 10 m deck is taller than the tower measured from its own base.
+            self.assertEqual(bases[order == 0].item(), 6.)
+
     def test_coplanar_parts_share_one_owner_and_internal_walls_are_removed(self):
         body = box(0, 0, 12, 8)
         annex = box(4, 0, 8, 3)

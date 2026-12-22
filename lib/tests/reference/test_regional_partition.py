@@ -279,12 +279,12 @@ class RegionalPartitionTest(TestCase):
         np.testing.assert_array_equal(draw(), shapely.to_wkb(shapely.make_valid(parts)))
 
     def test_disconnected_buildings_repair_only_touching_groups(self):
-        isolated = [shapely.box(i, 10, i + 1, 11) for i in range(0, 200, 2)]
+        isolated = [shapely.box(i, 10, i + 1, 11) for i in range(0, 510, 2)]
         # Straddle a query batch with a transitive chain and keep a second
         # group and an island inside a courtyard independent of that chain.
         lots = [
-            *isolated[:63], shapely.box(0, 0, 1, 1), shapely.box(1, 0, 2, 1),
-            shapely.box(2, 0, 3, 1), *isolated[63:],
+            *isolated[:249], shapely.box(0, 0, 1, 1), shapely.box(1, 0, 2, 1),
+            shapely.box(2, 0, 3, 1), *isolated[249:],
             shapely.box(5, 0, 7, 1), shapely.box(7, 0, 8, 1),
             shapely.box(10, 0, 16, 6) - shapely.box(11, 1, 15, 5), shapely.box(12, 2, 13, 3),
         ]
