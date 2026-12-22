@@ -18,6 +18,8 @@ from .interiors.window_views import (
     room_clearance,
 )
 
+JAMB_CLEARANCE_M = 0.25
+
 
 @dataclass(frozen=True)
 class GableWindow:
@@ -37,9 +39,7 @@ def fit_gable_window(footprint, a, b, crossing, plan, neighbours):
     if rise < 1.8 or abs(tangent @ run) < 0.95:
         return
     ends = np.interp(np.array([a, b]) @ run, knots[:, 0], knots[:, 1]) - plan.eave
-    face = shapely.Polygon(
-        [(0, 0), (width, 0), (width, ends[1]), (station, rise), (0, ends[0])]
-    )
+    face = None
     window = None
     for span, head in ((3.6, 2.3), (2.4, 2.1), (1.6, 1.85), (0.9, 1.35)):
         left, right = station - span / 2, station + span / 2
@@ -54,14 +54,18 @@ def fit_gable_window(footprint, a, b, crossing, plan, neighbours):
         ) - (head + 0.22)
         if clearance < -1e-9:
             continue
+        if neighbours:
+            jambs = shapely.LineString([a + left * tangent, a + right * tangent])
+            if any(jambs.dwithin(other, JAMB_CLEARANCE_M) for other in neighbours):
+                continue
+        if face is None:
+            face = shapely.Polygon(
+                [(0, 0), (width, 0), (width, ends[1]), (station, rise), (0, ends[0])]
+            )
         if min(clearance, station - pad, width - station - pad) <= 1e-9 and not face.covers(
             shapely.box(*opening).buffer(0.22, join_style="mitre")
         ):
             continue
-        if neighbours:
-            jambs = shapely.LineString([a + left * tangent, a + right * tangent])
-            if any(jambs.dwithin(other, 0.25) for other in neighbours):
-                continue
         # Check the deepest possible rear corners as well as the window jambs.
         local = np.array(
             [

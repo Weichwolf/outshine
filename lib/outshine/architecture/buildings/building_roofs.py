@@ -12,7 +12,7 @@ from outshine.architecture.buildings.modelling import (
 )
 from outshine.architecture.buildings.section_roofs import RoofSection, section_vertices
 
-from .gable_windows import GableWindow, fit_gable_window
+from .gable_windows import JAMB_CLEARANCE_M, GableWindow, fit_gable_window
 from .roof_edges import FASCIA_DEPTH_M, GABLE_OVERHANG_M, GableOverhang, extended_gable
 
 DEFAULT_PITCH = np.tan(np.deg2rad(28))
@@ -195,7 +195,7 @@ def hip_roof(footprint, bottom, top, tags):
 
 
 def pitched_roof(
-    footprint, bottom, top, tags, *, gable, infer_hip, sites, group, tops, fits=None
+    footprint, bottom, top, tags, *, gable, infer_hip, sites, group, tops, fits=None, overhangs=True
 ):
     shape = tags.get("roof:shape", tags.get("roof_shape"))
     if gable is not None:
@@ -203,16 +203,21 @@ def pitched_roof(
         # Keep the hip fallback when a failed gable could change the rise.
         if fits is not None and not infer_hip and not fits(gable.eave):
             return None
-        near = sites.query(footprint, "dwithin", distance=4 * GABLE_OVERHANG_M)
+        # Regional shells consume the gable wall and its openings, but
+        # omit the projecting rim. Only nearby jamb obstacles matter then.
+        reach = 4 * GABLE_OVERHANG_M if overhangs else 2 * JAMB_CLEARANCE_M
+        near = sites.query(footprint, "dwithin", distance=reach)
         adjacent = [i for i in near if i not in group]
 
         def obstacles(level):
             return tuple(sites.geometries[i] for i in adjacent if tops[i] >= level)
 
         # A wing can reach the soffit while leaving the attic wall exposed.
-        extended = extended_gable(gable.section)
-        underside = min(z for _, z in extended.knots) - FASCIA_DEPTH_M
-        rim = GableOverhang(footprint, extended, obstacles(underside))
+        rim = None
+        if overhangs:
+            extended = extended_gable(gable.section)
+            underside = min(z for _, z in extended.knots) - FASCIA_DEPTH_M
+            rim = GableOverhang(footprint, extended, obstacles(underside))
         windows = []
         mesh = compile_gable(footprint, gable, windows, obstacles(gable.eave))
         if mesh is not None:
@@ -278,7 +283,7 @@ def shared_roof_components(footprints, tops, tags, eligible, contacts):
 
 
 def plan_roofs(
-    footprints, bottoms, tops, tags, eligible, *, minimum_rise=0.0, infer_hip=True
+    footprints, bottoms, tops, tags, eligible, *, minimum_rise=0.0, infer_hip=True, overhangs=True
 ):
     eaves = np.array(tops, dtype=float)
     tops = np.asarray(tops)
@@ -327,6 +332,7 @@ def plan_roofs(
             tops=tops,
             group=group,
             fits=fits,
+            overhangs=overhangs,
         )
         if roof is None:
             return
