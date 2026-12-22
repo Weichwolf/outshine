@@ -450,6 +450,26 @@ class RegionalPartitionTest(TestCase):
         self.assertGreater(actual["unpaved road"].area, 0)
         self.assertGreater(actual["unpaved path"].area, 0)
 
+    def test_local_route_union_skips_remote_surfaces_after_layout(self):
+        domain = shapely.box(0, 0, 10, 10)
+        crossing = shapely.box(-2, 2, 12, 3)
+        touching = shapely.box(10, 6, 11, 7)
+        remote = [shapely.box(x, 0, x + 1, 4) for x in range(20, 160, 2)]
+        areas = [crossing, touching, *remote]
+        with patch.object(shapely, "union_all", wraps=shapely.union_all) as union:
+            result = clip_route_areas(areas, domain)
+            self.assertEqual(list(union.call_args_list[0].args[0]), [crossing, touching])
+        self.assertTrue(result.equals(crossing.intersection(domain)))
+        self.assertTrue(clip_route_areas(remote, domain).is_empty)
+        for shapes, window, grid in (
+            (areas, domain, .25),
+            (shapely.set_precision(areas, .25), domain, None),
+            (areas, shapely.set_precision(domain, .25), None),
+        ):
+            with patch.object(shapely, "union_all", wraps=shapely.union_all) as union:
+                clip_route_areas(shapes, window, grid_size=grid)
+                self.assertEqual(len(union.call_args_list[0].args[0]), len(areas))
+
     def test_disconnected_route_groups_keep_overlaps_holes_and_edge_contacts(self):
         groups = [
             shape for x in range(0, 320, 10)

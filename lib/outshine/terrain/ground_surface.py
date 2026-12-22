@@ -209,6 +209,15 @@ def carriageway_material(props):
 
 
 def clip_route_areas(areas, domain, *, grid_size=None, regional=False):
+    # Local windows share a larger route plan for junctions and setbacks.
+    # Once those are fixed, only overlapping envelopes can affect the clip.
+    # Snapping on a precision grid can move disjoint edges into the window.
+    if not regional and len(areas) >= 64 and grid_size is None and not shapely.get_precision(domain):
+        shapes = np.asarray(areas, dtype=object)
+        if not shapely.get_precision(shapes).any():
+            west, south, east, north = domain.bounds
+            left, bottom, right, top = shapely.bounds(shapes).T
+            areas = shapes[(right >= west) & (left <= east) & (top >= south) & (bottom <= north)]
     # Regional tiles contain many disconnected street networks. Keep
     # precision-controlled overlays on their original union path.
     if regional and len(areas) >= 64 and grid_size is None and shapely.geos_version >= (3, 12, 0):
