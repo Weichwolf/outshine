@@ -9,6 +9,7 @@ from outshine.vegetation import (
     NeedlePattern,
     PlantPlan,
 )
+from outshine.vegetation.needle_sprays import sample_needles
 
 
 def plant(seed=13):
@@ -30,6 +31,26 @@ def plant(seed=13):
 
 
 class NeedledPlantTests(unittest.TestCase):
+    def test_sparse_mesh_matches_full_physical_groups_in_path_order(self):
+        p = plant(2**63 + 5)
+        q = NeedledPlant(p.wood, (
+            NeedlePattern(spacing=5, group_size=1),
+            p.patterns[1],
+            NeedlePattern(spacing=0.017, group_size=5, spread=0.13),
+        ), p.needles)
+        vertices = np.eye(3)
+        for stride in (1, 7, 40):
+            points, faces = sample_needles(q, stride, vertices, np.array([[0, 1, 2]]))
+            self.assertFalse(q._groups)
+            expected = []
+            for path in q.wood.paths():
+                rows = q.foliage(path, 100000, retain=False)
+                keep = (rows["group_ids"] + rows["axis_ids"] * np.uint64(0x9E3779B1)) % stride == 0
+                mesh = np.einsum("mj,nij->nmi", vertices, rows["frames"][keep])
+                expected.append(mesh * rows["scales"][keep, None, None] + rows["origins"][keep, None])
+            np.testing.assert_array_equal(points, np.concatenate(expected).reshape(-1, 3))
+            np.testing.assert_array_equal(faces, np.arange(len(points)).reshape(-1, 3))
+
     def test_unretained_groups_preserve_identity_and_survive_later_queries(self):
         p, q = plant(), plant()
         path = (3, 2)

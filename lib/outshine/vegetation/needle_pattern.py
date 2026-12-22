@@ -79,24 +79,47 @@ class NeedlePattern:
         if count > max_needles:
             return None
         groups = count // self.group_size
-        rng = np.random.default_rng(np.random.SeedSequence((seed, axis.id)))
-        t = self.first + np.arange(groups) * (self.spacing / axis.length)
-        t = np.minimum(t, self.last)
-        centre, tangent, lateral, normal = axis.sample(t)
-        phi = rng.uniform(-np.pi, np.pi) + np.arange(groups) * GOLDEN_ANGLE
-        phi += rng.uniform(-self.angle_variation, self.angle_variation, groups)
+        index = np.arange(groups)
+        t = np.minimum(self.first + index * (self.spacing / axis.length), self.last)
+        phi, pitch, scales = self.group_draws(seed, axis.id, groups, index)
+        world_nodes, world_short_frames, tips, frames, radial = self.group_poses(
+            t, axis.sample(t), radii, phi, pitch,
+            axis.frame, axis.origin, lambda nodes: nodes @ axis.frame.T,
+        )
+        result = {
+            "ids": np.arange(count, dtype=np.uint64),
+            "group_ids": np.repeat(np.arange(groups, dtype=np.uint32), self.group_size),
+            "origins": np.repeat(tips, self.group_size, axis=0),
+            "frames": np.einsum("ij,njk->nik", axis.frame, frames),
+            "scales": scales.ravel(),
+            "short_origins": world_nodes,
+            "short_frames": world_short_frames,
+            "parent_parameters": t,
+            "parent_radials": radial @ axis.frame.T,
+        }
+        return MappingProxyType({k: immutable_array(v) for k, v in result.items()})
+
+    def group_draws(self, seed, axis_id, groups, index):
+        """Advance the complete twig stream even for a sparse group selection."""
+        rng = np.random.default_rng((seed, axis_id))
+        variation = self.angle_variation
+        phi = rng.uniform(-np.pi, np.pi) + index * GOLDEN_ANGLE
+        phi += rng.uniform(-variation, variation, groups)[index]
+        pitch = self.pitch + rng.uniform(-variation, variation, groups)[index]
+        scales = rng.uniform(-self.scale_variation, self.scale_variation, (groups, self.group_size))
+        return phi, pitch, 1 + scales[index]
+
+    def group_poses(self, t, samples, radii, phi, pitch, frame, origin, transform):
+        centre, tangent, lateral, normal = samples
         radial = np.cos(phi)[:, None] * lateral + np.sin(phi)[:, None] * normal
         radius = radii[0] + (radii[1] - radii[0]) * t
         nodes = centre + radius[:, None] * radial
-        pitch = self.pitch + rng.uniform(
-            -self.angle_variation, self.angle_variation, groups
-        )
         direction = np.cos(pitch)[:, None] * tangent + np.sin(pitch)[:, None] * radial
         short_frames = normal_frame(direction, tangent)
-        world_nodes = nodes @ axis.frame.T + axis.origin
-        world_short_frames = np.einsum("ij,njk->nik", axis.frame, short_frames)
+        world_nodes = transform(nodes) + origin
+        world_short_frames = np.einsum("...ij,...jk->...ik", frame, short_frames)
         tips = world_nodes + self.short_length * world_short_frames[:, :, 1]
-        member = np.tile(np.arange(self.group_size), groups)
+        member = np.tile(np.arange(self.group_size), len(t))
         angles = member * (2 * np.pi / self.group_size)
         frames = np.einsum(
             "nij,njk->nik",
@@ -109,19 +132,7 @@ class NeedlePattern:
                 + np.sin(self.spread) * frames[:, :, 2]
             )
             frames = normal_frame(d, frames[:, :, 0])
-        result = {
-            "ids": np.arange(count, dtype=np.uint64),
-            "group_ids": np.repeat(np.arange(groups, dtype=np.uint32), self.group_size),
-            "origins": np.repeat(tips, self.group_size, axis=0),
-            "frames": np.einsum("ij,njk->nik", axis.frame, frames),
-            "scales": 1
-            + rng.uniform(-self.scale_variation, self.scale_variation, count),
-            "short_origins": world_nodes,
-            "short_frames": world_short_frames,
-            "parent_parameters": t,
-            "parent_radials": radial @ axis.frame.T,
-        }
-        return MappingProxyType({k: immutable_array(v) for k, v in result.items()})
+        return world_nodes, world_short_frames, tips, frames, radial
 
     def recipe(self):
         return {"version": "needle-pattern-1", **asdict(self)}
