@@ -83,7 +83,7 @@ def _sky_rays(directions):
     # std430 RaySample. Round each interpolation weight separately, as in
     # the two float32 passes of rooted_crown_horizon.
     rays = np.empty((len(directions), len(CANOPY_RAY_STEPS)), dtype=[
-        ("weights", "f4", 4), ("offset", "i4", 2), ("step", "f8"),
+        ("weights", "f4", 4), ("offset", "i4", 2), ("inverse_step", "f8"),
     ])
     for i, direction in enumerate(directions):
         direction = np.asarray(direction) * ROOTED_SHADOW_SUBDIVISIONS
@@ -91,7 +91,7 @@ def _sky_rays(directions):
             position = step * direction
             offset = np.floor(position).astype(int)
             x, y = position - offset
-            rays[i, j] = (1 - x, x, 1 - y, y), offset, step
+            rays[i, j] = (1 - x, x, 1 - y, y), offset, 1.0 / step
     return rays
 
 
@@ -339,7 +339,7 @@ class CanopyCompute:
         program, rays = self.sky
         program["dims"].value = cols, rows
         program["pad"].value = pad
-        program["pitch"].value = pitch
+        program["inversePitch"].value = 1.0 / pitch
         program["direct"].value = direction is not None
         with ExitStack() as batch:
             if direction is not None:
