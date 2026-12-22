@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from itertools import count as integers
-from itertools import groupby, pairwise, product, takewhile
+from itertools import groupby, islice, pairwise, product, takewhile
 from math import floor
 
 import numpy as np
@@ -238,11 +238,11 @@ def _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles):
                 continue
             point = points[row]
             inside = _entry_strip(
-                point, axis, normal, -ENTRY_LANDING_M - ENTRY_RAMP_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M,
+                point, axis[row], normal[row], -ENTRY_LANDING_M - ENTRY_RAMP_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M,
             )
             if not polygon.covers(inside):
                 continue
-            landing = _entry_strip(point, axis, normal, CONTACT_TOLERANCE_M, depth, WALK_WIDTH_M)
+            landing = _entry_strip(point, axis[row], normal[row], CONTACT_TOLERANCE_M, depth, WALK_WIDTH_M)
             if not reserved.intersects(landing) and not obstacles.query(landing, "intersects").size:
                 found[row] = landing, depth
     return found
@@ -268,14 +268,15 @@ def _landing_depths(points, axis, normal, bottom, ground):
     depths = np.full(len(points), APPROACH_DEPTH_M)
     if ground is None:
         return depths
-    across = np.outer([-0.5, 0, 0.5], axis * APPROACH_WIDTH_M)
+    across = np.array([-.5, 0, .5])[:, None] * (np.broadcast_to(axis, points.shape)[:, None] * APPROACH_WIDTH_M)
+    normal = np.broadcast_to(normal, points.shape)
     split = FLIGHT_RISERS - 3
     pending = np.arange(len(points))
     for first, runs in ((4, _RUNS[:1]), (5, _RUNS[1:split]), (FLIGHT_RISERS + 1, _RUNS[split:])):
         if not len(pending):
             break
-        ends = points[pending, None] + np.outer(runs, normal)
-        edges = ends[:, :, None, :] + across
+        ends = points[pending, None] + runs[:, None] * normal[pending, None]
+        edges = ends[:, :, None, :] + across[pending, None]
         z = ground.heights(edges.reshape(-1, 2)).reshape(len(pending), len(runs), 3)
         rise = bottom - z.max(axis=2)
         counts = np.arange(first, first + len(runs))
@@ -286,28 +287,58 @@ def _landing_depths(points, axis, normal, bottom, ground):
     return depths
 
 
-def _walk_link(point, normal, end, route, offset=0.0):
-    for origin in (point, end):
-        probe = origin + offset * normal[::-1] * [-1, 1] if offset else origin
-        connector = shapely.shortest_line(shapely.Point(probe), route)
-        delta = shapely.get_coordinates(connector)[-1] - origin
-        run = np.linalg.norm(delta)
-        if run <= CONTACT_TOLERANCE_M:
-            continue
-        direction = delta / run
-        target = origin + delta
-        distance = np.linalg.norm(target - point)
-        if distance < 2.35 or (target - point) @ normal < max(
-            0.55 * distance, APPROACH_DEPTH_M
-        ):
-            continue
+def _walk_links(points, normals, ends, routes, offset):
+    """Try both origins and tie depths in order for each door and route."""
+    def dot(a, b):
+        # Match the per-door dot products, including threshold rounding.
+        return (a[:, None, :] @ b[:, :, None]).ravel()
+
+    ties = np.empty(points.shape, dtype=float)
+    distances = np.full(len(points), np.inf)
+    for origins in (points, ends):
+        rows = np.flatnonzero(~np.isfinite(distances))
+        if not len(rows):
+            break
+        probes = origins[rows]
+        if offset:
+            probes = probes + offset * normals[rows, ::-1] * [-1, 1]
+        connectors = shapely.shortest_line(shapely.points(probes), routes[rows])
+        delta = shapely.get_coordinates(connectors).reshape(-1, 2, 2)[:, 1] - origins[rows]
+        run = np.sqrt(dot(delta, delta))
+        target = origins[rows] + delta
+        gap = target - points[rows]
+        distance = np.sqrt(dot(gap, gap))
+        forward = dot(gap, normals[rows])
+        possible = (run > CONTACT_TOLERANCE_M) & (distance >= 2.35)
+        possible &= forward >= np.maximum(.55 * distance, APPROACH_DEPTH_M)
         for depth in (PATH_OVERLAP_M, WALK_WIDTH_M):
-            tie = target + depth * direction
-            axis = tie - end
-            across = axis[::-1] * [-1, 1] * (WALK_WIDTH_M / (2 * np.linalg.norm(axis)))
-            if route.covers(shapely.LineString([tie - across, tie + across])):
-                return tie, distance
-    return None
+            take = np.flatnonzero(possible)
+            if not len(take):
+                break
+            ids = rows[take]
+            tie = target[take] + depth * (delta[take] / run[take, None])
+            axis = tie - ends[ids]
+            across = axis[:, ::-1] * [-1, 1] * (WALK_WIDTH_M / (2 * np.sqrt(dot(axis, axis))))[:, None]
+            edges = shapely.linestrings(np.stack((tie - across, tie + across), axis=1))
+            hit = shapely.covers(routes[ids], edges)
+            ties[ids[hit]] = tie[hit]
+            distances[ids[hit]] = distance[take[hit]]
+            possible[take[hit]] = False
+    return ties, distances
+
+
+def _approach_links(points, normals, ends, eligible, paths, owners, routes, offset):
+    """Preserve route order while bounding work at busy junctions."""
+    links = [[] for _ in points]
+    active = np.flatnonzero(eligible[owners])
+    for first in range(0, len(active), 512):
+        ids = active[first:first + 512]
+        rows = owners[ids]
+        areas = paths.geometries[routes[ids]]
+        ties, distances = _walk_links(points[rows], normals[rows], ends[rows], areas, offset)
+        for i in np.flatnonzero(np.isfinite(distances)):
+            links[rows[i]].append((areas[i], ties[i], distances[i]))
+    return links
 
 
 def _walk_stations(a, b, normal, paths):
@@ -372,20 +403,8 @@ def pier_side(pier, a, b):
     return None
 
 
-def _entry_candidates(
-    form,
-    paths,
-    obstacles,
-    reserved,
-    neighbours,
-    tall,
-    *,
-    street=False,
-    offset=0.0,
-    ground=None,
-):
-    polygon = shapely.orient_polygons(form.polygon)
-    candidates = []
+def _door_stations(form, polygon, paths, neighbours, tall, street):
+    """Yield possible doors in facade and station order before matching public routes."""
     for side, (a, b) in enumerate(pairwise(np.asarray(polygon.exterior.coords))):
         if np.linalg.norm(b - a) < 3.2:
             continue
@@ -417,23 +436,48 @@ def _entry_candidates(
             doors = shapely.box(stations - .78, form.bottom, stations + .78, form.bottom + DOOR_HEIGHT_M + .15)
             stations = stations[shapely.covers(visible, doors)]
         points = a + stations[:, None] * axis
+        for u, point in zip(stations, points, strict=True):
+            yield side, length, u, point, axis, normal
+
+
+def _entry_candidates(
+    form,
+    paths,
+    obstacles,
+    reserved,
+    neighbours,
+    tall,
+    *,
+    street=False,
+    offset=0.0,
+    ground=None,
+):
+    polygon = shapely.orient_polygons(form.polygon)
+    candidates = []
+    doors = _door_stations(form, polygon, paths, neighbours, tall, street)
+    # Bound door × flight × tread-edge samples while sharing spatial
+    # queries across the short walls of the same building.
+    while batch := tuple(islice(doors, 64)):
+        points, axes, normals = np.asarray([door[3:] for door in batch]).transpose(1, 0, 2)
         rows, routes = _route_hits(paths, shapely.points(points), shapely.dwithin)
         if not len(rows):
             continue
-        used, starts = np.unique(rows, return_index=True)
-        points, stations = points[used], stations[used]
-        stops = np.r_[starts[1:], len(rows)]
-        direct = {} if street else _direct_entries(polygon, points, axis, normal, paths, reserved, obstacles)
-        interiors = _entry_strips(points, axis, normal, -ENTRY_LANDING_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M)
+        used, owners = np.unique(rows, return_inverse=True)
+        points, axes, normals = points[used], axes[used], normals[used]
+        direct = {} if street else _direct_entries(polygon, points, axes, normals, paths, reserved, obstacles)
+        interiors = _entry_strips(points, axes, normals, -ENTRY_LANDING_M, -CONTACT_TOLERANCE_M, WALK_WIDTH_M)
         fits = shapely.covers(polygon, interiors)
         depths = np.full(len(points), APPROACH_DEPTH_M)
-        # Bound the temporary door × flight × tread-edge samples on long walls.
-        indices = np.flatnonzero(fits)
-        for start in range(0, len(indices), 64):
-            batch = indices[start:start + 64]
-            depths[batch] = _landing_depths(points[batch], axis, normal, form.bottom, ground)
-        aprons = _entry_strips(points, axis, normal, APPROACH_WALL_GAP_M, depths, APPROACH_WIDTH_M)
-        for row, (u, point) in enumerate(zip(stations, points, strict=True)):
+        depths[fits] = _landing_depths(points[fits], axes[fits], normals[fits], form.bottom, ground)
+        aprons = _entry_strips(points, axes, normals, APPROACH_WALL_GAP_M, depths, APPROACH_WIDTH_M)
+        fits &= ~shapely.intersects(polygon, aprons) & ~shapely.intersects(reserved, aprons)
+        fits[obstacles.query(aprons, "intersects")[0]] = False
+        on_route = np.zeros(len(points), dtype=bool)
+        on_route[_route_hits(paths, aprons, shapely.intersects)[0]] = True
+        ends = points + depths[:, None] * normals
+        links = _approach_links(points, normals, ends, fits & ~on_route, paths, owners, routes, offset)
+        for row, index in enumerate(used):
+            side, length, u, point, axis, normal = batch[index]
             if row in direct:
                 landing, depth = direct[row]
                 candidates.append(
@@ -453,14 +497,9 @@ def _entry_candidates(
             if not fits[row]:
                 continue
             depth = float(depths[row])
-            end = point + depth * normal
+            end = ends[row]
             apron = aprons[row]
-            if (
-                any(part.intersects(apron) for part in (polygon, reserved))
-                or obstacles.query(apron, "intersects").size
-            ):
-                continue
-            if _route_hits(paths, apron, shapely.intersects).size:
+            if on_route[row]:
                 if street:
                     continue
                 terminal = _terminal_walk(paths, apron, point, axis, normal, depth)
@@ -485,12 +524,7 @@ def _entry_candidates(
                     )
                 )
                 continue
-            for index in routes[starts[row]:stops[row]]:
-                route = paths.geometries[index]
-                link = _walk_link(point, normal, end, route, offset)
-                if link is None:
-                    continue
-                tie, distance = link
+            for route, tie, distance in links[row]:
                 if (
                     depth > APPROACH_DEPTH_M
                     and (tie - end) @ normal < LANDING_DEPTH_M + PATH_OVERLAP_M

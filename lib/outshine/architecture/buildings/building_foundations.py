@@ -59,9 +59,14 @@ def building_foundations(footprints, height):
         owners = np.concatenate(
             (owners, np.broadcast_to(large[:, None], inside.shape)[inside])
         )
-    elevations = height(corners)
+    elevations = np.broadcast_to(height(corners), owners.shape)
     covered = np.ones(len(footprints), dtype=bool)
-    np.logical_and.at(covered, owners, np.isfinite(elevations))
+    finite = np.isfinite(elevations)
+    if not finite.all():
+        # Exclude the whole lot before reducing its elevations.
+        covered[owners[~finite]] = False
+        usable = covered[owners]
+        owners, elevations = owners[usable], elevations[usable]
     low = np.full(len(footprints), np.inf)
     high = np.full(len(footprints), -np.inf)
     np.minimum.at(low, owners, elevations)

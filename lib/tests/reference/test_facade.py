@@ -457,6 +457,29 @@ class FacadeTest(unittest.TestCase):
                 expected = network.query(query, predicate, reach)
                 np.testing.assert_array_equal(_route_hits(network, query, test), expected)
 
+    def test_door_batches_keep_each_wall_frame_and_route_order(self):
+        # Twenty stations per side. The last facade crosses the batch boundary.
+        home = SimpleNamespace(polygon=shapely.box(-34, -34, 34, 34), bottom=0.)
+        ring = shapely.box(-40, -40, 40, 40).difference(shapely.box(-38, -38, 38, 38))
+        probes = []
+
+        def heights(xy):
+            probes.append(len(xy))
+            return np.zeros(len(xy))
+
+        candidates = _entry_candidates(
+            home, _access_network(ring), shapely.STRtree([]), shapely.Polygon(), [],
+            tall=True, ground=SimpleNamespace(heights=heights),
+        )
+        self.assertEqual(probes, [64 * 3, 16 * 3])
+        np.testing.assert_array_equal([entry.side for entry in candidates], np.repeat(np.arange(4), 20))
+        np.testing.assert_allclose(
+            [entry.station for entry in candidates], np.tile((np.arange(20) + .5) * 3.4, 4),
+        )
+        for entry in candidates:
+            np.testing.assert_allclose(entry.tie, entry.point + 4.45 * entry.normal)
+            self.assertTrue(ring.covers(shapely.Point(entry.tie)))
+
     def test_rotating_the_street_preserves_all_four_approaches(self):
         for angle in range(0, 180, 5):
             with self.subTest(angle=angle):

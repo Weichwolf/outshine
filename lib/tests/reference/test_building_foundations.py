@@ -400,6 +400,7 @@ class BuildingFoundationTest(unittest.TestCase):
         self.assertLess(vertices[:, 2].min(), ground)
         self.assertGreater(vertices[:, 2].max(), ground)
 
+    @np.errstate(invalid="raise")
     def test_foundation_uses_only_fully_covered_lots(self):
         available = shapely.box(-4, -3, 4, 3)
         missing = shapely.box(5, 0, 7, 2)
