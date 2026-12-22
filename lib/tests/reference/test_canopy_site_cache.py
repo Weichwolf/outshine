@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.cover_cache import root_heights
-from outshine.terrain.ground_surface import ground_heights
+from outshine.terrain.ground_surface import at_grade_width, ground_heights
 from outshine.vegetation import bank_graminoids, woodland_shrubs
 from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
 from outshine.vegetation.ground_cover import GroundCoverPlan
@@ -351,7 +351,9 @@ class CanopySiteCacheTest(unittest.TestCase):
             return woodland_stem_filter(woods, features, gap, cache=self.cache)(points)
 
         mask = [False, True, True, False, False]
-        np.testing.assert_array_equal(choose(), mask)
+        with patch("outshine.vegetation.woodland_placement.at_grade_width", wraps=at_grade_width) as width:
+            np.testing.assert_array_equal(choose(), mask)
+        width.assert_called_once()
         with patch("outshine.vegetation.woodland_placement.shapely.STRtree", side_effect=AssertionError):
             np.testing.assert_array_equal(choose(points=xy.copy()), mask)
         (slot,) = self.cache.iterdir()

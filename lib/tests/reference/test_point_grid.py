@@ -4,7 +4,22 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
+from outshine.geometry.point_grid import PointGrid, PolygonGrid, rectangle_coverage
+
+
+class PointGridTest(unittest.TestCase):
+    def test_strided_points_keep_cell_order_and_exact_window_contacts(self):
+        xyz = np.zeros((4096, 3))
+        xyz[:, 0] = np.arange(len(xyz)) % 65 - 32
+        for xy in (xyz[::-1, :2], xyz[:, 1::-1].astype(np.float32)):
+            grid = PointGrid(xy)
+            cells = np.clip((xy - xy.min(axis=0)) * grid.scale, 0, grid.side - 1).astype(int)
+            keys = cells[:, 0] * grid.side + cells[:, 1]
+            np.testing.assert_array_equal(grid.order, np.argsort(keys, kind="stable"))
+            samples = xy[:65]
+            rows, hits = grid.pairs(samples, samples)
+            np.testing.assert_array_equal(xy[hits], samples[rows])
+            np.testing.assert_array_equal(np.sort(hits), np.arange(len(xy)))
 
 
 class PolygonGridTest(unittest.TestCase):

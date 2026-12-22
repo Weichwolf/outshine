@@ -12,9 +12,13 @@ class PointGrid:
         self._tree = None
         self.side = min(int(np.sqrt(len(xy))), 1024) if len(xy) >= minimum else 0
         if self.side:
-            self.origin = xy.min(axis=0)
-            self.scale = self.side / np.maximum(np.ptp(xy, axis=0), 1e-6)
-            i, j = self.cell(xy)
+            # Reduce contiguous axes once. Separate X and Y also avoid
+            # materializing an interleaved pair of cells for every point.
+            x, y = xy.T.copy()
+            self.origin = np.array([x.min(), y.min()])
+            span = np.array([x.max(), y.max()]) - self.origin
+            self.scale = self.side / np.maximum(span, 1e-6)
+            i, j = self._cells(x, y)
             keys = i * self.side + j
             self.order = keys.argsort(kind="stable")
             self.offsets = np.empty(self.side**2 + 1, dtype=np.intp)
@@ -27,8 +31,14 @@ class PointGrid:
             self._tree = shapely.STRtree(shapely.points(self.xy))
         return self._tree
 
+    def _cells(self, x, y):
+        i = (x - self.origin[0]) * self.scale[0]
+        j = (y - self.origin[1]) * self.scale[1]
+        return (np.clip(i, 0, self.side - 1).astype(np.intp),
+                np.clip(j, 0, self.side - 1).astype(np.intp))
+
     def cell(self, points):
-        return np.clip((points - self.origin) * self.scale, 0, self.side - 1).astype(np.intp).T
+        return self._cells(*points.T)
 
     def pairs(self, lower, upper, *, segments=None):
         """Expand one contiguous range per column, bounding both temporary arrays."""

@@ -1,6 +1,6 @@
 """Fit potential woodland to occupied surfaces before spacing individual stems."""
 
-from itertools import chain, islice
+from itertools import chain
 
 import numpy as np
 import shapely
@@ -55,10 +55,9 @@ def woodland_surface_reservations(features, *, stems, building_footprints=None):
             yield geom.buffer(margin if geom.geom_type.endswith("LineString") else PAVED_AREA_SETBACK_M)
 
 
-def _building_reservations(features, sites, keep):
+def _building_reservations(buildings, sites, keep):
     # Buildings can arrive as very large collections. Query the individual
     # footprints, including courtyards, before constructing any round offsets.
-    buildings = [geom for layer, geom, _ in features if layer == "building"]
     if buildings:
         parts, _ = individual_polygons(buildings)
         for first in range(0, len(parts), 4096):
@@ -227,30 +226,28 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         yield shapely.buffer(shapely.get_parts(pavement), ROOT_MARGIN_M, quad_segs=2)
 
 
-def _stem_reservations(woodland, features, sites, xy, keep):
+def _stem_reservations(woodland, obstacles, sites, xy, keep):
     """Test round offsets separately and preserve the fitted pavement at junctions."""
     shapely.prepare(woodland)
-    obstacles = (
-        (layer, geom, props) for layer, geom, props in features
-        if layer == "water" or (layer == "transportation" and props.get("brunnel") != "tunnel")
-    )
-    while batch := tuple(islice(obstacles, 512)):
-        water = [g for layer, g, _ in batch if layer == "water"]
+    for start in range(0, len(obstacles), 512):
+        batch = obstacles[start:start + 512]
+        water = [g for g, setback, _ in batch if setback is None]
         if water:
             yield shapely.buffer(shapely.make_valid(water), WOODLAND_WATER_SETBACK_M, quad_segs=16)
-        roads = [(g, tags) for layer, g, tags in batch if layer == "transportation"]
+        roads = [row for row in batch if row[1] is not None]
         if not roads:
             continue
-        axes = np.asarray([g for g, _ in roads], dtype=object)
+        axes, margins, widths = zip(*roads, strict=True)
+        axes = np.asarray(axes, dtype=object)
         kinds = shapely.get_type_id(axes)
         linear = (kinds == shapely.GeometryType.LINESTRING) | (kinds == shapely.GeometryType.MULTILINESTRING)
-        setbacks = np.where(linear, [_stem_setback(tags) for _, tags in roads], PAVED_AREA_SETBACK_M)
+        setbacks = np.where(linear, margins, PAVED_AREA_SETBACK_M)
         if not linear.all():
             yield shapely.buffer(axes[~linear], PAVED_AREA_SETBACK_M, quad_segs=16)
 
         # Skip pavement entirely inside the round stem setback, allowing
         # for chord error at the joins of its 16-segment quadrants.
-        widths = np.array([at_grade_width(tags) or 0. for _, tags in roads])
+        widths = np.asarray(widths)
         reach = widths / 2 + ROOT_MARGIN_M
         wide = (widths > 0) & (~linear | (reach >= 0.99 * setbacks))
         wide = shapely.dwithin(woodland, axes, reach, where=wide, out=np.zeros_like(wide))
@@ -264,7 +261,29 @@ def _stem_reservations(woodland, features, sites, xy, keep):
 
 
 def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
-    features = tuple(features)
+    # Resolve each OSM width once for both the cache identity and all
+    # candidate batches. Keep water and roads in their original order.
+    buildings, obstacles = [], []
+    shapes = [woodland]
+    rules = [BUILDING_SETBACK_M, WOODLAND_WATER_SETBACK_M, ROOT_MARGIN_M, openings is not None]
+    if openings is not None:
+        shapes.append(openings)
+    for layer, geom, props in features:
+        if layer == "transportation":
+            tunnel = props.get("brunnel") == "tunnel"
+            setback, width = _stem_setback(props), at_grade_width(props)
+            rules.append((layer, tunnel, setback, width))
+            if not tunnel:
+                obstacles.append((geom, setback, width or 0.))
+        elif layer == "building":
+            buildings.append(geom)
+            rules.append(layer)
+        elif layer == "water":
+            obstacles.append((geom, None, None))
+            rules.append(layer)
+        else:
+            continue
+        shapes.append(geom)
 
     def available(xy):
         keep = np.ones(len(xy), dtype=bool)
@@ -274,8 +293,8 @@ def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
         xy = np.asarray(xy, dtype=float)[:, :2]
         sites = _StemIndex(xy, minimum=32768)
         reservations = chain(
-            _building_reservations(features, sites, keep),
-            _stem_reservations(woodland, features, sites, xy, keep),
+            _building_reservations(buildings, sites, keep),
+            _stem_reservations(woodland, obstacles, sites, xy, keep),
             () if openings is None else (openings,),
         )
         for batch in reservations:
@@ -285,18 +304,6 @@ def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
     if cache is None:
         return available
 
-    shapes = [woodland]
-    rules = [BUILDING_SETBACK_M, WOODLAND_WATER_SETBACK_M, ROOT_MARGIN_M, openings is not None]
-    if openings is not None:
-        shapes.append(openings)
-    for layer, geom, props in features:
-        if layer == "transportation":
-            rules.append((layer, props.get("brunnel") == "tunnel", _stem_setback(props), at_grade_width(props)))
-        elif layer in ("building", "water"):
-            rules.append(layer)
-        else:
-            continue
-        shapes.append(geom)
     return lambda xy: reuse_stem_mask(cache, xy, shapes, rules, available)
 
 
