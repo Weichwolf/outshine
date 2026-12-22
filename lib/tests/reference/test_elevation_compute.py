@@ -72,6 +72,44 @@ class ElevationComputeTest(unittest.TestCase):
             np.testing.assert_array_equal(a, b, strict=True)
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_three_probe_radii_share_one_centre_across_tiles_and_missing_taps(self):
+        from outshine.terrain.site import (
+            DEMHeights,
+            sample_grade,
+            sample_site,
+            site_and_grade,
+        )
+
+        ctx = self.context()
+        rng = np.random.default_rng(3491)
+        dem = Elevation([])
+        for tile in ((12, 2048, 2048), (12, 2047, 2048), (11, 1024, 1023)):
+            heights = rng.integers(-10000, 10000, (67, 47)).astype(np.float32) / 256
+            heights.flags.writeable = False
+            dem.receipts[tile] = {}
+            dem._rasters[tile] = heights
+
+        lat = np.repeat(np.linspace(-.05, .05, 211), 103)
+        lon = rng.uniform(-.05, .05, len(lat))
+        lat[-150:] = rng.uniform(-.05, .05, 150)
+        lon[:2] = 0
+        probe = DEMHeights(dem)
+        for polar in (False, True):
+            if polar:
+                lat[:2], lon[:2] = [85.0511, -85.0511], [179.99999, -179.99999]
+            expected = sample_site(probe, lat, lon, 140., landform_m=380.) + sample_grade(probe, lat, lon, 22.)
+            with self.compute(ctx), patch.object(dem, "cardinal_heights", wraps=dem.cardinal_heights) as packed:
+                site, grade = site_and_grade(probe, lat, lon, 140., 380., 22.)
+                if polar:
+                    packed.assert_not_called()
+                else:
+                    packed.assert_called_once()
+                    self.assertEqual(packed.call_args.args[0].shape, (len(lat), 7, 2))
+            for a, b in zip(site + grade, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+            self.assertIs(site.height, grade[0])
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_resident_rasters_match_edges_wrap_missing_and_replacement(self):
         ctx = self.context()
         rng = np.random.default_rng(1819)

@@ -123,7 +123,17 @@ class WoodlandHabitat:
         return WoodlandSample(score.reshape(shape), needles.reshape(shape))
 
     def _potential(self, lat, lon):
-        site = sample_site(DEMHeights(self.elevation), lat, lon, ROOTING_PROBE_M, landform_m=LANDFORM_PROBE_M)
+        minerals = None
+        if (
+            type(self.substrate) is NaturalSubstrate and self.substrate.elevation is self.elevation
+            and type(self.elevation) is Elevation and self.elevation.detail is None
+            and np.array_equal(lon, (lon + 180) % 360 - 180)
+        ):
+            site, minerals = self.substrate.sample_with_site(lat, lon, ROOTING_PROBE_M, LANDFORM_PROBE_M)
+        else:
+            site = sample_site(DEMHeights(self.elevation), lat, lon, ROOTING_PROBE_M, landform_m=LANDFORM_PROBE_M)
+            if self.substrate is not None:
+                minerals = self.substrate.sample(lat, lon)
         height = site.height
         hollow = np.clip(site.hollow_m / 15.0, -1, 1)
         broad_hollow = np.clip(site.shelter_m / 45.0, -1, 1)
@@ -132,8 +142,8 @@ class WoodlandHabitat:
         rooting = 1 - smoothstep(np.clip((site.grade - 0.42) / 0.52, 0, 1))
         anchorage_loss = 0.14
         retention = 1.0
-        if self.substrate is not None:
-            rock, fragments = self.substrate.sample(lat, lon).T
+        if minerals is not None:
+            rock, fragments = minerals.T
             # On exposed crests, shallow ground also limits crown anchorage.
             # Fractured rock elsewhere can still support roots with adequate water.
             anchorage_loss = 0.14 + 0.65 * (rock + 0.45 * fragments)
