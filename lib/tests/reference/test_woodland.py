@@ -66,6 +66,29 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_stand_leaf_roll_is_shared_across_detail_and_season_only_for_the_same_plan(self):
+        from outshine.vegetation import woodland, woodland_leaves
+
+        plans = [stand_plan("oak", form) for form in (0, 1)]
+        requests = [(0, 16, 1.), (1, 32, .7), (0, 128, .45), (0, 1024, 1.)]
+
+        def foliage(form, step, ratio):
+            return geometry(
+                plans[form], step, has_stem=False, species="oak", leaf_area_ratio=ratio,
+            )["foliage"]
+
+        with (
+            patch.object(woodland, "_stand_frames", woodland._stand_frames.__wrapped__),
+            patch.object(woodland_leaves, "_kite_shapes", woodland_leaves._kite_shapes.__wrapped__),
+        ):
+            reference = [foliage(*request) for request in requests]
+        woodland._stand_frames.cache_clear()
+        with patch.object(woodland, "crown_leaf_frames", wraps=crown_leaf_frames) as roll:
+            for request, expected in zip(requests, reference, strict=True):
+                for actual, target in zip(foliage(*request), expected, strict=True):
+                    np.testing.assert_array_equal(actual, target)
+            self.assertEqual(roll.call_count, len(plans))
+
     def test_probe_families_only_share_clustered_broadleaves_of_one_form_and_season(self):
         templates = {
             key: [(0, 0, 0, 0, 1)] for key in (
