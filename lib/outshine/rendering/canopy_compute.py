@@ -263,7 +263,9 @@ class CanopyCompute:
             keep = np.frombuffer(result.read(), dtype=np.int32)
             return None if keep.min() < 0 else keep.astype(bool)
 
-    def crown_grid(self, roots, area, origin, first, size, pitch, radius, lower, height, extent, metric):
+    def crown_grid(
+        self, roots, area, origin, first, size, pitch, radius, lower, height, extent, metric, *, resolve=False,
+    ):
         """Gather fixed rectangular stencils in root order without a floating-point atomic sum."""
         width = np.ceil(2 * extent / pitch).astype(int)
         span = max(width)
@@ -310,15 +312,19 @@ class CanopyCompute:
         program["width"].value = tuple(width)
         program["metric"].value = (1., 0., 0., 1.) if metric is None else tuple(metric.ravel())
         program["withHeight"].value = height is not None
-        result = np.empty((channels, count))
+        program["resolveHeight"].value = resolve
+        result = np.empty(count, np.float32) if resolve else np.empty((channels, count))
         with ExitStack() as batch:
             for slot, data in enumerate((crowns, offsets[stride + 1:], indices, start)):
                 self._buffer(batch, data=data).bind_to_storage_buffer(slot)
             output = self._buffer(batch, reserve=result.nbytes)
-            output.bind_to_storage_buffer(4)
+            output.bind_to_storage_buffer(5 if resolve else 4)
             program.run(*((size + 7) // 8))
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
             output.read_into(result)
+        if resolve:
+            # Retry ambiguous float32 rounding through the original double moments.
+            return result if np.isfinite(result).all() else None
         return result[0], result[1] if height is not None else None
 
     def crown_sky(self, height, pad, pitch, direction=None):

@@ -275,6 +275,42 @@ class CanopyComputeTest(unittest.TestCase):
         self.assertIsNone(crown_grid_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_crown_height_resolves_on_gpu_except_at_rounding_boundaries(self):
+        ctx = self.context()
+        rng = np.random.default_rng(362)
+        xy = rng.uniform(30., 180., (2048, 2))
+        xy[0] = 1.5
+        area = rng.uniform(0., 80., len(xy))
+        area[0] = 10000.  # Saturated opacity at the isolated first sample.
+        height = rng.uniform(1., 40., len(xy))
+        envelope = CrownPlan(xy, area).envelope(height, shapely.box(0., 0., 192., 192.))
+        tile = np.s_[4:36, 4:36]
+        calls = []
+
+        def record(*args, **kwargs):
+            result = kernel(*args, **kwargs)
+            calls.append((kwargs.get("resolve", False), result is not None))
+            return result
+
+        for level, expected_calls in (
+            (1., [(True, True)]),
+            (1. + 2.**-24, [(True, False), (False, True)]),
+        ):
+            height[0] = level
+            expected = envelope.height_grid(*tile, 2)
+            calls.clear()
+            with self.compute(ctx):
+                kernel = crown_grid_kernel.get()
+                token = crown_grid_kernel.set(record)
+                try:
+                    actual = envelope.height_grid(*tile, 2)
+                finally:
+                    crown_grid_kernel.reset(token)
+            self.assertEqual(calls, expected_calls)
+            self.assertEqual(actual.dtype, np.float32)
+            np.testing.assert_array_equal(actual, expected)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_rooted_sky_matches_height_halo_and_partial_tiles(self):
         ctx = self.context()
         rng = np.random.default_rng(91)

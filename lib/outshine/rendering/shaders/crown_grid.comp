@@ -6,13 +6,30 @@ layout(std430, binding = 1) readonly buffer Offsets { int offsets[]; };
 layout(std430, binding = 2) readonly buffer Indices { int indices[]; };
 layout(std430, binding = 3) readonly buffer Starts { ivec2 starts[]; };
 layout(std430, binding = 4) writeonly buffer Output { double values[]; };
+layout(std430, binding = 5) writeonly buffer Heights { float heights[]; };
 uniform ivec2 dims, first;
 uniform dvec2 origin;
 uniform double pitch, radiusSquared;
 uniform int blockSize, stride;
 uniform ivec2 width;
 uniform dvec4 metric;
-uniform bool withHeight;
+uniform bool withHeight, resolveHeight;
+
+// GLSL exp is single precision. Evaluate 1-exp(-x) for x <= 5/16
+// (Taylor remainder below 1.1e-18), then undo seven halvings.
+float canopyHeight(double depth, double moment) {
+    if (depth == 0.0lf) return 0.0;
+    precise double x = min(depth, 40.0lf) / 128.0lf;
+    precise double opacity = 1.0lf;
+    for (int i = 13; i >= 2; --i) opacity = 1.0lf - (x / double(i)) * opacity;
+    opacity *= x;
+    for (int i = 0; i < 7; ++i) opacity *= 2.0lf - opacity;
+    precise double h = opacity * (moment / depth);
+    // Near a rounding boundary let NumPy resolve this tile.
+    if (float(h * (1.0lf - 1e-14lf)) != float(h * (1.0lf + 1e-14lf)))
+        return uintBitsToFloat(0x7fc00000u);
+    return float(h);
+}
 
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
@@ -35,6 +52,10 @@ void main() {
         if (withHeight) moment += weight * root.w;
     }
     int index = p.y * dims.x + p.x;
+    if (resolveHeight) {
+        heights[index] = canopyHeight(depth, moment);
+        return;
+    }
     values[index] = depth;
     if (withHeight) values[index + dims.x * dims.y] = moment;
 }
