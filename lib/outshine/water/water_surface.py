@@ -129,15 +129,25 @@ def with_still_water_beds(bodies, records):
 
 def water_footprints(features):
     groups = defaultdict(list)
-    for geometry, props in features:
-        key = props.get("class", ""), str(props.get("id", ""))
-        groups[key].extend(polygons(shapely.make_valid(geometry)))
+    features = iter(features)
+    while batch := tuple(islice(features, 512)):
+        shapes, tags = zip(*batch, strict=True)
+        repaired = shapely.make_valid(shapes)
+        simple = (shapely.get_type_id(repaired) == shapely.GeometryType.POLYGON) & ~shapely.is_empty(repaired)
+        repaired[simple] = shapely.orient_polygons(repaired[simple])
+        for shape, props, single in zip(repaired, tags, simple, strict=True):
+            key = props.get("class", ""), str(props.get("id", ""))
+            if single:
+                groups[key].append(shape)
+            else:
+                groups[key].extend(polygons(shape))
+    # Only multiple parts of the same mapped reach need dissolving.
+    entries = []
+    for key, parts in sorted(groups.items()):
+        if len(parts) > 1:
+            parts = polygons(shapely.union_all(parts))
+        entries.extend((key, part) for part in parts)
     # Touching mapped reaches keep their identities. Resolve area overlaps once.
-    entries = [
-        (key, part)
-        for key in sorted(groups)
-        for part in polygons(shapely.union_all(groups[key]))
-    ]
     shapes = [shape for _, shape in entries]
     index = shapely.STRtree(shapes)
     for i, (key, shape) in enumerate(entries):

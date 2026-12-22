@@ -18,6 +18,7 @@ INFERRED_OFFSET_M = 1.2
 INFERRED_STATION_M = 1.5
 INFERRED_EDGE_M = 5.0
 CONTACT_FADE_M = 5.0
+CONTACT_REACH_M = INFERRED_OFFSET_M + INFERRED_STATION_M + CONTACT_FADE_M
 NATURAL_WATER_CLASSES = STILL_WATER | {"ocean", "river", "stream"}
 
 
@@ -112,7 +113,7 @@ def splice_waterline(footprint, coordinates, max_offset, *, join_m=None, terrain
     return footprint
 
 
-def civil_contacts(source, extent):
+def _civil_surfaces(source, extent):
     buildings, routes = [], []
     for layer, geometry, tags in source.features:
         if layer not in ("building", "transportation") or not geometry.intersects(
@@ -125,7 +126,12 @@ def civil_contacts(source, extent):
             routes.append((geometry, tags))
     surfaces = at_grade_routes(routes, extent)
     footpaths = surfaces.pop("unpaved path")
-    return shapely.union_all((*buildings, *surfaces.values())), footpaths
+    return (*buildings, *surfaces.values()), footpaths
+
+
+def civil_contacts(source, extent):
+    structures, footpaths = _civil_surfaces(source, extent)
+    return shapely.union_all(structures), footpaths
 
 
 def refine_coastal_shorelines(source, bodies, recipes):
@@ -209,9 +215,13 @@ def inferred_ring(source, ring, extent, protected, *, wet_left):
     active = shapely.covers(extent, points)
     if not active.any():
         return xy
-    away = shapely.distance(points[active], extent.boundary)
-    if not protected.is_empty:
-        away = np.minimum(away, shapely.distance(points[active], protected))
+    samples = points[active]
+    away = shapely.distance(samples, extent.boundary)
+    for index in protected:
+        (rows, _), distances = index.query_nearest(
+            samples, max_distance=CONTACT_REACH_M, return_distance=True, all_matches=False,
+        )
+        away[rows] = np.minimum(away[rows], distances)
     clearance = INFERRED_OFFSET_M + INFERRED_STATION_M
     contact = smoothstep(np.clip((away - clearance) / CONTACT_FADE_M, 0, 1))
     away_from_vertices = lengths[owners[active]] * np.minimum(rank[active], 1 - rank[active])
@@ -245,7 +255,15 @@ def refine_natural_shorelines(source, bodies, extent, *, observed=(), reservatio
     """Use a bounded fallback on mapped natural banks with no observed trace."""
     if not bodies:
         return bodies, ()
-    structures, paths = civil_contacts(source, extent)
+    eligible = [
+        i for i, body in enumerate(bodies)
+        if body.water_class in NATURAL_WATER_CLASSES and body.control is None
+        and (body.water_class, body.source_id) not in observed
+        and body.footprint.geom_type == "Polygon" and body.footprint.boundary.intersects(extent)
+    ]
+    if not eligible:
+        return tuple(bodies), ()
+    structures, paths = _civil_surfaces(source, extent)
     hard_edges = (
         geometry for _, geometry, tags in source.features
         if (
@@ -253,23 +271,21 @@ def refine_natural_shorelines(source, bodies, extent, *, observed=(), reservatio
             or tags.get("man_made") in ("pier", "breakwater", "groyne", "quay")
         ) and geometry.intersects(extent)
     )
-    reserved = shapely.union_all((structures, paths, *reservations, *hard_edges))
+    # Distance to a union is the minimum component distance. Intersection
+    # with any component vetoes the change. Neither test needs a dissolved
+    # outline, so all shores can share the same civil contact index.
+    reserved = shapely.STRtree(shapely.get_parts([*structures, paths, *reservations, *hard_edges]))
     footprints = [body.footprint for body in bodies]
     index = shapely.STRtree(footprints)
     result, changes = list(bodies), []
-    for i, body in enumerate(bodies):
+    for i in eligible:
+        body = bodies[i]
         footprint = body.footprint
-        if (
-            body.water_class not in NATURAL_WATER_CLASSES or body.control is not None
-            or (body.water_class, body.source_id) in observed or footprint.geom_type != "Polygon"
-            or not footprint.boundary.intersects(extent)
-        ):
-            continue
-        nearby = index.query(
-            footprint, predicate="dwithin",
-            distance=INFERRED_OFFSET_M + INFERRED_STATION_M + CONTACT_FADE_M,
-        )
-        protected = shapely.union_all((reserved, *(footprints[j] for j in nearby if j != i)))
+        nearby = index.query(footprint, predicate="dwithin", distance=CONTACT_REACH_M)
+        others = nearby[nearby != i]
+        protected = (reserved,)
+        if len(others):
+            protected += (shapely.STRtree(index.geometries[others]),)
         rings = (footprint.exterior, *footprint.interiors)
         outer, *holes = [
             inferred_ring(
@@ -282,7 +298,7 @@ def refine_natural_shorelines(source, bodies, extent, *, observed=(), reservatio
         if not candidate.is_valid or candidate.equals(footprint):
             continue
         dry, wet = footprint.difference(candidate), candidate.difference(footprint)
-        if wet.intersects(protected) or dry.intersects(protected):
+        if any(tree.query([dry, wet], predicate="intersects").size for tree in protected):
             continue
         result[i] = replace(body, footprint=candidate)
         changes.append(ShorelineChange(dry, wet))
