@@ -92,6 +92,20 @@ class RegionalPartitionTest(TestCase):
             np.testing.assert_array_equal(actual[0], expected[0])
             np.testing.assert_array_equal(actual[1], expected[1])
 
+    def test_long_outline_keeps_all_vertices_in_one_chain_before_noding(self):
+        from outshine.geometry.polygons import projected_triangles
+
+        grid = np.indices((21, 51), dtype=float).transpose(1, 2, 0)
+        a, b = grid[:-1, :-1], grid[1:, :-1]
+        c, d = grid[1:, 1:], grid[:-1, 1:]
+        triangles = np.stack((a, b, c, a, c, d), axis=2).reshape(-1, 3, 2)
+        with patch.object(shapely, "node", wraps=shapely.node) as node:
+            result = projected_triangles(triangles, 1e-6, 1e-10)
+        chain = node.call_args.args[0]
+        self.assertEqual(shapely.get_num_geometries(chain), 1)
+        self.assertEqual(shapely.get_num_coordinates(chain), 141)
+        self.assertTrue(result.equals(shapely.box(0, 0, 20, 50)))
+
     def test_projected_outline_preserves_holes_overlaps_and_split_edges(self):
         from outshine.geometry.polygons import projected_triangles, projected_union
 

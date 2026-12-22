@@ -641,7 +641,10 @@ class NaturalReliefTest(TestCase):
         vertices = np.vstack((vertices, [[0, 8, 0], [0.5, 8, 0], [0, 8.5, 0]]))
         faces = np.vstack((faces, [4, 5, 6]))
         coverage = surface_relief.coarse_face_coverage
-        with patch.object(surface_relief, "coarse_face_coverage", wraps=coverage) as queries:
+        with (
+            patch.object(surface_relief, "coarse_face_coverage", wraps=coverage) as queries,
+            patch.object(surface_relief, "indexed_surface_elevations", side_effect=AssertionError),
+        ):
             refine_surface_relief(
                 (vertices, faces), np.array([3, 3]), lambda p, *_: np.zeros(len(p)),
                 reach_m=10, step_m=None, clearance_m=0, reserve=plane(-1, -1, 0.2, 9),
@@ -653,6 +656,22 @@ class NaturalReliefTest(TestCase):
         for query in later:
             self.assertTrue(np.all(query.args[0][query.args[1], 1] <= 6))
         self.assertFalse(later[-1].kwargs["split_contacts"])
+
+    def test_coarse_displacement_shares_one_support_index_on_demand(self):
+        def displacement(points, _distance, sample):
+            xy = points[:, :2]
+            np.testing.assert_allclose(sample(xy), 0.14 * xy[:, 0], atol=1e-9)
+            self.assertTrue(np.isneginf(sample(xy, ceiling=-5)).all())
+            return np.zeros(len(points))
+
+        with patch.object(
+            surface_relief, "indexed_surface_elevations", wraps=indexed_surface_elevations,
+        ) as index:
+            refine_surface_relief(
+                self.ground, np.zeros(2), displacement, reach_m=30, step_m=None,
+                clearance_m=0, retain_coarse=True, coarse_error_m=0.005, coarse_levels=2,
+            )
+        index.assert_called_once()
 
     def test_coarse_contact_refinement_keeps_unsplit_route_edge(self):
         vertices, quads = lattice(

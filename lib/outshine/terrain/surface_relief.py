@@ -244,10 +244,14 @@ def refine_surface_reliefs(
         vertices, faces = np.asarray(mesh[0], dtype=float), np.asarray(mesh[1], dtype=int)
         if not len(faces):
             continue
-        corners = vertices[faces, :2]
-        near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
-            corners.min(axis=1) <= hi, axis=1
-        )
+        if retain_coarse and step_m is None:
+            # Only the fine pass needs the per-face window test.
+            near = np.broadcast_to(True, len(faces))
+        else:
+            corners = vertices[faces, :2]
+            near = np.all(corners.max(axis=1) >= lo, axis=1) & np.all(
+                corners.min(axis=1) <= hi, axis=1
+            )
         if retain_coarse or near.any():
             targets[name] = vertices, faces, near
     if not targets:
@@ -264,7 +268,15 @@ def refine_surface_reliefs(
         if coarse_area.is_empty:
             return refined
         coarse_distance = indexed_boundary_distance(coarse_area.boundary)
-        coarse_sample = indexed_surface_elevations(base)
+        # DEM-based displacements never query the supporting triangles.
+        sampler = None
+
+        def coarse_sample(xy, *, ceiling=None):
+            nonlocal sampler
+            if sampler is None:
+                sampler = indexed_surface_elevations(base)
+            return sampler(xy, ceiling=ceiling)
+
         details = coarse_reliefs(
             targets, refined, base, coarse_area, displacement, coarse_distance,
             coarse_sample, coarse_error_m, coarse_levels, coarse_edge_bounds_m,

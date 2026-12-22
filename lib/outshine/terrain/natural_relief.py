@@ -136,7 +136,7 @@ def _relief_key(source, radius, meshes, lattice, reserve, exclusion, levels, exp
         return None
     # Revise when changing displacement, boundary handling or subdivision.
     recipe = (
-        "fitted-relief-v2", radius, levels, SOURCE_RELIEF_ERROR_M, SOURCE_RELIEF_CONTACT_M,
+        "fitted-relief-v3", radius, levels, SOURCE_RELIEF_ERROR_M, SOURCE_RELIEF_CONTACT_M,
         tuple(source.metres), source.datum, tuple(meshes), reserve is not None,
         tuple((tile, row["sha256"]) for tile, row in dem.receipts.items()),
         tuple(field is not None for field in exposures),
