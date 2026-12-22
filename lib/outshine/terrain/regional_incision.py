@@ -40,7 +40,7 @@ class ReliefObstacles:
         # All sample sets on this tile share the same obstacle revision.
         geometry = shapely.to_wkb(shapely.GeometryCollection(self.shapes))
         return cover_key(
-            self.source, ("relief-clearance-v1", self.margin, self.pitch),
+            self.source, ("relief-clearance-v2", self.margin, self.pitch),
             (np.frombuffer(geometry, dtype=np.uint8), shapely.get_precision(self.shapes)),
         )
 
@@ -50,7 +50,12 @@ class ReliefObstacles:
 
     @cached_property
     def samples(self):
-        return shapely.get_coordinates(shapely.segmentize(self.parts, self.pitch))
+        # Densifying a polygon rebuilds and may repair its interior. Sample
+        # the original rings instead, keeping the polygons for containment.
+        outlines = self.parts.copy()
+        polygons = shapely.get_type_id(self.parts) == shapely.GeometryType.POLYGON
+        shapely.boundary(self.parts, where=polygons, out=outlines)
+        return shapely.get_coordinates(shapely.segmentize(outlines, self.pitch))
 
     @cached_property
     def tree(self):
