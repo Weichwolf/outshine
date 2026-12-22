@@ -6,6 +6,7 @@ from math import cos, pi
 import numpy as np
 import shapely
 
+from outshine.geometry.segment_crossings import line_margin_distance
 from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
@@ -172,11 +173,10 @@ def fitted_tufts(domain, xy, turn, scale, vertices, candidates, *, room=None):
     radius = np.linalg.norm(vertices[:, :2], axis=1).max()
     # Sites already lie inside the domain. Only test individual outlines
     # where the bounding circle reaches a reservation or a support edge.
+    limit = radius * scale
     if room is None:
-        near = shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
-    else:
-        near = room <= radius * scale
-    indices = np.flatnonzero(near & candidates)
+        room = line_margin_distance(domain.boundary, xy, limit)
+    indices = np.flatnonzero((room <= limit) & candidates)
     if not len(indices):
         return candidates
     outline = shapely.MultiPoint(np.vstack((vertices[:, :2], [0., 0.]))).convex_hull
