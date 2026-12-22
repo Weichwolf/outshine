@@ -404,16 +404,20 @@ def grass_batches(
     turn = marks[:, 0] * 2 * np.pi
     straw = np.mod(marks[:, 1] * 17, 1) < straw_share
     herbs = np.mod(marks[:, 0] * 31, 1) < herb_share
-    short = (marks[:, 0] < SHORT_TUFT_FRACTION) | (~herbs & (distance > FULL_GEOMETRY_REACH_M))
+    short = marks[:, 0] < SHORT_TUFT_FRACTION
     detailed_herbs = np.mod(marks[:, 1] * 37, 1) < forb_detail_share(distance)
     tall_grass = (np.mod(marks[:, 1] * 29, 1) < tall_grass) & ~herbs
     blooms = herbs & (np.mod(marks[:, 0] * 23, 1) < 0.22 * (1 - straw_share))
     blooms &= distance < 14 + 6 * np.mod(marks[:, 1] * 13, 1)
-    stalks = straw & ~herbs & ~short & ~tall_grass & (marks[:, 1] < 0.17)
+    flat = distance > FULL_GEOMETRY_REACH_M
+    stalks = straw & ~herbs & ~short & ~tall_grass & (marks[:, 1] < 0.17) & ~flat
     start, end = GRASS_COARSE_REACH_M
     coarse = distance > start + (end - start) * marks[:, 1]
+    ordinary = ~tall_grass & ~herbs
     forms = (
-        (coarse & ~tall_grass & ~herbs, coarse_tuft),
+        (coarse & ordinary & short, coarse_tuft),
+        (coarse & ordinary & ~short, lambda: coarse_tuft(True)),
+        (~coarse & ordinary & ~short & flat, lambda: meadow_tuft(True)[1]),
         (coarse & tall_grass, lambda: tall_grass_tuft(True)),
         (~coarse & tall_grass, lambda: tall_grass_tuft(False)),
     )
@@ -428,7 +432,7 @@ def grass_batches(
             group = fitted & tone
             if group.any():
                 yield name, *scatter(shape, anchors[group], turn[group], scale[group])
-    detailed_grass = ~(herbs | coarse | tall_grass)
+    detailed_grass = ordinary & ~coarse & (short | ~flat)
     for short_form in (True, False):
         stature = short == short_form
         for variant in np.unique(variants[stature]):

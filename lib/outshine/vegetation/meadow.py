@@ -51,14 +51,25 @@ def short_tuft(variant):
 
 
 @cache
-def coarse_tuft():
-    _, (vertices, faces), _ = meadow_tuft(False)
-    leaves = vertices.reshape(-1, 5, 3)[::2].copy()
+def coarse_tuft(tall=False):
+    _, (vertices, faces), _ = meadow_tuft(tall)
+    leaves = vertices.reshape(-1, 5, 3)
+    if tall:
+        # Keep the highest tip in each group and carry the missing blade width.
+        starts = np.arange(0, len(leaves), 4)
+        chosen = [i + leaves[i:i + 4, -1, 2].argmax() for i in starts]
+        width = np.diff(np.r_[starts, len(leaves)])[:, None, None, None]
+        leaves = leaves[chosen]
+    else:
+        leaves = leaves[::2].copy()
+        width = 2
     sides = leaves[:, :4].reshape(len(leaves), 2, 2, 3)
     centre = sides.mean(axis=2, keepdims=True)
-    sides[:] = centre + 2 * (sides - centre)
+    sides[:] = centre + width * (sides - centre)
     triangles = faces[:3] + 5 * np.arange(len(leaves), dtype=np.int32)[:, None, None]
-    return leaves.reshape(-1, 3) * (1.45, 1.45, 1.0), triangles.reshape(-1, 3)
+    if not tall:
+        leaves *= (1.45, 1.45, 1.0)
+    return leaves.reshape(-1, 3), triangles.reshape(-1, 3)
 
 
 @cache

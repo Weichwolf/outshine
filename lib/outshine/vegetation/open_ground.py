@@ -276,7 +276,9 @@ def ground_tuft_areas(project=projected_tuft_area):
     return (
         average(short_tuft(i) for i in range(3)),
         project(meadow_tuft(True)[0]),
-        project(coarse_tuft()),
+        project(meadow_tuft(True)[1]),
+        SHORT_TUFT_FRACTION * np.array(project(coarse_tuft()))
+        + (1 - SHORT_TUFT_FRACTION) * np.array(project(coarse_tuft(True))),
         project(tall_grass_tuft(False)),
         project(tall_grass_tuft(True)),
         rosettes(False),
@@ -291,14 +293,14 @@ def unresolved_stem_fractions(distance, view_cosine, tall_grass=0.0):
     if not active.any():
         return remaining.T
     view = view_cosine[active]
-    short, tall, coarse, bunch, coarse_bunch, forb, near_forb = (
+    short, tall, flat, coarse, bunch, coarse_bunch, forb, near_forb = (
         np.interp(view, PROJECTION_COSINES, area) for area in ground_tuft_areas()
     )
     distance = distance[active]
-    short_share = np.where(distance > FULL_GEOMETRY_REACH_M, 1, SHORT_TUFT_FRACTION)
+    tall = np.where(distance > FULL_GEOMETRY_REACH_M, flat, tall)
     start, end = GRASS_COARSE_REACH_M
     coarse_share = np.clip((distance - start) / (end - start), 0, 1)
-    grass_area = short_share * short + (1 - short_share) * tall
+    grass_area = SHORT_TUFT_FRACTION * short + (1 - SHORT_TUFT_FRACTION) * tall
     grass_area += coarse_share * (coarse - grass_area)
     bunch_area = bunch + coarse_share * (coarse_bunch - bunch)
     tall_grass = np.broadcast_to(tall_grass, active.shape)[active]
