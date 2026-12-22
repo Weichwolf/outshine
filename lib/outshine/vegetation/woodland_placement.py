@@ -94,6 +94,22 @@ def _building_reservations(buildings, sites, keep):
 
 
 class _StemIndex(PointGrid):
+    def nearby(self, shapes, margin, keep):
+        """Skip round offsets whose expanded envelopes contain no remaining stem."""
+        if not self.side:
+            return shapes
+        bounds = shapely.bounds(shapes)
+        pad = margin + 1e-8
+        lower, upper = bounds[:, :2] - pad, bounds[:, 2:] + pad
+        pairs = self.pairs(lower, upper)
+        if pairs is None:
+            return shapes
+        rows, hits = pairs
+        # Fixed precision can snap an offset beyond its nominal radius.
+        selected = shapely.get_precision(shapes) > 0
+        selected[rows[keep[hits]]] = True
+        return shapes[selected]
+
     def occupied(self, parts, keep):
         bounds = shapely.bounds(parts)
         pairs = self.pairs(bounds[:, :2], bounds[:, 2:])
@@ -250,6 +266,7 @@ def _stem_reservations(woodland, obstacles, sites, xy, keep):
         batch = obstacles[start:start + 512]
         water = [g for g, setback, _ in batch if setback is None]
         if water:
+            water = sites.nearby(np.asarray(water, dtype=object), WOODLAND_WATER_SETBACK_M, keep)
             yield shapely.buffer(shapely.make_valid(water), WOODLAND_WATER_SETBACK_M, quad_segs=16)
         roads = [row for row in batch if row[1] is not None]
         if not roads:
@@ -260,7 +277,8 @@ def _stem_reservations(woodland, obstacles, sites, xy, keep):
         linear = (kinds == shapely.GeometryType.LINESTRING) | (kinds == shapely.GeometryType.MULTILINESTRING)
         setbacks = np.where(linear, margins, PAVED_AREA_SETBACK_M)
         if not linear.all():
-            yield shapely.buffer(axes[~linear], PAVED_AREA_SETBACK_M, quad_segs=16)
+            areas = sites.nearby(axes[~linear], PAVED_AREA_SETBACK_M, keep)
+            yield shapely.buffer(areas, PAVED_AREA_SETBACK_M, quad_segs=16)
 
         # Skip pavement entirely inside the round stem setback, allowing
         # for chord error at the joins of its 16-segment quadrants.
@@ -274,7 +292,8 @@ def _stem_reservations(woodland, obstacles, sites, xy, keep):
             )
         areas = wide & ~linear
         if areas.any():
-            yield shapely.buffer(shapely.make_valid(axes[areas]), ROOT_MARGIN_M, quad_segs=2)
+            pavement = sites.nearby(axes[areas], ROOT_MARGIN_M, keep)
+            yield shapely.buffer(shapely.make_valid(pavement), ROOT_MARGIN_M, quad_segs=2)
 
 
 def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
