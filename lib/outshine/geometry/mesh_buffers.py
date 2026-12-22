@@ -6,6 +6,8 @@ from typing import NamedTuple
 import numpy as np
 import shapely
 
+BOUNDARY_TOLERANCE_M = 1e-6
+
 row_leaders = ContextVar("row_leaders", default=None)
 
 
@@ -135,9 +137,9 @@ def boundary_edge_mask(edges, boundary):
     """Test full edges against a shared rim or one rim per edge."""
     xy = edges[:, :, :2]
     shapely.prepare(boundary)
-    midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), 1e-6)
+    midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), BOUNDARY_TOLERANCE_M)
     rims = boundary[midpoint, None] if isinstance(boundary, np.ndarray) else boundary
-    endpoints = shapely.dwithin(rims, shapely.points(xy[midpoint]), 1e-6)
+    endpoints = shapely.dwithin(rims, shapely.points(xy[midpoint]), BOUNDARY_TOLERANCE_M)
     midpoint[midpoint] = endpoints.all(axis=1)
     return midpoint
 

@@ -20,6 +20,7 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.water.shore_grade import (
     SHORE_REACH_M,
+    ShoreGrade,
     bank_paving,
     bank_walks,
     paved_revetments,
@@ -34,6 +35,26 @@ class BankWallTests(TestCase):
     def setUp(self):
         self.source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
         self.water = shapely.box(-40, -40, 0, 40)
+
+    def test_bank_edges_keep_shared_rims_across_segments_in_patch_order(self):
+        contacts = (
+            shapely.LineString([(0, 0), (2, 0), (2.0000001, 0), (4, 0)]),
+            shapely.LineString([(1, 0), (3, 0)]),
+        )
+        shore = ShoreGrade((), contacts, None)
+        edges = np.array([
+            [[0.1, 0, 1], [0.9, 0, 2]],
+            [[1.5, 0, 3], [2.5, 0, 4]],  # spans three segments
+            [[1.2, 1e-6, 5], [1.8, 1e-6, 6]],
+            [[1.2, 1.01e-6, 7], [1.8, 1.01e-6, 8]],
+            [[1.2, -1, 9], [1.8, 1, 10]],  # midpoint alone is insufficient
+        ])
+        copies = 210
+        banks = np.tile(edges, (copies, 1, 1))
+        owners, patches, tops = shore.bank_edges(banks, 5 * np.arange(1, copies + 1))
+        np.testing.assert_array_equal(owners, np.tile([0, 0, 0, 1, 1], copies))
+        np.testing.assert_array_equal(patches, np.repeat(np.arange(copies), 5))
+        np.testing.assert_array_equal(tops, np.tile(edges[[0, 1, 2, 1, 2]], (copies, 1, 1)))
 
     def test_window_contours_keep_complete_nearby_banks_and_skip_distant_water(self):
         # Both ends of the long bank lie outside the seam window.
