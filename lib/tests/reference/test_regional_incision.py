@@ -71,6 +71,20 @@ class RegionalIncisionTest(unittest.TestCase):
         np.testing.assert_array_equal(protected[fixed], 0.)
         self.assertGreater(protected[5], 0.)
 
+    def test_clearance_samples_keep_thin_edges_without_rebuilding_polygons(self):
+        # Rounding along this valid sliver can make the interpolated sides
+        # touch. A polygon repair would then discard some of the outline.
+        end = 128.0
+        sliver = shapely.Polygon([(0., 0.), (end, end), (end, np.nextafter(end, np.inf))])
+        shell = shapely.box(-100, -100, -10, -10).difference(shapely.box(-70, -70, -20, -20))
+        line = shapely.LineString([(150., 0.), (160., 0.)])
+        point = shapely.Point(200., 0.)
+        shapes = [sliver, line, shell, point]
+        index = ReliefObstacles(shapes, margin=2., pitch=0.5, source=None)
+        expected = shapely.segmentize([sliver.boundary, line, shell.boundary, point], 0.5)
+        np.testing.assert_array_equal(index.samples, shapely.get_coordinates(expected))
+        np.testing.assert_array_equal(index.areas.geometries, [sliver, shell])
+
     def test_clearance_reuse_tracks_obstacles_sampling_order_margin_and_fade(self):
         shapes = [shapely.segmentize(shapely.box(0, 0, 100, 100), 0.5)]
         xy = np.column_stack((np.linspace(99, 115, 512), np.full(512, 50.)))
