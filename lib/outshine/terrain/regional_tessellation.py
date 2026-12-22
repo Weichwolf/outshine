@@ -63,6 +63,14 @@ class TerrainProjection:
         return spans
 
 
+def _paired_edges(keys):
+    """Return the two occurrences of each manifold edge in sorted key order."""
+    order = np.argsort(keys, kind="stable")
+    ordered = keys[order]
+    starts = np.flatnonzero(np.r_[True, ordered[1:] != ordered[:-1], True])
+    return order[starts[:-1][np.diff(starts) == 2, None] + np.arange(2)]
+
+
 def shared_longest_edges(vertices, faces, eligible):
     """Find interior longest-edge pairs so every split has two conforming parents."""
     rows = np.flatnonzero(eligible)
@@ -72,10 +80,7 @@ def shared_longest_edges(vertices, faces, eligible):
     columns = length2.argmax(axis=1)
     edges = np.sort(np.take_along_axis(corners, EDGES[columns], axis=1), axis=1)
     keys = edges[:, 0].astype(np.int64) * len(vertices) + edges[:, 1]
-    order = np.argsort(keys, kind="stable")
-    ordered = keys[order]
-    starts = np.flatnonzero(np.r_[True, ordered[1:] != ordered[:-1], True])
-    pairs = order[starts[:-1][np.diff(starts) == 2, None] + np.arange(2)]
+    pairs = _paired_edges(keys)
     return edges[pairs[:, 0]], rows[pairs], columns[pairs]
 
 
@@ -216,26 +221,60 @@ def projected_height_error(points, sampled, view):
     return np.linalg.norm(target - projected, axis=1) / HEIGHT_ERROR_PX
 
 
-def outer_edge_error(vertices, triangles, columns, pending, surface_height, view):
+class _EdgeHeights:
+    """Reuse raw midpoint heights for persistent edges of one fitted tile."""
+
+    def __init__(self, surface_height, stride):
+        self.surface_height = surface_height
+        self.stride = stride
+        self.previous = []
+        self.current = []
+
+    def next_level(self):
+        self.previous, self.current = self.current, []
+
+    def sample(self, vertices, keys):
+        """Sample sorted endpoint keys before any view-dependent height blend."""
+        # Bisection appends vertices. The old endpoints and their midpoint
+        # stay fixed even when a shorter edge becomes a longest edge.
+        a, b = np.divmod(keys, self.stride)
+        points = (vertices[a] + vertices[b]) * 0.5
+        sampled = points.copy()
+        missing = np.arange(len(keys))
+        for prior, heights in self.previous:
+            if not len(prior) or not len(missing):
+                continue
+            index = np.minimum(np.searchsorted(prior, keys[missing]), len(prior) - 1)
+            found = prior[index] == keys[missing]
+            sampled[missing[found], 2] = heights[index[found]]
+            missing = missing[~found]
+        if len(missing):
+            sampled[missing, 2] = self.surface_height(points[missing, :2])
+        self.current.append((keys, sampled[:, 2].copy()))
+        return points, sampled
+
+
+def outer_edge_error(vertices, triangles, columns, pending, heights, view):
     """Probe edges that can become shared longest edges after bisection."""
-    other = (columns[..., None] + (1, 2)) % 3
-    edges = np.take_along_axis(triangles[..., EDGES], other[..., None], axis=2)
-    endpoints = np.sort(edges, axis=-1).reshape(-1, 2)
-    keys, inverse, counts = np.unique(
-        endpoints[:, 0].astype(np.int64) * len(vertices) + endpoints[:, 1],
-        return_inverse=True, return_counts=True,
-    )
-    pending_edges = inverse.reshape(-1, 4)[pending]
-    probes = np.unique(pending_edges)
-    # Both sides need an eligible pair to make the shorter edge splittable.
-    probes = probes[counts[probes] == 2]
-    a, b = np.divmod(keys[probes], len(vertices))
-    points = (vertices[a] + vertices[b]) * 0.5
-    sampled = points.copy()
-    sampled[:, 2] = surface_height(points[:, :2])
-    error = np.zeros(len(keys))
-    error[probes] = projected_height_error(points, sampled, view)
-    return error[pending_edges].max(axis=1)
+    # Each triangle contributes the two edges joining the opposite vertex
+    # to the ends of its longest edge.
+    row = np.arange(triangles.shape[0] * 2)
+    corners = triangles.reshape(-1, 3)
+    column = columns.ravel()
+    opposite = corners[row, column - 1, None]
+    ends = corners[row[:, None], EDGES[column]]
+    keys = np.minimum(opposite, ends).astype(np.int64) * heights.stride + np.maximum(opposite, ends)
+    keys = keys.ravel()
+    pairs = _paired_edges(keys)
+    # Each longest-edge pair contributed four shorter edges.
+    owners = pairs // 4
+    needed = np.zeros(len(triangles), dtype=bool)
+    needed[pending] = True
+    probe = needed[owners].any(axis=1)
+    points, sampled = heights.sample(vertices, keys[pairs[probe, 0]])
+    error = np.zeros(len(triangles))
+    np.maximum.at(error, owners[probe], projected_height_error(points, sampled, view)[:, None])
+    return error[pending]
 
 
 def refine_regional_triangles(
@@ -243,6 +282,7 @@ def refine_regional_triangles(
 ):
     """Refine fitted terrain using projected spacing and height residuals."""
     budget = EXTRA_FACES_PER_TILE // 2
+    heights = _EdgeHeights(surface_height, len(vertices) + budget)
     for level in range(BISECTION_LEVELS):
         screen, depth = view.pixels(vertices)
         # Classify each vertex once. Reject faces behind the near plane or
@@ -270,9 +310,8 @@ def refine_regional_triangles(
         pixel_edges = screen[faces[parents]]
         spans = np.linalg.norm(pixel_edges - np.roll(pixel_edges, 1, axis=2), axis=-1)
         span_score = spans.max(axis=(1, 2)) / EDGE_TARGET_PX
-        original = vertices[edges].mean(axis=1)
-        sampled = original.copy()
-        sampled[:, 2] = surface_height(sampled[:, :2])
+        keys = edges[:, 0].astype(np.int64) * heights.stride + edges[:, 1]
+        original, sampled = heights.sample(vertices, keys)
         direct_priority = np.maximum(span_score, projected_height_error(original, sampled, view))
         priority = direct_priority.copy()
         # A gully crossing the shorter edges can leave the current diagonal
@@ -280,7 +319,7 @@ def refine_regional_triangles(
         pending = np.flatnonzero(priority <= 1)
         if level + 1 < BISECTION_LEVELS and len(pending):
             error = outer_edge_error(
-                vertices, faces[parents], columns, pending, surface_height, view,
+                vertices, faces[parents], columns, pending, heights, view,
             )
             priority[pending] = np.maximum(priority[pending], error)
         active = np.flatnonzero(priority > 1)
@@ -313,6 +352,7 @@ def refine_regional_triangles(
         order = np.lexsort((edges[active, 1], edges[active, 0]))
         refined[len(vertices):, 2] = sampled[active[order], 2]
         vertices, labels, eligible = refined, labels[ancestor], eligible[ancestor]
+        heights.next_level()
         budget -= len(active)
         if budget == 0:
             break
