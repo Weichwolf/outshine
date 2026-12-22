@@ -4,8 +4,9 @@ from typing import NamedTuple
 
 import numpy as np
 
-from outshine.geometry.geodesy import metres_at
-from outshine.sources.tiles import MERCATOR_LATITUDE_LIMIT
+from outshine.geometry.geodesy import local_metric, metres_at
+from outshine.sources.elevation import Elevation, dem_longitude, terrarium_kernel
+from outshine.sources.tiles import MERCATOR_LATITUDE_LIMIT, _mercator_y
 
 DIRECTIONS = np.array(((-1, 0), (1, 0), (0, -1), (0, 1)))
 
@@ -17,6 +18,56 @@ class TerrainSite(NamedTuple):
     hollow_m: np.ndarray
     shelter_m: np.ndarray
     relief_m: np.ndarray
+
+
+class DEMHeights(NamedTuple):
+    elevation: Elevation
+    frame: object = None
+
+    def __call__(self, lat, lon):
+        if self.frame is not None and not self._near_origin(lat, lon):
+            origin = self.frame.lon, self.frame.lat
+            points = local_metric(lon.ravel(), lat.ravel(), origin, self.frame.metres)
+            x, y = (points / self.frame.metres + origin).T
+            lat, lon = y.reshape(lat.shape), dem_longitude(x).reshape(lon.shape)
+        values, _ = self.elevation.sample_with_zoom(lat, lon, allow_missing=True)
+        return values if self.frame is None else values - self.frame.datum
+
+    def _near_origin(self, lat, lon):
+        # Near the origin, subtraction is exact and the two scale roundings
+        # cost less than half an ulp. Else retain the local frame round trip.
+        return not lat.size or all(
+            axis.dtype == np.float64 and abs(value) >= np.finfo(float).tiny
+            and value - abs(value) / 16 < axis.min()
+            and axis.max() < value + abs(value) / 16
+            for value, axis in ((self.frame.lon, lon), (self.frame.lat, lat))
+        )
+
+    def packed(self, latitude, longitude, east, north, offsets, repeats):
+        # Pair west with south and east with north for each probe distance.
+        # Keep projection in NumPy to preserve the reference transcendental functions.
+        width = (len(offsets) + 1) // 2
+        lat = np.empty((len(latitude), width))
+        lon = np.empty((len(longitude), width))
+        lat[:, 0], lon[:, 0] = latitude, longitude
+        for i, distance in enumerate(offsets[2::4, 0]):
+            dx, dy = distance / east, distance / north
+            lat[:, 2 * i + 1], lat[:, 2 * i + 2] = latitude - dy, latitude + dy
+            lon[:, 2 * i + 1], lon[:, 2 * i + 2] = longitude - dx, longitude + dx
+        lon += 180
+        if not (lon.min() > 0 and lon.max() < 360 and np.abs(lat).max() < MERCATOR_LATITUDE_LIMIT):
+            return None
+        lon -= 180
+        if lon.min() <= -180 or (self.frame is not None and not self._near_origin(lat, lon)):
+            return None
+        world = np.empty((*lon.shape, 2))
+        world[:, :, 0] = (lon + 180) / 360
+        y = _mercator_y(lat)
+        world[:, :, 1] = y if repeats is None else np.repeat(y, repeats, axis=0)
+        values = self.elevation.cardinal_heights(world)
+        if values is not None and self.frame is not None:
+            values -= self.frame.datum
+        return values
 
 
 def _probe_heights(height_at, latitude, longitude, offsets):
@@ -40,10 +91,18 @@ def _probe_heights(height_at, latitude, longitude, offsets):
     if large:
         # Cardinal neighbours move along one axis. Wrap the unchanged
         # longitude just once for the centre and both north/south pairs.
-        lat = np.empty((len(latitude), len(offsets)))
-        lon = np.empty((len(longitude), len(offsets)))
         if repeats is not None:
             east = np.repeat(east, repeats)
+        if (
+            isinstance(height_at, DEMHeights) and type(height_at.elevation) is Elevation
+            and terrarium_kernel.get() is not None and len(offsets) in (5, 9)
+            and 32768 <= len(longitude) * len(offsets) <= 1 << 23
+        ):
+            packed = height_at.packed(latitude, longitude, east, north, offsets, repeats)
+            if packed is not None:
+                return packed
+        lat = np.empty((len(latitude), len(offsets)))
+        lon = np.empty((len(longitude), len(offsets)))
         centre = wrap(longitude)
         for col, (dx, dy) in enumerate(offsets):
             lat[:, col] = latitude + dy / north if dy else latitude
@@ -65,6 +124,9 @@ def _probe_heights(height_at, latitude, longitude, offsets):
 def _local_slope(heights, slope_m):
     height = heights[:, 0]
     local = heights[:, 1:5]
+    if heights.dtype == np.float64 and slope_m > 0 and np.isfinite(local).all():
+        west, east, south, north = local.T
+        return local, (east - west) / (2 * slope_m), (north - south) / (2 * slope_m)
     available = np.isfinite(local)
     filled = np.where(available, local, height[:, None])
     # At a sampling boundary, retain the one-sided derivative if available.
@@ -74,18 +136,30 @@ def _local_slope(heights, slope_m):
     return filled, east_grade, north_grade
 
 
+def _hollow(neighbours, height):
+    # Match NumPy's four-term sum in left-to-right order across the batch.
+    if neighbours.dtype == np.float64:
+        west, east, south, north = neighbours.T
+        mean = (west + east + south + north) * 0.25
+    else:
+        mean = neighbours.mean(axis=1)
+    return np.nan_to_num(mean - height, copy=False)
+
+
 def sample_grade(height_at, latitude, longitude, slope_m):
     """Read only the centre and four neighbours for a slope decision."""
     offsets = np.vstack((np.zeros((1, 2)), slope_m * DIRECTIONS))
     heights = _probe_heights(height_at, latitude, longitude, offsets)
     filled, east, north = _local_slope(heights, slope_m)
     height = heights[:, 0]
-    return height, np.hypot(east, north), np.nan_to_num(filled.mean(axis=1) - height)
+    return height, np.hypot(east, north), _hollow(filled, height)
 
 
 def _shelter(broad, height):
-    broad = np.where(np.isfinite(broad), broad, height[:, None])
-    return np.nan_to_num(broad.mean(axis=1) - height)
+    available = np.isfinite(broad)
+    if not available.all():
+        broad = np.where(available, broad, height[:, None])
+    return _hollow(broad, height)
 
 
 def sample_shelter(height_at, latitude, longitude, height, landform_m):
@@ -103,9 +177,12 @@ def sample_site(height_at, latitude, longitude, slope_m, *, landform_m=None):
     height = heights[:, 0]
     filled, east_grade, north_grade = _local_slope(heights, slope_m)
     exposure = np.clip(north_grade / 0.3, -1, 1) * np.sin(np.deg2rad(latitude))
-    hollow = filled.mean(axis=1) - height
-    shelter = np.nan_to_num(hollow) if landform_m is None else _shelter(heights[:, 5:], height)
+    hollow = _hollow(filled, height)
+    shelter = hollow.copy() if landform_m is None else _shelter(heights[:, 5:], height)
+    west, east, south, north = filled.T
+    high = np.maximum(np.maximum(west, east), np.maximum(south, north))
+    low = np.minimum(np.minimum(west, east), np.minimum(south, north))
     return TerrainSite(
         height, np.hypot(east_grade, north_grade), np.nan_to_num(exposure),
-        np.nan_to_num(hollow), shelter, np.nan_to_num(np.ptp(filled, axis=1)),
+        hollow, shelter, np.nan_to_num(high - low, copy=False),
     )

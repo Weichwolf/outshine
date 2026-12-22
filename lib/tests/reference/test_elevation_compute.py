@@ -33,6 +33,37 @@ class ElevationComputeTest(unittest.TestCase):
         with self.compute(SimpleNamespace(version_code=410)):
             self.assertIsNone(terrarium_kernel.get())
 
+    def test_packed_cardinal_probes_match_cpu_across_levels_and_boundaries(self):
+        from outshine.terrain.site import DEMHeights, sample_site
+
+        ctx = self.context()
+        dem = Elevation([])
+        rng = np.random.default_rng(143)
+        for tile in ((1, 0, 0), (1, 0, 1), (1, 1, 0), (0, 0, 0)):
+            heights = rng.integers(-100000, 600000, (33, 57)).astype(float) / 256
+            heights.flags.writeable = False
+            dem.receipts[tile] = {}
+            dem._rasters[tile] = heights
+
+        # Repeated rows, an irregular tail and a partial second dispatch.
+        lat = np.repeat(np.linspace(-4., 4., 257), 211)
+        lon = rng.uniform(-5., 5., len(lat))
+        lat[-221:] = rng.uniform(-4., 4., 221)
+        for distance in (None, 380.):
+            expected = sample_site(DEMHeights(dem), lat, lon, 7., landform_m=distance)
+            with self.compute(ctx), patch.object(dem, "sample_with_zoom", side_effect=AssertionError):
+                actual = sample_site(DEMHeights(dem), lat, lon, 7., landform_m=distance)
+            for a, b in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(a, b, strict=True)
+
+        lat[0], lon[-1] = 85.0511, -179.99999
+        expected = sample_site(DEMHeights(dem), lat, lon, 22.)
+        with self.compute(ctx), patch.object(dem, "cardinal_heights", side_effect=AssertionError):
+            actual = sample_site(DEMHeights(dem), lat, lon, 22.)
+        for a, b in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(a, b, strict=True)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_resident_rasters_match_edges_wrap_missing_and_replacement(self):
         ctx = self.context()
         rng = np.random.default_rng(1819)

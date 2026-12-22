@@ -5,7 +5,7 @@ layout(local_size_x = 128) in;
 layout(std430, binding = 0) readonly buffer Tiles { double raster[]; };
 layout(std430, binding = 1) readonly buffer Sites { dvec2 world[]; };
 layout(std430, binding = 2) writeonly buffer Output { double heights[]; };
-uniform int side, count;
+uniform int side, count, width;
 uniform ivec2 dims, tiles[16];
 
 int base(ivec2 tile) {
@@ -24,9 +24,22 @@ int tap(ivec2 tile, ivec2 p) {
 
 void main() {
     int i = int(gl_GlobalInvocationID.x);
-    if (i >= world.length()) return;
+    int stride = (width + 1) / 2;
+    int baseIndex = (i / width) * stride;
+    if (baseIndex >= world.length()) return;
+    dvec2 site = world[baseIndex];
+    int col = i % width;
+    if (col != 0) {
+        // One packed pair holds the longitude of a lateral probe and
+        // the latitude of the corresponding meridional probe.
+        int pair = col - 1;
+        int axis = (pair / 2) % 2;
+        dvec2 offset = world[baseIndex + 1 + 2 * (pair / 4) + pair % 2];
+        if (axis == 0) site.x = offset.x;
+        else site.y = offset.y;
+    }
     heights[i] = packDouble2x32(uvec2(0u, 0x7ff80000u));
-    dvec2 pos = world[i] * double(side);
+    dvec2 pos = site * double(side);
     ivec2 tile = ivec2(floor(pos));
     int start = base(tile);
     if (start < 0) return;

@@ -23,7 +23,7 @@ def elevation_compute(ctx):
         program = atlas = sites = result = None
         resident = ()
 
-        def sample(world, zoom, tiles, rasters, output):
+        def sample(world, zoom, tiles, rasters, output, *, width=1):
             nonlocal program, atlas, resident, sites, result
             if len(tiles) > MAX_TILES or world.dtype != np.float64 or not world.flags.c_contiguous:
                 return False
@@ -51,6 +51,7 @@ def elevation_compute(ctx):
             program["dims"].value = arrays[0].shape[::-1]
             program["side"].value = 1 << zoom
             program["count"].value = len(tiles)
+            program["width"].value = width
             directory = np.zeros((MAX_TILES, 2), dtype="i4")
             directory[:len(tiles)] = tiles
             program["tiles"].write(directory)
@@ -58,7 +59,7 @@ def elevation_compute(ctx):
             sites.write(world)
             sites.bind_to_storage_buffer(1, size=world.nbytes)
             result.bind_to_storage_buffer(2)
-            program.run((len(world) + 127) // 128)
+            program.run((output.size + 127) // 128)
             ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
             result.read_into(output, size=output.nbytes)
             return True
