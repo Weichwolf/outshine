@@ -17,9 +17,9 @@ def corridor_segments(lines):
     return points[start[:, None] + [0, 1]], owners[part[start]]
 
 
-def corridor_faces(index, lines, widths):
+def corridor_faces(index, lines, widths, *, triangles=None):
     widths = np.broadcast_to(widths, (len(lines),))
-    return segment_faces(index, *corridor_segments(lines), widths)
+    return segment_faces(index, *corridor_segments(lines), widths, triangles=triangles)
 
 
 def _strip_hits(index, bed, segments, directions, radii, triangles):
@@ -34,9 +34,40 @@ def _strip_hits(index, bed, segments, directions, radii, triangles):
     nx, ny = directions[:, ::-1].T
     scale = max(1., abs(segments).max(), abs(triangles).max(), abs(radii).max())
     limit = (radii + 64 * np.finfo(float).eps * scale)[route]
-    a, b = nx[route], ny[route]
     centre = (nx * x - ny * y)[route]
-    low, high = centre - limit, centre + limit
+    return _strip_contacts(index, bed, triangles, route, face, nx, ny, centre - limit, centre + limit)
+
+
+def pavement_faces(index, bed, triangles):
+    """Cull broad diagonal envelopes using all corners of each clipped pavement."""
+    if not len(bed):
+        return np.empty(0, dtype=np.intp)
+    pairs = bounded_pairs(index, bed, 1 << 19)
+    if pairs is None or len(pairs[0]) < 512:
+        return index.query(bed, predicate="intersects")[1]
+    route, face = pairs
+    xy, owners = shapely.get_coordinates(bed, return_index=True)
+    x, y = xy.T
+    west, south, east, north = shapely.bounds(bed).T
+    # Choose a diagonal using the spread of the vertices. Any orientation
+    # is safe because the extrema below include every bend and every hole.
+    covariance = (x - ((west + east) / 2)[owners]) * (y - ((south + north) / 2)[owners])
+    nx = np.copysign(north - south, np.bincount(owners, covariance, minlength=len(bed)))
+    ny = east - west
+    offset = nx[owners] * x - ny[owners] * y
+    low = np.full(len(bed), np.inf)
+    high = np.full(len(bed), -np.inf)
+    np.minimum.at(low, owners, offset)
+    np.maximum.at(high, owners, offset)
+    scale = max(1., abs(xy).max(), abs(triangles).max())
+    margin = 64 * np.finfo(float).eps * scale**2
+    return _strip_contacts(
+        index, bed, triangles, route, face, nx, ny, low[route] - margin, high[route] + margin,
+    )[1]
+
+
+def _strip_contacts(index, bed, triangles, route, face, nx, ny, low, high):
+    a, b = nx[route], ny[route]
     left, right = np.ones((2, len(route)), dtype=bool)
     for u, v in triangles.transpose(1, 2, 0):
         offset = a * u[face] - b * v[face]

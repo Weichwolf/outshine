@@ -36,10 +36,10 @@ TRAM_CROSSLEVEL_M = 0.075
 GRADE_TOLERANCE = 1e-7
 
 
-def _tram_faces(index, lines):
+def _tram_faces(index, lines, *, triangles=None):
     heads = shapely.get_parts(track_offsets(lines, RAIL_HEAD_SPACING_M / 2))
-    running_faces, bearing, _ = corridor_faces(index, heads, RAIL_HEAD_WIDTH_M)
-    bed_faces, direction, _ = corridor_faces(index, lines, TRAM_BED_WIDTH_M)
+    running_faces, bearing, _ = corridor_faces(index, heads, RAIL_HEAD_WIDTH_M, triangles=triangles)
+    bed_faces, direction, _ = corridor_faces(index, lines, TRAM_BED_WIDTH_M, triangles=triangles)
     side = direction[:, [1, 0]] * [-1, 1]
     return np.concatenate((running_faces, bed_faces)), np.concatenate(
         (
@@ -49,11 +49,11 @@ def _tram_faces(index, lines):
     )
 
 
-def _road_faces(index, carriageways, gradients):
+def _road_faces(mesh, carriageways, gradients):
     if not carriageways:
         return np.empty(0, dtype=int), np.empty((0, 2, 2))
     lines, widths, limits = zip(*carriageways, strict=True)
-    faces, direction, source = corridor_faces(index, lines, widths)
+    faces, direction, source = corridor_faces(mesh.index, lines, widths, triangles=mesh.triangles)
     side = direction[:, [1, 0]] * [-1, 1]
     grade = abs(np.einsum("fi,fi->f", direction, gradients[faces]))
     crossfall = abs(np.einsum("fi,fi->f", side, gradients[faces]))
@@ -174,7 +174,7 @@ def fit_tram_grades(
     xy = vertices[:, :2]
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
-    tram_faces, frames = _tram_faces(index, trams)
+    tram_faces, frames = _tram_faces(index, trams, triangles=mesh.triangles)
     cover_nodes = np.zeros(len(vertices), dtype=bool)
     if len(tunnel_cover):
         _, cover_faces = index.query(tunnel_cover, predicate="intersects")
@@ -193,7 +193,7 @@ def fit_tram_grades(
             violations &= focus
         if not violations.any():
             break
-        roads = _road_faces(index, carriageways, gradients)
+        roads = _road_faces(mesh, carriageways, gradients)
         caps = np.maximum(np.linalg.norm(gradients, axis=1), SHOULDER_GRADE)
         for patch in _patches(
             prior, quads, violations, protected, support_m=support_m

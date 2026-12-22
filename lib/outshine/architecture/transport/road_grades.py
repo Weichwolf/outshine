@@ -31,6 +31,7 @@ from .grade_constraints import (
     axial_frames,
     corridor_faces,
     corridor_segments,
+    pavement_faces,
     segment_faces,
 )
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
@@ -176,10 +177,11 @@ def ground_carriageways(axes, extent, features):
     return dict(areas)
 
 
-def _base_limits(index, carriageways):
+def _base_limits(mesh, carriageways):
+    index = mesh.index
     limits = np.full(len(index.geometries), np.inf)
     for grade, pavement in carriageways.items():
-        hits = index.query(shapely.get_parts(pavement), predicate="intersects")[1]
+        hits = pavement_faces(index, shapely.get_parts(pavement), mesh.triangles)
         np.minimum.at(limits, hits, grade)
     return limits
 
@@ -514,8 +516,8 @@ class GradeMesh:
 def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), features=(), mesh=None):
     """Keep the original XY mesh and pin every exterior and reserved contact."""
     mesh = mesh or GradeMesh(vertices, quads)
-    faces, index = mesh.faces, mesh.index
-    limits = _base_limits(index, carriageways)
+    faces = mesh.faces
+    limits = _base_limits(mesh, carriageways)
     walks, forks = _walk_contacts(mesh, features)
     fitted = _fit_carriageways(
         vertices, quads, mesh, limits, protected, axes, walks
@@ -530,7 +532,7 @@ def _fit_carriageways(vertices, quads, mesh, limits, protected, axes, walks):
     xy = vertices[:, :2]
     gradients = _face_gradients(xy, faces, vertices[:, 2])
     result = vertices
-    for directions, targets in _grade_passes(mesh.index, limits, axes, walks):
+    for directions, targets in _grade_passes(mesh, limits, axes, walks):
         result = _fit_surface(
             result, quads, mesh, limits, protected, directions, gradients,
             targets=targets,
@@ -547,12 +549,12 @@ def _fit_carriageways(vertices, quads, mesh, limits, protected, axes, walks):
     )
 
 
-def _grade_passes(index, limits, axes, walks):
+def _grade_passes(mesh, limits, axes, walks):
     yield _DirectionalGrades(np.empty(0, dtype=int), np.empty((0, 2, 2))), None
     if not axes:
         return
     lines, widths, grades = zip(*axes, strict=True)
-    axis_faces, heading, owner = corridor_faces(index, lines, widths)
+    axis_faces, heading, owner = corridor_faces(mesh.index, lines, widths, triangles=mesh.triangles)
     within = np.isfinite(limits[axis_faces])
     if not within.any():
         return
