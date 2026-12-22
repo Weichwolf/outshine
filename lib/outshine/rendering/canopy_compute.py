@@ -21,7 +21,11 @@ from outshine.terrain.horizon_cover import (
     projection_kernel,
     woodland_pixels_kernel,
 )
-from outshine.vegetation._cell_streams import cell_digest, cell_seed_kernel
+from outshine.vegetation._cell_streams import (
+    cell_digest,
+    cell_seed_kernel,
+    site_draw_kernel,
+)
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_footprint import crown_grid_kernel
 from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, canopy_depth_kernel
@@ -107,6 +111,8 @@ class CanopyCompute:
         self.grid_program = None
         self.spacing = None
         self.seeds = None
+        self.draws = None
+        self.draw_fallback = False
         self.seed_fallback = False
         self.pattern = None
 
@@ -183,6 +189,43 @@ class CanopyCompute:
             self.seed_fallback = True
             return None
         return data
+
+    def site_draws(self, state, *, counts=None, threshold=0.):
+        """Count sites or fill each cell's final attribute slice in stream order."""
+        count = len(state[0])
+        if self.seed_fallback or self.draw_fallback or not 1024 <= count <= 65536:
+            return None
+        if counts is None:
+            if not 0 < threshold <= 1:
+                return None
+        elif threshold or not 0 < counts.sum() <= 1_000_000 or counts.max() > 128:
+            return None
+        if self.draws is None:
+            try:
+                self.draws = self._program("plant_draws.comp")
+            except moderngl.Error:
+                self.draw_fallback = True
+                return None
+        self.draws["threshold"].value = threshold
+        with ExitStack() as batch:
+            self._buffer(batch, data=np.column_stack(state)).bind_to_storage_buffer(0)
+            if counts is None:
+                values = np.empty(count, dtype=np.uint32)
+                result = self._buffer(batch, reserve=values.nbytes)
+                result.bind_to_storage_buffer(1)
+                self._buffer(batch, reserve=8).bind_to_storage_buffer(2)
+            else:
+                ends = counts.cumsum(dtype=np.uint32)
+                self._buffer(batch, data=ends).bind_to_storage_buffer(1)
+                values = np.empty((ends[-1], 5))
+                result = self._buffer(batch, reserve=values.nbytes)
+                result.bind_to_storage_buffer(2)
+            self.draws.run((count + 127) // 128)
+            self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+            result.read_into(values)
+            if counts is None:
+                return None if values.max() >= 128 else values.astype(np.int64)
+            return values
 
     def stem_spacing(self, earth, lon, lat, rank, spacing):
         """Find better-ranked competitors without materializing pairs of roots."""
@@ -527,6 +570,8 @@ def canopy_compute(ctx):
     with ExitStack() as resources:
         compute = CanopyCompute(ctx, resources)
         if "GL_ARB_gpu_shader_int64" in getattr(ctx, "extensions", ()):
+            draws = site_draw_kernel.set(compute.site_draws)
+            resources.callback(site_draw_kernel.reset, draws)
             seeds = cell_seed_kernel.set(compute.cell_seeds)
             resources.callback(cell_seed_kernel.reset, seeds)
         patterns = pattern_kernel.set(compute.plant_pattern)

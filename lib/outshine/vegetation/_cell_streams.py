@@ -13,6 +13,7 @@ import numpy as np
 
 from ._pcg64 import draw, initial_state
 
+site_draw_kernel = ContextVar("site_draw_kernel", default=None)
 cell_seed_kernel = ContextVar("cell_seed_kernel", default=None)
 
 
@@ -30,10 +31,16 @@ def _states(prefix, cells, purpose):
 
 
 def counts(prefix, cells, mean):
-    state, product = draw(*_states(prefix, cells, b"count"))
+    state = _states(prefix, cells, b"count")
+    limit = math.exp(-mean)
+    kernel = site_draw_kernel.get()
+    if kernel is not None and len(cells) >= 1024:
+        values = kernel(state, threshold=limit)
+        if values is not None:
+            return values
+    state, product = draw(*state)
     result = np.zeros(len(cells), np.int64)
     rows = np.arange(len(cells))
-    limit = math.exp(-mean)
     # Retire each cell as soon as its Poisson product crosses the threshold.
     while len(active := np.flatnonzero(product > limit)):
         rows = rows[active]
@@ -48,6 +55,11 @@ def site_draws(prefix, cells, n):
     active = n > 0
     state = _states(prefix, cells[active], b"sites")
     n = n[active]
+    kernel = site_draw_kernel.get()
+    if kernel is not None and len(n) >= 1024:
+        values = kernel(state, counts=n)
+        if values is not None:
+            return values
     start = n.cumsum() - n
     out = np.empty((n.sum(), 5))
     for j in range(n.max(initial=0)):
