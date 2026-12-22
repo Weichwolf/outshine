@@ -1109,6 +1109,13 @@ void main() {
                 ctx.viewport = (0, y, 97, 65)
                 check_selection(kept)
 
+            # X and W share the depth term. The central box at z=.77
+            # projects entirely between columns 72 and 73 despite its
+            # depth range. Keep its neighbours and the eye-plane crossing.
+            target.clear(depth=1.)
+            matrix[0] = (.02, 0, 49 / 97, 0)
+            check_selection([0, 1, 3])
+
             # Only the rotated copy reaches the last sample column. The
             # two placements have identical enclosing sphere radii.
             target.clear(depth=1.)
