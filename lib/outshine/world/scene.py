@@ -212,6 +212,7 @@ from outshine.terrain.open_trails import (
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE, ravine_blocks
+from outshine.terrain.regional_cover import WoodlandCover
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_wear
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
@@ -2491,7 +2492,7 @@ class SceneView:
             local_terrain=self.local.support.terrain_lattice,
             local_banks=self.local.support.bank_boundary,
             stands=self.stands if crown_sites is not None else None,
-            woodland_prior=self.woodland_prior,
+            woodland=self.woodland_cover,
             woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
@@ -3535,12 +3536,16 @@ class SceneView:
         )
 
     @cached_property
+    def woodland_cover(self):
+        return WoodlandCover(self.woodland_prior)
+
+    @cached_property
     def ground_transition(self):
         if not self.regional_ground_transitions:
             return None
         return ground_cover_transition(
             self.source, self.transport, self.water_plan, LOCAL_RADIUS_M, self.canopy_seed,
-            self.soil_surfaces, woodland_prior=self.woodland_prior,
+            self.soil_surfaces, woodland=self.woodland_cover,
             woodland_openings=self.woodland_openings, floodplain=self.floodplain_forest is not None,
             procedural_open=self.specialized_landscape is None,
         )

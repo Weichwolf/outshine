@@ -34,7 +34,7 @@ UNMAPPED = 255
 
 def cover_cells(
     source, transport, water_plan, x, y, *,
-    woodland_prior, woodland_openings, floodplain, procedural_open=False,
+    woodland, woodland_openings, floodplain, procedural_open=False,
 ):
     labels = np.full((len(y), len(x)), UNMAPPED, dtype=np.uint8)
     area = shapely.box(x[0], y[0], x[-1], y[-1])
@@ -53,7 +53,7 @@ def cover_cells(
             data = decode_vector(row, layers=COVER_LAYERS) if getattr(source, "development_land_cover", True) else {}
         paint_cells(labels, x, y, bounds, REGIONAL_CODES["regional soil"])
         cover = regional_cover_footprints(
-            data, nw, se, bounds, woodland_prior, woodland_openings,
+            data, nw, se, bounds, woodland, woodland_openings,
             infer_floodplain_wood=floodplain,
             procedural_open=procedural_open,
         )
@@ -128,7 +128,7 @@ def transition_grid(frame, spacing, reach):
 
 def ground_cover_transition(
     source, transport, water_plan, radius, seed, soil_surfaces,
-    *, woodland_prior, woodland_openings, floodplain, procedural_open=False,
+    *, woodland, woodland_openings, floodplain, procedural_open=False,
 ):
     frame = DetailFrame.from_source(source)
     fade = (radius - 35, radius + 45)
@@ -143,7 +143,7 @@ def ground_cover_transition(
                 resolved[code] = soil_surfaces.get(name, name)
         colours = {code: np.asarray(SURFACES[name][0], dtype="f4") for code, name in resolved.items()}
         labels = cover_cells(
-            source, transport, water_plan, x, y, woodland_prior=woodland_prior,
+            source, transport, water_plan, x, y, woodland=woodland,
             woodland_openings=woodland_openings, floodplain=floodplain,
             procedural_open=procedural_open,
         )
