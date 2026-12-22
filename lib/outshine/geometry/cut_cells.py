@@ -1,5 +1,7 @@
 """Recover small faces in a fully noded planar line network."""
 
+from contextvars import ContextVar
+
 import numpy as np
 import shapely
 
@@ -9,11 +11,21 @@ from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.triangle_projection import _simple_pentagons, simple_quads
 
 SHORT_CYCLE = 8
+successor_kernel = ContextVar("successor_kernel", default=None)
 
 
 def _successors(points, vectors, node):
     # Each input line has two directions, numbered 2*i and 2*i+1. At the
     # destination take the next ray counterclockwise from the reversed edge.
+    kernel = successor_kernel.get()
+    # Bound the list storage and rounding of the CPU angle keys.
+    if (
+        kernel is not None and node is not None and 8192 <= len(node) <= 1 << 22
+        and vectors.dtype == np.float64 and node.min() >= 0 and node.max() < 1 << 21
+    ):
+        successor = kernel(node, vectors)
+        if successor is not None:
+            return successor, node
     angle = np.arctan2(vectors[:, 1] + 0., vectors[:, 0])
     if node is None:
         x, y = points.T

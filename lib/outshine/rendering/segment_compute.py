@@ -6,6 +6,7 @@ from functools import lru_cache
 import moderngl
 import numpy as np
 
+from outshine.geometry.cut_cells import successor_kernel
 from outshine.geometry.polygons import simple_ring_kernel
 from outshine.geometry.segment_crossings import (
     point_distance_kernel,
@@ -13,6 +14,19 @@ from outshine.geometry.segment_crossings import (
     surface_part_kernel,
 )
 from outshine.rendering.compute import compute_program, supports_compute
+
+
+@contextmanager
+def _buffers(ctx):
+    """Release every storage buffer when its query or grid leaves scope."""
+    with ExitStack() as batch:
+        def bind(slot, **kwargs):
+            buffer = ctx.buffer(**kwargs)
+            batch.callback(buffer.release)
+            buffer.bind_to_storage_buffer(slot)
+            return buffer
+
+        yield bind
 
 
 @contextmanager
@@ -28,22 +42,18 @@ def segment_compute(ctx):
 
         @contextmanager
         def grid(segments, *, parent_count=0, sample_count=0):
-            with ExitStack() as batch:
-                yield _build(ctx, program(), batch, segments, parent_count, sample_count)
+            with _buffers(ctx) as bind:
+                yield _build(ctx, program(), bind, segments, parent_count, sample_count)
 
-        @lru_cache(maxsize=4)
+        @lru_cache(maxsize=5)
         def part_program(name):
             return compute_program(ctx, resources, name)
 
         def classify(points, vertices, edges, ranges, *, limits=None):
-            with ExitStack() as batch:
+            with _buffers(ctx) as bind:
                 for slot, data in enumerate((points, vertices, edges, ranges)):
-                    buffer = ctx.buffer(data=data)
-                    batch.callback(buffer.release)
-                    buffer.bind_to_storage_buffer(slot)
-                result = ctx.buffer(reserve=4 * len(points))
-                batch.callback(result.release)
-                result.bind_to_storage_buffer(4)
+                    bind(slot, data=data)
+                result = bind(4, reserve=4 * len(points))
                 if limits is None:
                     shader = part_program("surface_parts.comp")
                 else:
@@ -55,21 +65,37 @@ def segment_compute(ctx):
 
         def simple_rings(xy, offsets):
             count = len(offsets) - 1
-            with ExitStack() as batch:
-                for slot, data in enumerate((xy, offsets)):
-                    buffer = ctx.buffer(data=data)
-                    batch.callback(buffer.release)
-                    buffer.bind_to_storage_buffer(slot)
-                result = ctx.buffer(reserve=4 * count)
-                batch.callback(result.release)
-                result.bind_to_storage_buffer(2)
+            with _buffers(ctx) as bind:
+                bind(0, data=xy)
+                bind(1, data=offsets)
+                result = bind(2, reserve=4 * count)
                 part_program("simple_rings.comp").run((count + 127) // 128)
                 ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 return np.frombuffer(result.read(), dtype="i4")
 
+        def successors(node, vectors):
+            shader = part_program("cut_successors.comp")
+            with _buffers(ctx) as bind:
+                bind(0, data=np.ascontiguousarray(node, dtype="i4"))
+                bind(1, data=np.ascontiguousarray(vectors, dtype=float))
+                bind(2, data=bytes(4 * (int(node.max()) + 1)))
+                bind(3, reserve=4 * len(node))
+                result = bind(4, reserve=4 * len(node))
+                groups = (len(node) + 127) // 128
+                shader["build"].value = True
+                shader.run(groups)
+                ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+                shader["build"].value = False
+                shader.run(groups)
+                ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                order = np.frombuffer(result.read(), dtype="i4")
+                return None if order.min() < 0 else order
+
         def distances(points, xy, reach):
             return _point_distances(ctx, part_program("point_distances.comp"), points, xy, reach)
 
+        token = successor_kernel.set(successors)
+        resources.callback(successor_kernel.reset, token)
         token = simple_ring_kernel.set(simple_rings)
         resources.callback(simple_ring_kernel.reset, token)
         token = point_distance_kernel.set(distances)
@@ -81,13 +107,7 @@ def segment_compute(ctx):
         yield
 
 
-def _build(ctx, shader, batch, segments, parent_count, sample_count):
-    def bind(slot, **kwargs):
-        buf = ctx.buffer(**kwargs)
-        batch.callback(buf.release)
-        buf.bind_to_storage_buffer(slot)
-        return buf
-
+def _build(ctx, shader, bind, segments, parent_count, sample_count):
     # Point queries have a bounded radius. Smaller cells reduce repeated
     # visits to dense clusters. Keep long cuts on the coarser grid.
     side = max(1, int((1.0 if sample_count else 0.5) * np.sqrt(len(segments))))
@@ -186,13 +206,7 @@ def _point_distances(ctx, shader, points, xy, reach):
     shader["side"].value = side
     # Expand only the cell search. Match the tree's strict squared cutoff below.
     shader["reach"].value = reach * (1 + 1e-12)
-    with ExitStack() as batch:
-        def bind(slot, **kwargs):
-            buffer = ctx.buffer(**kwargs)
-            batch.callback(buffer.release)
-            buffer.bind_to_storage_buffer(slot)
-            return buffer
-
+    with _buffers(ctx) as bind:
         bind(0, data=np.ascontiguousarray(points, dtype=float))
         bind(1, data=np.zeros(side**2, dtype="u4"))
         bind(2, reserve=4 * len(points))

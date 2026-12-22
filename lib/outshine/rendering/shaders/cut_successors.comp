@@ -1,0 +1,46 @@
+#version 430
+// One list per snapped vertex. Choose the first counterclockwise turn
+// from each outgoing ray and store it for the reverse (incoming) ray.
+layout(local_size_x=128) in;
+layout(std430, binding=0) readonly buffer Nodes { int node[]; };
+layout(std430, binding=1) readonly buffer Directions { dvec2 direction[]; };
+layout(std430, binding=2) buffer Heads { int head[]; };
+layout(std430, binding=3) buffer Links { int link[]; };
+layout(std430, binding=4) writeonly buffer Next { int successor[]; };
+uniform bool build;
+
+double turn(dvec2 u, dvec2 v) {
+    return u.x * v.y - u.y * v.x;
+}
+
+int nextRay(int i) {
+    dvec2 u = direction[i];
+    double span = max(abs(u.x), abs(u.y));
+    if (!(span >= 1e-12lf && span <= 1e8lf)) return -1;
+    int best = i;
+    bool afterHalf = false;
+    int budget = 32;
+    for (int j = head[node[i]] - 1; j >= 0; j = link[j] - 1) {
+        if (--budget < 0) return -1;
+        if (j == i) continue;
+        dvec2 v = direction[j];
+        double det = turn(u, v);
+        // Leave near-coincident directions and possible CPU angle-key
+        // ties to the ordered fallback, including across the branch cut.
+        if (abs(det) <= 1e-8lf * span * max(abs(v.x), abs(v.y)) && dot(u, v) > 0.0lf)
+            return -1;
+        bool late = det < 0.0lf;
+        if (best == i || (late != afterHalf ? afterHalf : turn(v, direction[best]) > 0.0lf)) {
+            best = j;
+            afterHalf = late;
+        }
+    }
+    return best;
+}
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= node.length()) return;
+    if (build) link[i] = atomicExchange(head[node[i]], i + 1);
+    else successor[i ^ 1] = nextRay(i);
+}
