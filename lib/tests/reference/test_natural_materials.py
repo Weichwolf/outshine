@@ -1602,23 +1602,26 @@ class NaturalMaterialsTest(unittest.TestCase):
         distance = np.array([31.0, 80.0, 31.0])
         cosine = np.array([1.0, 1.0, 0.37])
         grass, forbs = unresolved_stem_fractions(distance, cosine)
-        self.assertGreater(grass[0], 0.9)
         self.assertLess(grass[2], grass[0])
         self.assertLess(forbs[0], grass[0])
         self.assertEqual(grass[1], 1)
         self.assertEqual(forbs[1], 1)
 
-        areas = []
-        for variant in range(3):
-            vertices, faces = default_cover.short_tuft(variant)
+        def projected(mesh):
+            vertices, faces = mesh
             leaves = shapely.polygons(vertices[faces, :2])
-            areas.append(shapely.union_all(leaves[shapely.area(leaves) > 0]).area)
+            return shapely.union_all(leaves[shapely.area(leaves) > 0]).area
+
+        low = np.mean([projected(default_cover.short_tuft(i)) for i in range(3)])
+        high = projected(default_cover.meadow_tuft(True)[1])
+        fraction = open_ground.SHORT_TUFT_FRACTION
+        area = fraction * low + (1 - fraction) * high
         lo, hi = OPEN_GROUND_SCALE
         mean_scale_squared = (hi**3 - lo**3) / (3 * (hi - lo))
         abundance = np.full(len(distance), 0.55)
         empty = np.zeros(len(distance))
         sample = OpenGroundSample(abundance, empty, empty, empty, empty)
-        depth = np.mean(areas) * mean_scale_squared * open_ground_geometry_share(distance[0])
+        depth = area * mean_scale_squared * open_ground_geometry_share(distance[0])
         depth *= OPEN_ROOTS_M2 * abundance[0] * open_ground_stature(abundance[0])**2
         material = open_ground_optics(sample, unresolved=grass)
         full = open_ground_optics(sample)

@@ -112,6 +112,31 @@ class GrassCoverTest(unittest.TestCase):
         for group, east in zip(np.split(plants, 4), (248, 250, 252, 258), strict=True):
             np.testing.assert_allclose(group, local_only + [east - 248, 0, 0.1 * (east - 248)])
 
+    def test_meadow_stature_survives_both_detail_changes(self):
+        roots = np.array([[0., 0.]])
+        marks = np.array([[0.65, 0.35, 0.01]])
+        support = (lambda xy: np.zeros(len(xy)), shapely.box(-5, -5, 5, 5))
+        zero = np.zeros(1)
+        sample = OpenGroundSample(zero + 1, zero, zero, zero, zero)
+        habitat = SimpleNamespace(source=None, seed=1, sample=lambda xy: sample)
+
+        def draw(distance):
+            with (
+                patch.object(default_cover, "rock_support", return_value=support),
+                patch.object(default_cover, "open_ground_sites", return_value=(roots, marks)),
+            ):
+                [(name, vertices, faces)] = default_cover.grass_batches(
+                    habitat, {}, np.array([distance, 0., 0.]), shapely.Polygon(),
+                    lambda xy: np.zeros(len(xy), dtype=bool), basal_turf=False,
+                )
+            self.assertEqual(name, "grass blades")
+            return vertices[:, 2].max(), len(faces)
+
+        heights, triangles = zip(*(draw(distance) for distance in (23.9, 24.1, 51.)), strict=True)
+        np.testing.assert_allclose(heights, heights[0])
+        self.assertGreater(triangles[0], triangles[1])
+        self.assertGreater(triangles[1], triangles[2])
+
     def test_rosettes_keep_all_petiole_roots_and_leaf_tips_across_detail(self):
         for dry in (False, True):
             for variant in range(3):
