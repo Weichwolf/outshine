@@ -76,7 +76,7 @@ def _faces(xy, start, paths, sizes, offsets):
     return faces, shell
 
 
-def _pack_convex(xy, start, lengths, closed, owner, batches):
+def _pack_simple(xy, start, lengths, closed, owner, batches):
     # A line may bend between junctions. Count the actual corners before
     # selecting a triangulation, keeping the directed walk's first corner.
     sizes = lengths[closed.T].T
@@ -99,8 +99,9 @@ def _pack_convex(xy, start, lengths, closed, owner, batches):
             use = np.flatnonzero(u[0] * v[1] - u[1] * v[0] < -guard)
         elif n == 4:
             simple, first, concave = simple_quads(rings)
-            use = np.flatnonzero(simple & ~concave)
+            use = np.flatnonzero(simple)
             corners = np.where(first[use, None], [0, 2, 1, 2, 0, 3], [3, 2, 1, 1, 0, 3])
+            corners[concave[use] & ~first[use]] = [1, 3, 2, 3, 1, 0]
             triangles = rings[use[:, None], corners].reshape(-1, 2, 3, 2)
         else:
             use, triangles = _simple_pentagons(rings)
@@ -163,7 +164,7 @@ def _short_faces(xy, start, lengths, successor, node, batches):
             if not len(closed):
                 continue
         if batches is not None and step <= 4 and len(closed) >= 128:
-            closed = _pack_convex(xy, start, lengths, closed, owner, batches)
+            closed = _pack_simple(xy, start, lengths, closed, owner, batches)
             if not len(closed):
                 continue
         pending.append(closed)

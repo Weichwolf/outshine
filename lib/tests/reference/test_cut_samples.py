@@ -11,12 +11,28 @@ from outshine.geometry.cut_samples import CutSamples, _scan
 from outshine.geometry.segment_crossings import triangle_parents
 from outshine.geometry.triangle_projection import (
     _cell_triangles,
+    _simple_pentagons,
     project_triangles,
     triangulate_polygons,
 )
 
 
 class CutSamplesTest(unittest.TestCase):
+    def test_concave_cells_keep_the_widest_scan_span_and_ordered_ears(self):
+        pentagon = np.array([[0., 0.], [0., 4.], [1., .75], [3., 3.], [3., 0.]])
+        quad = np.array([[0., 0.], [0., 4.], [1., 1.25], [3., 3.]])
+        for ring in (quad, pentagon):
+            rings = np.stack([np.roll(ring, i, axis=0) for i in range(len(ring))])
+            expected = shapely.point_on_surface(shapely.polygons(rings))
+            np.testing.assert_array_equal(_scan(rings), shapely.get_coordinates(expected))
+
+        # The crossed walk also has three clockwise triangles, but the fan
+        # wraps more than once around the shared corner.
+        rows, triangles = _simple_pentagons(np.stack((pentagon, pentagon[[0, 3, 2, 1, 4]])))
+        np.testing.assert_array_equal(rows, [0])
+        expected, _ = triangulate_polygons([shapely.Polygon(pentagon)])
+        np.testing.assert_array_equal(triangles[0], expected)
+
     def test_bent_and_split_pentagons_match_polygonization_and_corner_order(self):
         x = np.arange(321, dtype=float)
         bottom = np.column_stack((x, x * 0))

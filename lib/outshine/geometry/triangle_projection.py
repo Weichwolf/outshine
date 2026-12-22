@@ -65,22 +65,29 @@ def simple_quads(q):
 
 
 def _simple_pentagons(points):
-    """Follow the two initial ears and their Delaunay flips on clockwise convex rings."""
+    """Follow the initial ears and their Delaunay flips on clockwise rings."""
     xy = points.transpose(1, 2, 0).copy()
     scale = _squared(np.ptp(xy, axis=0))
     valid = np.ones(len(points), dtype=bool)
     flip = []
+    turns, diagonals = [], []
     for i in range(5):
         a, b, c, d = (xy[j % 5] for j in range(i, i + 4))
         a, b, c = a - d, b - d, c - d
         ab, bc, ca = _cross(a, b), _cross(b, c), _cross(c, a)
-        # Across the five rotations these two turns test all ten triples,
-        # excluding concavities, stars and nearly collinear corners.
-        valid &= np.maximum(ab, bc) < -1e-10 * scale
+        # Across five rotations these determinants test all ten triples.
+        valid &= np.minimum(abs(ab), abs(bc)) > 1e-10 * scale
+        turns.append(bc < 0)
+        diagonals.append(ab < 0)
         circle = _squared(a) * bc + _squared(b) * ca + _squared(c) * ab
         valid &= abs(circle) > 1e-10 * scale**2
         flip.append(circle > 0)
-    # GEOS cuts ears 012 and 234. Test diagonal 02 against 14 first.
+    # The first two ears 012 and 234 leave 402. All three triangles must
+    # be clockwise. Around vertex 2 the rays 3,4,0,1 must not wrap a full
+    # turn: after 230 passes a half-turn, 231 must still be past it.
+    valid &= turns[4] & turns[1] & diagonals[4]
+    valid &= diagonals[2] | ~turns[0]
+    # Test diagonal 02 against 14 first.
     # Retain corner rotations after each flip, including the last triangle.
     ac, bd, ce, da, eb = flip
     keep_ac = np.where(ce, 0, np.where(ac, 1, 2))
