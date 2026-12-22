@@ -264,7 +264,7 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
     key = None
     if getattr(source, "cover_cache", None) is not None:
         recipe = (
-            "crown-sky-v1" if crown_sky_kernel.get() is None else "crown-sky-compute-v1",
+            "crown-sky-v1" if crown_sky_kernel.get() is None else "crown-sky-compute-v2",
             envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
             CROWN_ENVELOPE_RADIUS_M, subdivisions, CANOPY_RAY_STEPS,
         )

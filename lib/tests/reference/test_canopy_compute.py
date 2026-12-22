@@ -250,8 +250,8 @@ class CanopyComputeTest(unittest.TestCase):
         pad = (CANOPY_RAY_STEPS[-1] + 1) * ROOTED_SHADOW_SUBDIVISIONS
         with self.compute(ctx):
             kernel = crown_sky_kernel.get()
-            for rows, cols in ((512, 512), (81, 179), (64, 64)):
-                pitch = np.float64(6.)
+            for rows, cols, spacing in ((512, 512, 6.), (81, 179, 4.75), (64, 64, 7.1)):
+                pitch = np.float64(spacing)
                 tile = np.s_[pad:-pad, pad:-pad]
                 height = rng.uniform(0., 24., (rows + 2 * pad, cols + 2 * pad)).astype(np.float32)
                 if rows == 64:

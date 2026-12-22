@@ -6,12 +6,12 @@ layout(std430, binding=1) writeonly buffer Diffuse { float sky[]; };
 struct RaySample {
     vec4 weights;
     ivec2 offset;
-    double stepCells;
+    double inverseStep;
 };
 layout(std430, binding=2) readonly buffer Rays { RaySample rays[]; };
 uniform ivec2 dims;
 uniform int pad, steps;
-uniform double pitch;
+uniform double inversePitch;
 uniform bool direct;
 
 void main() {
@@ -30,7 +30,7 @@ void main() {
             precise float a = w.x * heights[k] + w.y * heights[k + 1];
             precise float b = w.x * heights[k + stride] + w.y * heights[k + stride + 1];
             precise float rise = (w.z * a + w.w * b) - height;
-            horizon = max(horizon, float(double(rise) / (ray.stepCells * pitch)));
+            horizon = max(horizon, float(double(rise) * (ray.inverseStep * inversePitch)));
         }
         if (direct) {
             sky[p.y * dims.x + p.x] = horizon;
