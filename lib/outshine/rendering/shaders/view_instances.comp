@@ -27,18 +27,26 @@ vec4 boxRadius(mat4 m, vec2 x, vec2 y, float z) {
     return abs(m[0] * x.x + m[1] * x.y) + abs(m[0] * y.x + m[1] * y.y) + abs(m[2] * z);
 }
 
-bool hidden(vec3 centre, vec3 radius) {
-    // Bound clip X, Y and W independently. Divide only when the whole
-    // box lies in front of the eye, considering both signs of X and Y.
+bool hidden(vec3 centre, vec2 x, vec2 y, float z, float guard) {
+    // Bound the displacement from the projected centre. Subtract the
+    // correlated change in W before taking absolute half-axis lengths.
     vec4 clip = projection * vec4(centre, 1.);
-    float nearW = clip.w - radius.z;
+    vec4 u = projection[0] * x.x + projection[1] * x.y;
+    vec4 v = projection[0] * y.x + projection[1] * y.y;
+    vec4 w = projection[2] * z;
+    vec3 extent = abs(u.xyw) + abs(v.xyw) + abs(w.xyw) + guard;
+    float nearW = clip.w - extent.z;
     if (nearW <= 0.) return false;
-    float farW = clip.w + radius.z;
-    vec2 a = clip.xy - radius.xy, b = clip.xy + radius.xy;
-    // Mirror captures share one depth atlas. Project into the active slot.
+    vec2 q = clip.xy / clip.w;
+    vec2 radius = abs(u.xy - q * u.w) + abs(v.xy - q * v.w) + abs(w.xy - q * w.w);
+    vec2 span = (radius + (1. + abs(q)) * guard) / nearW;
     vec2 scale = .5 * vec2(depthViewport.zw);
-    vec2 lo = clamp(min(a / nearW, a / farW), -1., 1.);
-    vec2 hi = clamp(max(b / nearW, b / farW), -1., 1.);
+    // The independent intervals can be tighter on the far side of a
+    // large box. Intersect both conservative bounds in the active slot.
+    float farW = clip.w + extent.z;
+    vec2 a = clip.xy - extent.xy, b = clip.xy + extent.xy;
+    vec2 lo = clamp(max(q - span, min(a / nearW, a / farW)), -1., 1.);
+    vec2 hi = clamp(min(q + span, max(b / nearW, b / farW)), -1., 1.);
     // Single-sample depth tests pixel centres. Allow an eighth of a pixel
     // for rasterizer rounding on either side of the projected footprint.
     ivec2 first = ivec2(ceil((lo + 1.) * scale - .625));
@@ -77,7 +85,7 @@ void main() {
         vec2 y = vec2(sites[source+11u], sites[source+12u]);
         float z = sites[source+3u];
         keep = all(greaterThanEqual(support * vec4(centre, 0.) + boxRadius(support, x, y, z), -offsets - guard));
-        if (keep && useDepth) keep = !hidden(centre, boxRadius(projection, x, y, z).xyw + guard);
+        if (keep && useDepth) keep = !hidden(centre, x, y, z, guard);
         if (span.pieces == 1u && keep) atomicOr(hits[word], bit);
     }
     barrier();
