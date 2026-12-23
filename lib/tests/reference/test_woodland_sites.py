@@ -598,6 +598,20 @@ class WoodlandSitesTest(unittest.TestCase):
             )
         np.testing.assert_array_equal(xy, positions[1:])
 
+    def test_canopy_filters_keep_marks_aligned_across_tile_batches(self):
+        positions = np.column_stack((np.arange(6.), np.zeros(6)))
+        marks = np.arange(18.).reshape(6, 3) / 18
+        original = marks.copy()
+        tiles = [(positions[:3], marks[:3]), (positions[3:], marks[3:])]
+        with patch("outshine.vegetation.woodland_sites.tile_sites", return_value=tiles):
+            xy, selected = cohort_sites(
+                SimpleNamespace(), shapely.box(0, -1, 5, 1), np.zeros(2), 6, 52,
+                canopy=True, stem_filter=lambda sites: sites[:, 0] != 3,
+            )
+        np.testing.assert_array_equal(xy, positions[[1, 2, 4]])
+        np.testing.assert_array_equal(selected[:, :2], original[[1, 2, 4], :2])
+        np.testing.assert_array_equal(marks, original)
+
     def test_mapped_woodland_preserves_coherent_openings_across_scene_origins(self):
         metres = np.full(2, 120_000.0)
 
