@@ -350,7 +350,7 @@ class CanopyCompute:
         return result[0], result[1] if height is not None else None
 
     def crown_sky(self, height, pad, pitch, direction=None, *, receivers=None):
-        """Compute diffuse sky, a solar horizon or four-channel light for 2×2 receivers."""
+        """Compute sky or direct light. With missing receiver sky, return both fields."""
         rows, cols = np.subtract(height.shape, 2 * pad)
         if (
             min(rows, cols) <= 0 or rows * cols < 4096 or height.dtype != np.float32
@@ -360,14 +360,18 @@ class CanopyCompute:
             return None
         if direction is not None and not np.all(np.abs(direction) <= 1):
             return None
+        combined = False
         if receivers is not None:
             sky, weight, slope = receivers
+            combined = sky is None
             if (
                 direction is None or ROOTED_SHADOW_SUBDIVISIONS != 2 or not np.isfinite(slope)
                 or rows % 2 or cols % 2 or cols <= 2
-                or sky.shape != (rows, cols) or weight.shape != (rows, cols)
-                or sky.dtype != np.float32 or weight.dtype != np.float32
+                or weight.shape != (rows, cols) or weight.dtype != np.float32
+                or (sky is not None and (sky.shape != (rows, cols) or sky.dtype != np.float32))
             ):
+                return None
+            if combined and 8 * rows * cols > 128 << 20:
                 return None
         if self.sky is None:
             program = self._program("crown_sky.comp")
@@ -379,25 +383,39 @@ class CanopyCompute:
         program["dims"].value = cols, rows
         program["pad"].value = pad
         program["inversePitch"].value = 1.0 / pitch
-        program["direct"].value = direction is not None
-        program["resolveLight"].value = receivers is not None
         with ExitStack() as batch:
+            self._buffer(batch, data=np.ascontiguousarray(height)).bind_to_storage_buffer(0)
+            # The 2×2 reduction emits four floats per pixel, exactly one
+            # scalar grid. On a cache miss append it after the diffuse grid.
+            result = self._buffer(batch, reserve=(8 if combined else 4) * rows * cols)
+            result.bind_to_storage_buffer(1)
+            if combined:
+                rays.bind_to_storage_buffer(2)
+                program["direct"].value = False
+                program["resolveLight"].value = False
+                program.run((cols + 15) // 16, (rows + 7) // 8)
+                self.ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+            program["direct"].value = direction is not None
+            program["resolveLight"].value = receivers is not None
             if direction is not None:
                 rays = self._buffer(batch, data=_sky_rays([direction]))
             if receivers is not None:
                 program["solarSlope"].value = slope
                 program["transmission"].value = (CANOPY_TRANSMISSION, 1 - CANOPY_TRANSMISSION)
                 program["heightScale"].value = CANOPY_LIGHT_HEIGHT_M
-                self._buffer(batch, data=np.ascontiguousarray(sky)).bind_to_storage_buffer(3)
+                program["lightOffset"].value = rows * cols if combined else 0
+                visibility = result if combined else self._buffer(batch, data=np.ascontiguousarray(sky))
+                visibility.bind_to_storage_buffer(3)
                 self._buffer(batch, data=np.ascontiguousarray(weight)).bind_to_storage_buffer(4)
             rays.bind_to_storage_buffer(2)
-            self._buffer(batch, data=np.ascontiguousarray(height)).bind_to_storage_buffer(0)
-            result = self._buffer(batch, reserve=4 * rows * cols)
-            result.bind_to_storage_buffer(1)
             shape = (rows, cols) if receivers is None else (rows // 2, cols // 2, 4)
             program.run((shape[1] + 15) // 16, (shape[0] + 7) // 8)
             self.ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
-            return np.frombuffer(result.read(), dtype=np.float32).reshape(shape)
+            field = np.frombuffer(result.read(), dtype=np.float32)
+            if combined:
+                split = rows * cols
+                return field[:split].reshape(rows, cols), field[split:].reshape(shape)
+            return field.reshape(shape)
 
     def root_zone(self, climate, phase, fields):
         """Keep monthly weather resident across terrain and vegetation batches."""

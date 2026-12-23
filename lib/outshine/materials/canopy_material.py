@@ -203,7 +203,7 @@ def _receiver_tiles(envelope, subdivisions, source, receiver_radius):
             yield np.s_[top + y0:top + y1, left + x0:left + x1], weight
 
 
-def _crown_sky(envelope, tile, pitch, source, key):
+def _crown_sky(envelope, tile, pitch, source, key, lighting):
     """Store the height halo for direct rays and diffuse visibility for receivers only."""
     subdivisions = ROOTED_SHADOW_SUBDIVISIONS
     halo = CANOPY_RAY_STEPS[-1] + 1
@@ -213,14 +213,25 @@ def _crown_sky(envelope, tile, pitch, source, key):
     padded = tuple(n + 2 * pad for n in shape)
     centre = np.s_[pad:padded[0] - pad, pad:padded[1] - pad]
 
+    light = None
+
     def build():
+        nonlocal light
         height = envelope.height_grid(
             slice(rows.start - halo, rows.stop + halo),
             slice(cols.start - halo, cols.stop + halo),
             subdivisions,
         )
         kernel = crown_sky_kernel.get()
-        sky = None if kernel is None else kernel(height, pad, pitch)
+        sky = None
+        if lighting is not None:
+            # Only the sky enters the cache. The direct result belongs to this beam.
+            direction, weight, slope = lighting
+            fields = kernel(height, pad, pitch, direction, receivers=(None, weight, slope))
+            if fields is not None:
+                sky, light = fields
+        if sky is None and kernel is not None:
+            sky = kernel(height, pad, pitch)
         if sky is None:
             horizon = partial(rooted_crown_horizon, height, centre, pitch)
             sky = _sky_visibility(height[centre], horizon)
@@ -228,7 +239,7 @@ def _crown_sky(envelope, tile, pitch, source, key):
 
     split = padded[0] * padded[1]
     field = cached_cover(source, (key, tile), (), (split + shape[0] * shape[1],), np.float32, build)
-    return field[:split].reshape(padded), centre, field[split:].reshape(shape)
+    return field[:split].reshape(padded), centre, field[split:].reshape(shape), light
 
 
 def _receiver_mean(values, *, rgba_dtype=None):
@@ -274,7 +285,7 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
     floor = np.zeros_like(result) if shadows is not None else None
     kernel = crown_sky_kernel.get()
     horizontal = np.linalg.norm(beam[:2])
-    direction = None
+    direction = slope = None
     if kernel is not None and horizontal > 1e-6 and beam[2] > 0:
         slope = beam[2] / horizontal
         # The fused shader accumulates channels at the promoted solar precision.
@@ -285,14 +296,13 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
         col, right = tile[1].start, tile[1].stop
         if shadows is not None:
             shadows.write(floor[tile], weight, envelope.transform[:2], col, row)
-        height, centre, sky = _crown_sky(envelope, tile, pitch, source, key)
-        if direction is not None:
-            light = kernel(
-                height, centre[0].start, pitch, direction, receivers=(sky, weight, slope),
-            )
-            if light is not None:
-                result[tile] = light
-                continue
+        lighting = None if direction is None else (direction, weight, slope)
+        height, centre, sky, light = _crown_sky(envelope, tile, pitch, source, key, lighting)
+        if lighting is not None and light is None:
+            light = kernel(height, centre[0].start, pitch, direction, receivers=(sky, weight, slope))
+        if light is not None:
+            result[tile] = light
+            continue
         horizon = partial(_solar_horizon, height, centre, pitch)
         sun = _sun_visibility(height[centre], beam, horizon)
         channels = sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight
