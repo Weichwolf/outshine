@@ -3005,7 +3005,6 @@ def diffuse_transfer(
             buffers.record_steps(inputs[0]).color_attachments[1].use(BOUNCE_STEPS_UNIT)
         program["forward"].value = tuple(forward)
         buffer = buffers.bounce(slot, inputs[0].size)
-        buffer.use()
         program["right"].value = tuple(np.asarray(right) * magnification)
         program["up"].value = tuple(np.asarray(up) * magnification)
         program["surroundScale"].value = scale / magnification
@@ -3014,6 +3013,8 @@ def diffuse_transfer(
             texture.use(unit)
         if interleave and slot == "first":
             buffers.record_steps(buffer.color_attachments[0]).use()
+        else:
+            buffer.use()
         quad.render(vertices=3)
         if supplement is not None:
             buffer.use()
