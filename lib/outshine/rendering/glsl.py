@@ -1287,6 +1287,7 @@ class ShadowTiles:
         step = 2. / SHADOW_CELLS
         padded = tiles["regionalShadowTile"][2] > REGIONAL_SHADOW_RESOLUTION
         windows = tiles.copy()
+        returning = np.array_equal(eye, self.eye)
         changed = []
         for uniform, tile, sample in passes:
             anchor = self.anchors[tile]
@@ -1308,9 +1309,22 @@ class ShadowTiles:
                 centre = -axes @ self.eye + pitch * np.rint((axes @ (self.eye - eye)) / pitch)
                 sample[2, 3] = centre[2]
                 matrix, windows[tile] = self.capture(sample, tile, tiles[tile], centre[:2])
-            if not np.array_equal(self.valid.get(tile), matrix):
-                changed.append((uniform, tile, matrix))
-                self.valid.pop(tile, None)
+            old = self.valid.get(tile)
+            if np.array_equal(old, matrix):
+                continue
+            # The padding for turns can also absorb travel. Only shift whole
+            # texels on the same light plane, with the full filter window
+            # inside this tile. Restore the original capture on return.
+            if padded and not returning and old is not None and np.array_equal(old[2], matrix[2]):
+                x, y, side = tiles[tile]
+                u, v, base = windows[tile]
+                dx, dy = np.rint((old[:2, 3] - matrix[:2, 3]) * (side / 2)).astype(int)
+                u, v = u + int(dx), v + int(dy)
+                if x <= u <= x + side - base and y <= v <= y + side - base:
+                    windows[tile] = u, v, base
+                    continue
+            changed.append((uniform, tile, matrix))
+            self.valid.pop(tile, None)
         self.updated = tuple(tile for _, tile, _ in changed)
         clear_sun_tiles(self.target, {tile: tiles[tile] for tile in self.updated})
         return changed, windows

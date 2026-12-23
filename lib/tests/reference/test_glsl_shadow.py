@@ -1553,7 +1553,7 @@ void main() {
                     raster[:, 3] += np.array([x, y]) + side / 2
                     np.testing.assert_allclose(pixel, raster, atol=1e-10, rtol=0.)
 
-    def test_near_window_tracks_texels_across_both_edges_of_a_travel_cell(self):
+    def test_near_window_reuses_padding_up_to_both_atlas_edges(self):
         from unittest.mock import MagicMock
 
         from outshine.rendering import glsl
@@ -1565,7 +1565,7 @@ void main() {
         retained = glsl.ShadowTiles(world, sun, MagicMock())
         name = "nearShadowTile"
         texel = glsl.NEAR_SHADOW_WIDTH / glsl.NEAR_SHADOW_RESOLUTION
-        half = .5 * glsl.NEAR_SHADOW_WIDTH / glsl.NEAR_SHADOW_CELLS
+        margin = (tiles[name][2] - glsl.NEAR_SHADOW_RESOLUTION) * texel / 2 - glsl.NEAR_SHADOW_OFFSET
 
         def move(east):
             world.eye = origin + [east, 0., 0.]
@@ -1580,12 +1580,27 @@ void main() {
         self.assertFalse(retained.updated)
         for sign in (-1, 1):
             world.look = np.array([float(sign), 0., 0.])
-            move(sign * (half - texel))
+            u, _, size = move(sign * margin)
+            x, _, side = tiles[name]
+            self.assertEqual(u, x if sign < 0 else x + side - size)
             self.assertNotIn(name, retained.updated)
-            move(sign * (half + texel))
+            move(sign * (margin + texel))
             self.assertEqual(retained.updated, (name,))
             move(0.)
             np.testing.assert_array_equal(retained.valid[name], depth)
+
+        # Walking backwards leaves enough space until the camera turns.
+        world.look = np.array([-1., 0., 0.])
+        move(6.)
+        self.assertFalse(retained.updated)
+        world.look = -world.look
+        move(6.)
+        self.assertIn(name, retained.updated)
+        move(6.)
+        self.assertFalse(retained.updated)
+        world.eye = origin + [6., 0., 12.]
+        retained.select(glsl.shadow_passes(world, sun), tiles, world.eye)
+        self.assertEqual(set(retained.updated), {name, "localShadowTile", "midShadowTile"})
 
     def test_sun_clear_preserves_sky_depth_in_the_shared_atlas(self):
         try:
