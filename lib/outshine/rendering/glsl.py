@@ -345,7 +345,10 @@ def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
-        return f"const int skySamples = {columns * rows};\n" + src
+        return (
+            f"const int skySamples = {columns * rows};\n"
+            f"const int skyWindowSize = {SKYLIGHT_TILE};\n" + src
+        )
     if path.name == "reference.frag":
         version = "#version 410 core\n"
         waves = (
