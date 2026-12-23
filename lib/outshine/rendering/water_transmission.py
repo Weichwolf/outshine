@@ -477,11 +477,22 @@ class TransmissionPlants:
         return self.groups[key]
 
 
-def _near_rows(eye, bed, reach):
+def _bed_ranges(eye, bed):
     vertices, faces = bed
-    near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - eye[:2], axis=1)
     # A triangle that straddles the optical falloff needs its original neighbours.
-    return np.flatnonzero(near < reach + 9)
+    return np.linalg.norm(vertices[faces, :2].mean(axis=1) - eye[:2], axis=1) - 9
+
+
+def _near_rows(eye, bed, reach):
+    return np.flatnonzero(_bed_ranges(eye, bed) < reach)
+
+
+def _travel_patch(ranges, reach, budget):
+    """Keep source order and bound travel by the nearest omitted parent."""
+    if len(ranges) <= budget:
+        return slice(None), np.inf
+    limit = np.partition(ranges, budget)[budget]
+    return ranges < limit, limit - reach
 
 
 def _near_bed(eye, bed, reach):
@@ -866,12 +877,11 @@ class TransmissionGeometry:
         # capture sample. Larger patches retain directional source culling.
         self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
 
-    # Reserve two metres beyond the initial selection to cover short walks.
-    margin = 2.
-
     def patch(self, body, eye):
-        if self.eye is not None and np.linalg.norm(eye[:2] - self.eye[:2]) < self.margin - 1e-6:
-            return self.patches.get(id(body))
+        if id(body) in self.patches:
+            patch, margin = self.patches[id(body)]
+            if np.linalg.norm(eye[:2] - self.eye[:2]) < margin - 1e-6:
+                return patch
         return None
 
     def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack, *, project_on_gpu=False):
@@ -884,18 +894,27 @@ class TransmissionGeometry:
             return None
         key = id(body)
         if key not in self.beds:
-            close = _near_bed(world.eye, bed, reach)
+            ranges = _bed_ranges(world.eye, bed)
+            close = bed[1][ranges < reach]
             prepared = None
             if len(close) and 64 * len(close) <= self.remaining:
                 name, blend = world.aquatic.bed_material(bed[0])
                 # A blend seam can change ownership when the first source
                 # face disappears. Preserve per-view refinement in that case.
-                parents = _near_bed(world.eye, bed, reach + self.margin) if blend is None else None
+                margin = 2.
+                gpu = project_on_gpu and blend is None and bed_appearance(name, level, False) is not None
+                parents = bed[1][ranges < reach + margin] if blend is None else None
                 if parents is not None and 64 * len(parents) <= self.remaining:
+                    if gpu:
+                        # Spend at most a quarter of the local face count on
+                        # extra travel, preserving the previous minimum halo.
+                        budget = min(self.remaining // 64, max(len(parents), 5 * len(close) // 4))
+                        rows, margin = _travel_patch(ranges, reach, budget)
+                        parents = bed[1][rows]
                     patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
-                    self.patches[key] = patch
+                    self.patches[key] = patch, margin
                     self.remaining -= patch.children.size // 3
-                    if project_on_gpu and bed_appearance(name, level, False) is not None:
+                    if gpu:
                         self.beds[key] = patch
                         return patch
                     name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
