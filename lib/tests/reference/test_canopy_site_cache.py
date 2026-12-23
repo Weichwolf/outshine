@@ -250,6 +250,9 @@ class CanopySiteCacheTest(unittest.TestCase):
                 self.assertEqual(draw.call_count, 1)
                 sample_ground_field(habitat, xy[::-1])
                 self.assertEqual(draw.call_count, 2)
+                for light in (0.4, 0.4, 0.8):
+                    sample_ground_field(habitat, xy, openness=np.full(len(xy), light))
+                self.assertEqual(draw.call_count, 4)
             for expected, built, loaded in zip(sample, first, second, strict=True):
                 if expected is None:
                     self.assertIsNone(built)

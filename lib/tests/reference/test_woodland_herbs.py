@@ -51,15 +51,21 @@ class WoodlandHerbTest(unittest.TestCase):
                         edges = np.concatenate([reduced[:, [i, (i + 1) % 3]] for i in range(3)])
                         self.assertCountEqual(map(tuple, edges), map(tuple, edges[:, ::-1]))
 
-    def test_regional_recipe_fades_into_generic_cover_and_favours_sorrel_in_shade(self):
-        latitude = np.full(4, 52.0)
-        longitude = np.array([22.0, 37.0, 41.8, 42.2])
-        earth = ecef(latitude, longitude, 0)
-        shaded = woodland_herb_mixture(earth, latitude, longitude, np.full(4, .25), 18)
-        open_edge = woodland_herb_mixture(earth, latitude, longitude, np.full(4, .65), 18)
-        np.testing.assert_allclose(shaded.sum(axis=1), 1)
-        self.assertTrue(np.all(np.diff(shaded[:, 0]) > 0))
-        self.assertGreater(shaded[0, 2], open_edge[0, 2])
-        np.testing.assert_array_equal(shaded[-1], [1.0, 0.0, 0.0])
-        longitude = np.full(4, -123.0)
-        self.assertIsNone(woodland_herb_mixture(ecef(latitude, longitude, 0), latitude, longitude, .4, 18))
+    def test_temperate_herbs_follow_root_water_and_summer_warmth(self):
+        earth = ecef(np.zeros(7), np.zeros(7), 0)
+        warmth = np.array([5., 9., 16., 21., 27., 31., 16.])
+        growth = np.array([1., 1., 1., .5, 1., 1., 0.])
+        mix = woodland_herb_mixture(earth, warmth, growth, .35, 18)
+        np.testing.assert_allclose(mix.sum(axis=1), 1)
+        np.testing.assert_allclose(mix[:, 0], [1., .61, .22, .61, .61, 1., 1.])
+        self.assertIsNone(woodland_herb_mixture(earth, warmth, growth * 0, .35, 18))
+
+    def test_equal_habitats_share_named_cover_across_hemispheres(self):
+        earth = ecef(np.array([52., -52., 20., -20.]), np.array([22., -123., 98., 160.]), 0)
+        warmth, growth = np.full(4, 18.), np.ones(4)
+        shaded = woodland_herb_mixture(earth, warmth, growth, .25, 18)
+        open_edge = woodland_herb_mixture(earth, warmth, growth, .65, 18)
+        np.testing.assert_allclose(shaded[:, 1:].sum(axis=1), .78)
+        np.testing.assert_allclose(open_edge[:, 0], shaded[:, 0])
+        self.assertTrue(np.all(shaded[:, 2] >= open_edge[:, 2]))
+        self.assertGreater(shaded[:, 2].mean(), open_edge[:, 2].mean())

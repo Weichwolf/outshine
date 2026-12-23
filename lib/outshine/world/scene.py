@@ -2097,6 +2097,7 @@ class SceneView:
         return self._rendered_surface_data[1]
 
     def take_surface_draws(self, *, deferred_floor=None, deferred_tracks=None):
+        """Finish generation now and release each mesh as the renderer consumes it."""
         if (deferred_floor is not None or deferred_tracks is not None) and "_rendered_surface_data" not in vars(self):
             crown_sites = []
             draws = deque(self.surface_draws(
@@ -2106,8 +2107,7 @@ class SceneView:
         else:
             draws, self.rendered_crown_sites = self._rendered_surface_data
             del self._rendered_surface_data
-        while draws:
-            yield draws.popleft()
+        return (draws.popleft() for _ in range(len(draws)))
 
     @cached_property
     def wheel_polish(self):

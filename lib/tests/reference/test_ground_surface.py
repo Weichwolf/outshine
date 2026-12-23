@@ -378,8 +378,9 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertIs(scene.rendered_crown_sites, crown_sites)
         self.assertEqual(len(builds), 1)
-        self.assertEqual(len(list(scene.take_surface_draws())), 3)
+        next_draws = scene.take_surface_draws()
         self.assertEqual(len(builds), 2)
+        self.assertEqual(len(list(next_draws)), 3)
 
     def test_segment_contacts_keep_boundary_hits_winding_and_face_order(self):
         x, y = np.indices((97, 89)).reshape(2, -1)

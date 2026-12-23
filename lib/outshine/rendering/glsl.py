@@ -3493,9 +3493,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     deferred_floor = {}
     deferred_tracks, tracks = {}, {}
     finish_stage("sky_and_programs")
-    for n, v, f, blend, rain, normals in world.take_surface_draws(
+    surfaces = world.take_surface_draws(
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
-    ):
+    )
+    finish_stage("surface_meshes")
+    for n, v, f, blend, rain, normals in surfaces:
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
             panes.append((v, f))
         draws.append(
@@ -3513,7 +3515,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
-    finish_stage("surface_meshes_and_upload")
+    finish_stage("surface_upload")
     view_parts = {}
     probe_plants = {}
     for name, vertices, faces, placements in world.understory_batches():

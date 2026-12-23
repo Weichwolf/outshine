@@ -268,7 +268,7 @@ DETAIL_SCALES = {
     WOODLAND_RELIEF: (WOODLAND_RELIEF_SPAN_M, WOODLAND_RELIEF_SPAN_M, 1.0),
     CANOPY_DETAIL: (CANOPY_TILE_M, CANOPY_MACRO_M, CANOPY_HEIGHT_M),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
-    MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
+    MEADOW_DETAIL: (MEADOW_TILE_M, 64.0, HEIGHT_SPAN_M),
     **dict.fromkeys(
         ("soil", "sandy clay loam", "compacted", "compacted road"),
         (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
@@ -1890,6 +1890,6 @@ def _bake_detail(name):
 def sward_tint():
     """Centre the mip-filtered canopy tint around its mean reflectance."""
     pixels = ground_detail(MEADOW_DETAIL)
-    fine_gain, broad_gain = 2.5, 0.52
+    fine_gain, broad_gain = 2.5, 0.80
     centre = fine_gain * pixels[..., 0].mean() + broad_gain * pixels[..., 3].mean()
     return fine_gain, -float(centre), broad_gain

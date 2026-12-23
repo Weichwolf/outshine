@@ -118,6 +118,9 @@ def bake_meadow(rng, size, fine, patches):
     tint += 0.34 * (height - height.mean())
     roughness = 0.93 - 0.065 * coverage + 0.015 * patches
     relief = 0.0050 * gaussian_filter(height, 0.8, mode="wrap") + 0.00028 * fine
-    # Keep tuft-scale gaps after the fine blade silhouettes filter away.
-    macro = np.clip(0.5 + 0.17 * patches + 0.54 * (coverage - shelter), 0, 1)
+    # At stand scale vary the density of groups, keeping individual blade
+    # silhouettes in the fine map at their original physical size.
+    groups = gaussian_filter(coverage, 1.5, mode="wrap")
+    density = 0.54 * (shelter - shelter.mean()) + 0.25 * (groups - shelter)
+    macro = np.clip(0.5 + 0.17 * patches + density, 0, 1)
     return tint, roughness, relief, macro
