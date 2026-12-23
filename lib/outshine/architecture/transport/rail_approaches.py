@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -82,8 +83,9 @@ class BallastShoulder:
     def running_axes(self):
         return self.surface.bed.running_axes
 
-    @property
+    @cached_property
     def breaks(self):
+        # Several banks along either side share this fitted ballast mesh.
         return self.surface.bed.breaks
 
     @property
