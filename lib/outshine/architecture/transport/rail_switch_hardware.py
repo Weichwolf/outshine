@@ -249,6 +249,7 @@ def drape_section(triangles, index, outline, low, high):
         return points, faces
     edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
     rim = outline.boundary
+    shapely.prepare(rim)
     xy = edges[:, :, :2]
     hit = shapely.dwithin(rim, shapely.points(xy.mean(axis=1)), 2 * GRID_M)
     on_rim = shapely.dwithin(rim, shapely.points(xy[hit]), 2 * GRID_M)

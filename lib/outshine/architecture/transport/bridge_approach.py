@@ -121,10 +121,13 @@ def earthwork_meshes(
     yield material, top, faces
     edges = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
     mid = top[edges, :2].mean(axis=1)
-    rim = shapely.dwithin(shapely.points(mid), earthwork.retaining_edge, 2e-6)
+    boundary = earthwork.retaining_edge
+    shapely.prepare(boundary)
+    rim = shapely.dwithin(boundary, shapely.points(mid), 2e-6)
     edges = edges[rim]
     if rim_height is not None and len(edges):
-        ground[:, 2] = rim_height(ground)
+        vertices = np.unique(edges)
+        ground[vertices, 2] = rim_height(ground[vertices])
     tread, crest = top[edges], ground[edges]
     if shared_rims and len(edges):
         centres = shapely.points(mid[rim])

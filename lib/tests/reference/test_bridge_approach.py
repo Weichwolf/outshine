@@ -239,6 +239,28 @@ class BridgeApproachTest(unittest.TestCase):
         self.assertEqual(actual.footprint, expected.footprint)
         self.assertEqual(actual.retaining_edge, expected.retaining_edge)
 
+    def test_wall_samples_only_distinct_retained_endpoints(self):
+        ground = np.array([[0.0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 1, 0]])
+        faces = np.array([[0, 1, 3], [1, 2, 3]])
+        cut = SimpleNamespace(
+            retaining_edge=shapely.LineString([(0, 1e-6), (2, 1e-6)]),
+            heights=lambda points: points[:, 2] + 4,
+        )
+        samples = []
+
+        def rim_height(points):
+            samples.extend(points[:, 0])
+            return points[:, 0] + 1
+
+        sections = []
+        top, wall = earthwork_meshes(
+            ground, faces, cut, "ground", rim_height, wall_sections=sections
+        )
+        self.assertCountEqual(samples, [0, 1, 2])
+        np.testing.assert_array_equal(top[1][:, 2], [4, 4, 4, 4])
+        np.testing.assert_array_equal(sections[0][1][:, :, 2], [[1, 2], [2, 3]])
+        np.testing.assert_array_equal(wall[1][:, 2], [4, 4, 2, 1, 4, 4, 3, 2])
+
     def test_bank_cut_builds_wall_at_deck_edge_and_leaves_tile_seam_open(self):
         extent = box(0, 0, 2, 2)
         deck = box(0, 0.5, 4, 1.5)

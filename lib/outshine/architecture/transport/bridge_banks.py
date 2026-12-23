@@ -591,7 +591,8 @@ def bank_rim(ground, slopes):
     heights = ground[:, 2].copy()
     points = shapely.points(ground[:, :2])
     for slope in slopes:
-        hit = shapely.dwithin(points, slope.contact, 2e-6)
+        shapely.prepare(slope.contact)
+        hit = shapely.dwithin(slope.contact, points, 2e-6)
         if hit.any():
             if slope.surface is None:
                 heights[hit] = slope.heights(ground[hit])
