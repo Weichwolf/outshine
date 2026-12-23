@@ -193,6 +193,7 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
 
     def query(
         boxes=None, *ends, faces=False, all_faces=False, triangles=None, reach=0., unique_edge=False, edge_owners=None,
+        snap_scale=0.,
     ):
         # Without external queries the resident segments are both operands.
         self_pairs = boxes is None
@@ -202,6 +203,7 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
             return None
         if points and (boxes.shape != (points, 2) or triangles is not None):
             return None
+        shader["snapScale"].value = snap_scale
         shader["reach"].value = reach
         faces = faces or all_faces
         shader["faces"].value = faces
@@ -247,7 +249,11 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         if failed:
             return None
         data = matches.read(8 * int(count)) if count else b""
-        return np.frombuffer(data, dtype="u4").reshape(-1, 2).T
+        pairs = np.frombuffer(data, dtype="u4").reshape(-1, 2).T
+        if snap_scale:
+            rows, ids = pairs
+            return rows & 0x7fffffff, ids, rows >= 0x80000000
+        return pairs
 
     return query
 

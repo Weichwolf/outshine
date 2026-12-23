@@ -465,9 +465,9 @@ class SegmentComputeTest(unittest.TestCase):
             @contextmanager
             def limited(segments):
                 with build(segments) as search:
-                    def query(*args):
+                    def query(*args, **kwargs):
                         calls.append(len(args))
-                        return search(*args) if args else None
+                        return search(*args, **kwargs) if args else None
 
                     yield query
 
@@ -609,6 +609,26 @@ class SegmentComputeTest(unittest.TestCase):
             rows, hits = search(segments[::-1].copy())
             pairs = hits < 2
             np.testing.assert_array_equal(np.sort(2 * rows[pairs] + hits[pairs]), [0, 3])
+
+    def test_snap_centres_certify_only_strict_hits_and_exclude_own_ends(self):
+        ctx = self.context()
+        with self.compute(ctx):
+            for origin in (0., -8e9):
+                # A crossing, two opposite corner tangencies, an edge just
+                # beyond the square and a segment incident to this pixel.
+                edges = np.array([
+                    [-2., -2., 2., 2.], [-2., 1., 1., -2.], [-2., -1., 1., 2.],
+                    [-2., .500001, 2., .500001], [0., 0., 1., 1.],
+                ])
+                pixels = np.full((1, 2), origin)
+                with segment_grid.get()((edges + origin) / 1e6) as search:
+                    rows, ids, pending = search(
+                        pixels, np.array([1, 1, 1, 1, 0]), np.full(5, 2), snap_scale=1e6,
+                    )
+                    np.testing.assert_array_equal(rows, 0)
+                    np.testing.assert_array_equal(ids[~pending], [0])
+                    np.testing.assert_array_equal(np.sort(ids[pending]), [1, 2, 3])
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_snap_box_uses_extreme_corners_for_both_segment_slopes(self):
         boxes = np.array([[2., 2.9, 3., 3.9], [2., 3., 3., 4.], [2., 3.1, 3., 4.1]])

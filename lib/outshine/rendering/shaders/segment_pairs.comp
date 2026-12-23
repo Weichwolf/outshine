@@ -10,7 +10,7 @@ layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint block
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
 uniform dvec2 origin, scale;
-uniform double reach;
+uniform double reach, snapScale;
 uniform int side, laneShift;
 uniform bool build, contacts, faces, allFaces, indexed, parents;
 uniform bool selfPairs, uniqueEdge, ownerOnly;
@@ -44,6 +44,20 @@ bool separated(dvec4 line, dvec4 edge, bool square) {
         }
     } else if (sideOf(a, b, p, tol) * sideOf(a, b, q, tol) > 0) return true;
     return sideOf(p, q, a, tol) * sideOf(p, q, b, tol) > 0;
+}
+
+// A strict interior hit needs no CPU corner test. Keep the error band
+// wider than the snap-rounding tie tolerance, including distant pixels.
+bool insidePixel(dvec2 pixel, dvec4 edge) {
+    precise dvec2 a = edge.xy * snapScale - pixel;
+    precise dvec2 b = edge.zw * snapScale - pixel;
+    precise dvec2 d = b - a;
+    precise dvec2 terms = d * a.yx;
+    precise double radius = 0.5LF * (abs(d.x) + abs(d.y));
+    precise double error = 2.842170943040401e-14LF * (abs(terms.x) + abs(terms.y) +
+        (1.0LF + abs(pixel.x) + abs(pixel.y)) * radius);
+    return abs(terms.x - terms.y) + error < radius &&
+        all(lessThan(min(a, b), dvec2(0.5LF))) && all(greaterThan(max(a, b), dvec2(-0.5LF)));
 }
 
 int contact(dvec2 a, dvec2 b, dvec2 c, dvec2 p, dvec2 q) {
@@ -118,7 +132,8 @@ void main() {
     int size = indexed ? indices.length() : queries.length();
     uint stride = parents ? 3u : 2u;
     bool distances = !build && reach > 0.0LF;
-    int widthPerQuery = distances ? 1 : (faces ? 3 : 2);
+    bool snap = !build && snapScale > 0.0LF;
+    int widthPerQuery = (distances || snap) ? 1 : (faces ? 3 : 2);
     if (row >= (build ? uint(vertices.length()) / stride : uint(size / widthPerQuery))) return;
     uint first = row * (faces ? 3u : 2u);
     double best = packDouble2x32(uvec2(0u, 0x7ff00000u));
@@ -127,6 +142,7 @@ void main() {
     uint winner = 0xffffffffu;
     dvec4 line;
     if (build) line = dvec4(vertices[row * stride], vertices[row * stride + 1u]);
+    else if (snap) line = dvec4(queries[row] - 0.50001LF, queries[row] + 0.50001LF) / snapScale;
     else if (distances) {
         // Expand the search box outwards at the reach limit.
         double radius = reach + reach * 1.4210854715202004e-14LF;
@@ -216,7 +232,10 @@ void main() {
                 atomicOr(overflow, 1u);
                 return;
             }
-            matches[index] = uvec2(row, found ? 0xffffffffu : item.x);
+            // The high bit marks a snap contact for CPU verification.
+            uint id = row;
+            if (snap && !insidePixel(queries[row], other)) id |= 0x80000000u;
+            matches[index] = uvec2(id, found ? 0xffffffffu : item.x);
             if (found) return;
         }
     }
