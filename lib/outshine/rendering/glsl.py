@@ -2921,12 +2921,20 @@ def reverse_projection(matrix, eye):
 
 @dataclass(frozen=True, slots=True)
 class _RearProbe:
-    """One previous frame of light returning from behind the camera."""
+    """Rear diffuse light anchored to the eye that captured it."""
 
     eye: np.ndarray
     projection: np.ndarray
     support: str | None
     fields: tuple
+
+    @classmethod
+    def acquire(cls, previous, world, projection, origin, capture):
+        # Keep the original eye through every reuse. Advancing it with
+        # the viewer would allow an unlimited chain of short steps.
+        if previous is not None and previous.matches(world.eye, projection, world.support, origin):
+            return previous
+        return cls(world.eye.copy(), projection, world.support, capture())
 
     def matches(self, eye, projection, support, origin):
         if support != self.support or not np.array_equal(projection[:, :3], self.projection[:, :3]):
@@ -3982,8 +3990,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
-        # Consume history even when the new frame has no rear pass. Only
-        # a fresh capture can seed the following frame.
+        # A skipped or ineligible rear pass invalidates the capture.
         previous_rear, rear_probe = rear_probe, None
         start = perf_counter()
         cpu_start = thread_time()
@@ -4148,17 +4155,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 extent = tuple(side // 4 for side in target.size)
                 surroundings = buffers.surroundings("wide", extent, wide, partial(draw_opaque, wide_probe=True))
                 if rear_view is not None:
-                    eligible = rotating and not portal_weight and not world.spotlights
-                    reuse_rear = (
-                        eligible and previous_rear is not None and reuse_sky and not direct_tiles.updated
-                        and previous_rear.matches(world.eye, rear_view, world.support, origin_eye)
-                    )
-                    if reuse_rear:
-                        rear = previous_rear.fields
+                    capture_rear = partial(buffers.surroundings, "rear", extent, rear_view, draw_opaque)
+                    if rotating and not portal_weight and not world.spotlights:
+                        if not reuse_sky or direct_tiles.updated:
+                            previous_rear = None
+                        rear_probe = _RearProbe.acquire(previous_rear, world, rear_view, origin_eye, capture_rear)
+                        reuse_rear = rear_probe is previous_rear
+                        rear = rear_probe.fields
                     else:
-                        rear = buffers.surroundings("rear", extent, rear_view, draw_opaque)
-                        if eligible:
-                            rear_probe = _RearProbe(world.eye.copy(), rear_view, world.support, rear)
+                        rear = capture_rear()
                 floor_probe = capture_portal(
                     buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
                 )

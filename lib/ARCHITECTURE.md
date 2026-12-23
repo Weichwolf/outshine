@@ -869,6 +869,13 @@ material. Use the original placements and refit culling bounds. Keep
 ground-fitted stems and individually pruned meshes separate. The camera,
 reflections and shadow passes keep their own geometry.
 
+Keep rear diffuse light and normals anchored to their capture position
+through resident steps within 8 cm in 3D. Require unchanged orientation,
+projection, support and shadow maps. Refresh on return to the starting eye
+if the capture came from another position. Skipping the rear pass, using
+a portal or enabling spotlights invalidates this history. The forward
+light capture and the primary camera follow every step.
+
 For resident colour passes, keep template instances and bounding spheres
 on the GPU when compute, multi-draw indirect and base instances are
 available. Each view tests the four side planes of its own projection.
