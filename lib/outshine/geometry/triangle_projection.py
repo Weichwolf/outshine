@@ -116,8 +116,9 @@ def _cut_triangles(cells):
     kernel = triangle_kernel.get()
     if kernel is None or not 128 <= len(cells) <= 1 << 19:
         return _cell_triangles(cells)
+    # Closed rings include one repeated point beyond the shader's 5–16 corners.
     size = shapely.get_num_coordinates(cells)
-    rows = np.flatnonzero((size >= 6) & (size <= 13) & (shapely.get_num_interior_rings(cells) == 0))
+    rows = np.flatnonzero((size >= 6) & (size <= 17) & (shapely.get_num_interior_rings(cells) == 0))
     if len(rows) < 128:
         return _cell_triangles(cells)
     points = shapely.get_coordinates(cells[rows])

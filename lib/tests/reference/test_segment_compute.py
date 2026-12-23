@@ -101,7 +101,7 @@ class SegmentComputeTest(unittest.TestCase):
         ctx = self.context()
         rng = np.random.default_rng(715)
         groups = []
-        for count in range(5, 13):
+        for count in range(5, 17):
             angle = -np.arange(count) * (2 * np.pi / count)
             directions = np.column_stack((np.cos(angle), np.sin(angle)))
             rings = directions * rng.uniform(.25, 2., (67, count, 1))
@@ -120,8 +120,15 @@ class SegmentComputeTest(unittest.TestCase):
             offsets = np.r_[0, shapely.get_num_coordinates(cells[:-3]).cumsum(dtype=np.int32)]
             corners = kernel(shapely.get_coordinates(cells[:-3]), offsets)
             self.assertTrue((corners >= 0).all())
+            # The first oversized ring must defer before indexing local arrays.
+            angle = -np.arange(18) * (2 * np.pi / 17)
+            large = np.column_stack((np.cos(angle), np.sin(angle))) * rng.uniform(.5, 1., (18, 1))
+            large[-1] = large[0]
+            self.assertEqual(kernel(large, np.array([0, len(large)], dtype="i4"))[0, 0], -1)
             tie = shapely.get_coordinates(cells[-3])
             self.assertEqual(kernel(tie, np.array([0, len(tie)], dtype="i4"))[0, 0], -1)
+            with patch("outshine.geometry.triangle_projection._cell_triangles", side_effect=AssertionError):
+                _cut_triangles(cells[:-3])
             actual = _cut_triangles(cells)
         for result, reference in zip(actual, expected, strict=True):
             np.testing.assert_array_equal(result, reference, strict=True)
