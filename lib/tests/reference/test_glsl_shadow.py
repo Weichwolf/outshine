@@ -989,6 +989,58 @@ void main() {
                     np.testing.assert_array_equal(rows, batch.placements[batch.placements[:, 0] == x])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_probe_and_camera_only_write_commands_for_their_own_meshes(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as stack:
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nvoid main() {}",
+            )
+            stack.callback(program.release)
+
+            def batch(n):
+                sites = np.tile([0., 0., 0., 0., 1.], (n, 1))
+                mesh = glsl.upload(
+                    ctx, program, "foliage", [(0, 0, 0), (.7, 0, 0), (.3, .6, 0)], [(0, 1, 2)], sites,
+                )
+                stack.callback(mesh.release)
+                return mesh
+
+            def vao(mesh, stream):
+                return glsl.surface_vao(ctx, program, mesh.points, mesh.indices, stream, mesh.attributes)
+
+            common, camera, probe = batch(7), batch(257), batch(129)
+            selector = glsl.ViewInstances(
+                ctx, stack, [common, camera, probe], vao, substitutes={id(camera): probe},
+            )
+            if not selector.jobs:
+                self.skipTest("No compute or indirect draw support")
+            for light in (False, True, False):
+                active, idle = (probe, camera) if light else (camera, probe)
+                selector.commands.clear()
+                list(glsl.view_batches(
+                    ctx, program, [common, active], np.eye(4), indirect=selector,
+                    probe_size=(480, 270) if light else None,
+                ))
+                if not light:
+                    selector.refine_depth()
+                selector.finish()
+                ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                commands = np.frombuffer(selector.commands.read(), "u4").reshape(-1, 5)
+                for mesh in (common, active, idle):
+                    _, first, count = selector.jobs[id(mesh)]
+                    rows = commands[first:first + count]
+                    if mesh is idle:
+                        np.testing.assert_array_equal(rows, 0)
+                    else:
+                        self.assertEqual(rows[:, 1].sum(), len(mesh.placements))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_view_parts_preserve_instance_order_across_group_and_template_boundaries(self):
         from outshine.rendering import glsl
         from outshine.rendering.view_instances import PART_CORNERS
@@ -1103,8 +1155,8 @@ void main() {
                 stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
                 np.testing.assert_array_equal(stream[:count], sites[kept])
 
-            def check_selection(kept):
-                list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
+            def check_selection(kept, *, mask=None):
+                list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth, mask=mask))
                 check_stream(kept)
 
             # Additional occluders fill the left opening after the initial
@@ -1125,6 +1177,22 @@ void main() {
             for y, kept in ((0, [2, 3]), (65, [0, 2, 3]), (0, [2, 3])):
                 ctx.viewport = (0, y, 97, 65)
                 check_selection(kept)
+
+            # The left box reaches column 7 of the 32-column water mask.
+            # With three cells of wave padding, column 4 still contributes.
+            # Keep the centre occluded to exercise the full footprint test.
+            ctx.viewport = (0, 0, 97, 65)
+            target.clear(depth=1.)
+            target.clear(depth=0., viewport=(0, 32, 97, 1))
+            coverage = ctx.buffer(reserve=18 * 4)
+            stack.callback(coverage.release)
+            mask = SimpleNamespace(rows=coverage, pad=(3, 2))
+            for column, kept in ((4, [0, 3]), (3, [3]), (27, [1, 3]), (4, [0, 3])):
+                rows = np.zeros(18, "u4")
+                rows[9] = 1 << column
+                coverage.write(rows)
+                check_selection(kept, mask=mask)
+            check_selection([0, 1, 2, 3, 5])
 
             # X and W share the depth term. The central box at z=.77
             # projects entirely between columns 72 and 73 despite its

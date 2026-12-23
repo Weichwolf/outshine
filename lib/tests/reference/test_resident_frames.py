@@ -390,7 +390,7 @@ class ResidentFramesTest(unittest.TestCase):
             ("camera_colour", "start", 2), ("camera_colour", "end", 4),
         ])
         select.assert_called_once_with(
-            ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment, probe_size=None,
+            ctx, program, (), None, indirect=indirect, depth=prepass.depth_attachment, probe_size=None, mask=None,
         )
         self.assertEqual(history, [(1, False)] * 2 + [(0, True)] * 2)
         self.assertFalse(program["rejectHidden"].value)
