@@ -487,6 +487,24 @@ def _near_rows(eye, bed, reach):
     return np.flatnonzero(_bed_ranges(eye, bed) < reach)
 
 
+def _shallow_parents(bed, level, budget):
+    """Keep every potentially visible parent and its normal contributors."""
+    vertices, faces = bed
+    z = vertices[:, 2][faces]
+    high = z.max(axis=1)
+    # Subdivision stays inside each parent's height interval. Reserve a
+    # centimetre for level drift and rounding at the shader's depth fade.
+    visible = high >= level - SHALLOW_STILL_WATER_DEPTH_M[1] - .01
+    if not visible.any() or np.count_nonzero(visible) > budget:
+        return None
+    # Every neighbour sharing a refined vertex must reach at least the
+    # lowest visible corner. This also covers coincident edges and T joins.
+    keep = high >= z[visible].min() - .001
+    if np.count_nonzero(keep) <= budget and not keep.all():
+        return faces[keep]
+    return None
+
+
 def _travel_patch(ranges, reach, budget):
     """Keep source order and bound travel by the nearest omitted parent."""
     if len(ranges) <= budget:
@@ -914,12 +932,35 @@ class TransmissionGeometry:
         # capture sample. Larger patches retain directional source culling.
         self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
 
-    def patch(self, body, eye):
+    def patch(self, body, eye, level=None):
         if id(body) in self.patches:
-            patch, margin = self.patches[id(body)]
+            patch, margin, minimum = self.patches[id(body)]
+            if minimum is not None and (level is None or level < minimum):
+                return None
             if np.linalg.norm(eye[:2] - self.eye[:2]) < margin - 1e-6:
                 return patch
         return None
+
+    def _gpu_parents(self, key, bed, ranges, reach, level, weight, count):
+        """Prefer complete coverage when it fits the shared refinement budget."""
+        capacity = self.remaining // 64
+        halo = np.count_nonzero(ranges < reach + 2.)
+        budget = min(capacity, max(halo, 5 * count // 4))
+        if weight is not None:
+            shallow = _shallow_parents(bed, level, budget)
+            if shallow is not None:
+                # Leave half the centimetre guard for numerical error.
+                return shallow, np.inf, level - .005
+        # Allow up to 50% extra instead of 25% only if this eliminates
+        # the travel boundary altogether.
+        if len(ranges) <= min(capacity, 3 * count // 2):
+            return bed[1], np.inf, None
+        if halo > capacity:
+            return None, 0., None
+        rows, margin = _travel_patch(ranges, reach, budget)
+        if np.isfinite(margin):
+            self.boundaries[key] = BedBoundary.prepare(ranges, rows, reach)
+        return bed[1][rows], margin, None
 
     def bed(self, world, body, bed, level, sun_inside, reach, weight, coverage, pack, *, project_on_gpu=False):
         if self.eye is None:
@@ -927,7 +968,7 @@ class TransmissionGeometry:
         elif not np.array_equal(world.eye, self.eye):
             # Only GPU patches trace new optical paths as the camera moves.
             if project_on_gpu and isinstance(self.beds.get(id(body)), BedPatch):
-                patch = self.patch(body, world.eye)
+                patch = self.patch(body, world.eye, level)
                 if patch is None and (boundary := self.boundaries.get(id(body))) is not None:
                     travel = np.linalg.norm(world.eye[:2] - self.eye[:2])
                     if boundary.covered(bed, world.eye, travel, level, reach):
@@ -936,44 +977,48 @@ class TransmissionGeometry:
             return None
         key = id(body)
         if key not in self.beds:
-            ranges = _bed_ranges(world.eye, bed)
-            close = bed[1][ranges < reach]
-            prepared = None
-            if len(close) and 64 * len(close) <= self.remaining:
-                name, blend = world.aquatic.bed_material(bed[0])
-                # A blend seam can change ownership when the first source
-                # face disappears. Preserve per-view refinement in that case.
-                margin = 2.
-                gpu = project_on_gpu and blend is None and bed_appearance(name, level, False) is not None
-                parents = bed[1][ranges < reach + margin] if blend is None else None
-                if parents is not None and 64 * len(parents) <= self.remaining:
-                    if gpu:
-                        # Spend at most a quarter of the local face count on
-                        # extra travel, preserving the previous minimum halo.
-                        budget = min(self.remaining // 64, max(len(parents), 5 * len(close) // 4))
-                        rows, margin = _travel_patch(ranges, reach, budget)
-                        parents = bed[1][rows]
-                        if np.isfinite(margin):
-                            self.boundaries[key] = BedBoundary.prepare(ranges, rows, reach)
-                    patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
-                    self.patches[key] = patch, margin
-                    self.remaining -= patch.children.size // 3
-                    if gpu:
-                        self.beds[key] = patch
-                        return patch
-                    name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
-                else:
-                    name, vertices, faces, cosine, blend = _bed_mesh(bed[0], close, sun_inside, name, blend)
-                    self.remaining -= len(faces)
-                entries, lengths = flat_aperture(world.eye, level, vertices)
-                offsets = entries - world.eye
-                x, y = offsets[:, :2].T
-                opacity = coverage(name, vertices, blend, np.sqrt(x * x + y * y), weight)
-                batch = pack(name, None, vertices, faces.astype("i4", copy=False), cosine, blend, opacity, lengths)
-                prepared = PreparedBed(offsets, lengths, opacity > 0, replace(batch, resident=True))
-            self.beds[key] = prepared
+            self.beds[key] = self._prepare_bed(
+                key, world, bed, level, sun_inside, reach, weight, coverage, pack, project_on_gpu,
+            )
         result = self.beds[key]
         return None if isinstance(result, BedPatch) and not project_on_gpu else result
+
+    def _prepare_bed(self, key, world, bed, level, sun_inside, reach, weight, coverage, pack, project_on_gpu):
+        ranges = _bed_ranges(world.eye, bed)
+        close = bed[1][ranges < reach]
+        fits = 64 * len(close) <= self.remaining
+        can_trim = project_on_gpu and weight is not None and self.remaining >= 64
+        if not len(close) or not (fits or can_trim):
+            return None
+        name, blend = world.aquatic.bed_material(bed[0])
+        # A blend seam can change ownership when the first source
+        # face disappears. Preserve per-view refinement in that case.
+        gpu = project_on_gpu and blend is None and bed_appearance(name, level, False) is not None
+        if gpu:
+            parents, margin, minimum = self._gpu_parents(
+                key, bed, ranges, reach, level, weight, len(close),
+            )
+        else:
+            margin, minimum = 2., None
+            parents = bed[1][ranges < reach + margin] if blend is None else None
+        if parents is not None and 64 * len(parents) <= self.remaining:
+            patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
+            self.patches[key] = patch, margin, minimum
+            self.remaining -= patch.children.size // 3
+            if gpu:
+                return patch
+            name, vertices, faces, cosine, blend = patch.mesh(world.eye, reach, sun_inside)
+        elif not fits:
+            return None
+        else:
+            name, vertices, faces, cosine, blend = _bed_mesh(bed[0], close, sun_inside, name, blend)
+            self.remaining -= len(faces)
+        entries, lengths = flat_aperture(world.eye, level, vertices)
+        offsets = entries - world.eye
+        x, y = offsets[:, :2].T
+        opacity = coverage(name, vertices, blend, np.sqrt(x * x + y * y), weight)
+        batch = pack(name, None, vertices, faces.astype("i4", copy=False), cosine, blend, opacity, lengths)
+        return PreparedBed(offsets, lengths, opacity > 0, replace(batch, resident=True))
 
 
 def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None, prepared=None, instanced=False):
@@ -1081,7 +1126,7 @@ def aperture_geometry(world, direct_sun, *, visible_faces=None, plant_faces=None
             surroundings = capture_meshes(
                 world, body, bed, level, basis, sun_inside, reach=reach, plant_faces=plant_faces,
                 plants=prepared.plants if prepared is not None else None, include_bed=fixed is None,
-                patch=prepared.patch(body, world.eye) if prepared is not None and fixed is None else None,
+                patch=prepared.patch(body, world.eye, level) if prepared is not None and fixed is None else None,
                 instance=instance_draw,
             )
         for batch in chain(
