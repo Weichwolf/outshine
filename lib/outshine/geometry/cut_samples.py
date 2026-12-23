@@ -10,13 +10,18 @@ from outshine.geometry.point_grid import PointGrid
 
 def _scan(rings):
     """Match the midpoint of the GEOS interior scan line on a single span."""
-    x, y = rings.transpose(2, 1, 0).copy()
+    # Close each ring once so adjacent views share the edge endpoints.
+    closed = np.empty((2, rings.shape[1] + 1, len(rings)), dtype=rings.dtype)
+    closed[:, :-1] = rings.transpose(2, 1, 0)
+    closed[:, -1] = closed[:, 0]
+    x, y = closed[:, :-1]
+    xx, yy = closed[:, 1:]
     mid = (y.max(axis=0) + y.min(axis=0)) / 2
     lo = np.where(y <= mid, y, -np.inf).max(axis=0)
     hi = np.where(y > mid, y, np.inf).min(axis=0)
     h = (lo + hi) / 2
-    xx, yy = np.roll(x, -1, axis=0), np.roll(y, -1, axis=0)
-    cross = (y < h) != (yy < h)
+    below = closed[1] < h
+    cross = below[:-1] != below[1:]
     with np.errstate(divide="ignore", invalid="ignore"):
         cut = x + (h - y) / ((yy - y) / (xx - x))
     start = np.where(cross, cut, np.inf).min(axis=0)
