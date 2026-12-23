@@ -15,6 +15,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    BedPatch,
     TransmissionGeometry,
     TransmissionPlants,
     _bed_candidates,
@@ -1168,6 +1169,27 @@ void main() {
                     self.assertLess(np.count_nonzero(boundary), len(actual.receiver))
             for field in ("faces", "clip", "light", "beam", "scatter_and_cover", "receiver"):
                 np.testing.assert_array_equal(getattr(actual, field), getattr(reference, field))
+
+    def test_resident_bed_boxes_skip_hidden_faces_and_keep_crossing_edges(self):
+        y, x = np.indices((17, 17), dtype=float)
+        vertices = np.column_stack((x.ravel() - 8, y.ravel() + 6, -1 - .1 * x.ravel()))
+        starts = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = starts[:, None] + [0, 1, 17]
+        eye = np.array([0., 0., 1.7])
+        sun = np.array([0., 0., 1.])
+        away = np.array([[1., 0., 0.], [0., 0., 1.], [0., -1., 0.]])
+        bed = BedPatch.prepare(MICRITE_BED, vertices, faces, sun)
+        with patch("outshine.rendering.water_transmission._near_rows") as select:
+            self.assertIsNone(bed.mesh(eye, 40., sun, 0., away))
+            select.assert_not_called()
+        self.assertIsNotNone(bed.mesh(eye, 40., sun, 0., -away))
+
+        # The last triangle's centre stays behind the viewer, but its tip
+        # reaches into the aperture. Include the entire source triangle.
+        vertices[-1] = (0., -8., -2.)
+        faces[-1, 2] = len(vertices) - 1
+        crossing = BedPatch.prepare(MICRITE_BED, vertices, faces, sun)
+        self.assertIsNotNone(crossing.mesh(eye, 40., sun, 0., away))
 
     def test_bed_selection_preserves_refracted_faces_normals_and_blend_anchors(self):
         y, x = np.indices((31, 31), dtype=float) - 15
