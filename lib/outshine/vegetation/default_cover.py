@@ -13,6 +13,7 @@ from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.vegetation.atlas import DESERT_BIOME
+from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.meadow import (
     coarse_tuft,
     flowering_stalk,
@@ -35,6 +36,7 @@ from outshine.vegetation.open_ground import (
     WOODLAND_HERB_REACH_M,
     WOODLAND_HERB_ROOTS_M2,
     WOODLAND_HERB_SCALE,
+    OpenGroundHabitat,
     basal_tuft,
     basal_turf_area_fraction,
     basal_turf_geometry_share,
@@ -45,13 +47,11 @@ from outshine.vegetation.open_ground import (
     sample_ground_field,
     tall_grass_tuft,
     woodland_herb_geometry_share,
+    woodland_herb_light,
     woodland_herb_root_multipliers,
 )
 from outshine.vegetation.plant_sites import scatter_mesh, scatter_vertices, tile_sites
-from outshine.vegetation.woodland_herbs import (
-    WOODLAND_HERB_REGION,
-    woodland_herb_template,
-)
+from outshine.vegetation.woodland_herbs import woodland_herb_template
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 54.0
@@ -231,6 +231,20 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
             yield name, *scatter(geometry, anchors[group], turn[group], scale[group])
 
 
+def _lit_sites(habitat, xy, ranks, share, *, woodland):
+    """Reject roots above the light-limited density before terrain and climate probes."""
+    rows = np.flatnonzero(ranks < share)
+    openness = None
+    if len(rows) and type(habitat) is OpenGroundHabitat and habitat.canopy_light is not None:
+        openness = np.broadcast_to(habitat.canopy_light(xy[rows]), rows.shape)
+        # The horizontal fade bounds the 3D fade. Rooting, growth and all
+        # remaining density factors can only reduce light-limited cover.
+        limit = woodland_herb_light(openness) if woodland else grass_light_response(openness)[0]
+        keep = ranks[rows] < share[rows] * limit
+        rows, openness = rows[keep], openness[keep]
+    return rows, openness
+
+
 def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude, *, scatter=None):
     scatter = scatter or scatter_mesh
     heights_at, domain = support
@@ -243,13 +257,10 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude, 
     )
     extra_rates = np.maximum(multipliers - 1, 0)
     extra_max = extra_rates.max()
-    source = habitat.source
-    bounds = (np.reshape(WOODLAND_HERB_REGION, (2, 2)) - [source.lon, source.lat]) * source.metres
-    regional = shapely.clip_by_rect(footprint, *bounds.ravel())
     extra = None
-    if extra_max > 0 and not regional.is_empty:
+    if extra_max > 0 and not footprint.is_empty:
         extra = open_ground_sites(
-            source, centre, reach, regional, habitat.seed ^ 0x6E31, WOODLAND_HERB_ROOTS_M2 * extra_max,
+            habitat.source, centre, reach, footprint, habitat.seed ^ 0x6E31, WOODLAND_HERB_ROOTS_M2 * extra_max,
         )
     streams = [(sites, flag) for sites, flag in ((base, False), (extra, True)) if sites is not None]
     if not streams:
@@ -258,11 +269,13 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude, 
     marks = np.concatenate([sites[1] for sites, _ in streams])
     supplemental = np.concatenate([np.full(len(sites[0]), flag) for sites, flag in streams])
     horizontal = ground_detail_distance(xy, eye[:2], route)
-    possible = marks[:, 2] < woodland_herb_geometry_share(horizontal)
+    possible, openness = _lit_sites(
+        habitat, xy, marks[:, 2], woodland_herb_geometry_share(horizontal), woodland=True,
+    )
     xy, marks, supplemental = xy[possible], marks[possible], supplemental[possible]
     if not len(xy):
         return
-    sample = sample_ground_field(habitat, xy)
+    sample = sample_ground_field(habitat, xy, openness=openness)
     distance = open_ground_distance(horizontal[possible], sample.elevation, eye)
     planted = marks[:, 2] < sample.woodland_herbs * woodland_herb_geometry_share(distance)
     form = np.zeros(len(xy), dtype=int)
@@ -379,11 +392,13 @@ def grass_batches(
         return
     xy, marks = sites
     horizontal = ground_detail_distance(xy, eye[:2], route)
-    possible = marks[:, 2] < open_ground_geometry_share(horizontal)
+    possible, openness = _lit_sites(
+        habitat, xy, marks[:, 2], open_ground_geometry_share(horizontal), woodland=False,
+    )
     xy, marks = xy[possible], marks[possible]
     if not len(xy):
         return
-    sample = sample_ground_field(habitat, xy)
+    sample = sample_ground_field(habitat, xy, openness=openness)
     abundance, straw_share, herb_share = sample.abundance, sample.straw, sample.herbs
     tall_grass = np.broadcast_to(sample.tall_grass, abundance.shape)
     distance = open_ground_distance(horizontal[possible], sample.elevation, eye)

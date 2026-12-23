@@ -1775,7 +1775,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
 
         shares = np.array([0.2, 0.3, 0.5])
-        source = SimpleNamespace(lon=15.0, lat=50.0, metres=np.array([81_000.0, 111_132.0]))
+        source = SimpleNamespace(lon=145.0, lat=-42.0, metres=np.array([81_000.0, 111_132.0]))
 
         def flat(xy):
             return np.zeros(len(xy))
@@ -1835,6 +1835,28 @@ class NaturalMaterialsTest(unittest.TestCase):
         dormant = winter.sample(np.concatenate((hollows, crests)))
         np.testing.assert_array_equal(dormant.abundance[:len(along)], low.abundance)
         self.assertGreater(dormant.straw[:len(along)].mean(), low.straw.mean())
+
+    def test_light_bounds_preserve_ranked_grass_and_woodland_roots(self):
+        source = SimpleNamespace(lon=145., lat=-42., datum=80., metres=np.array([81000., 111132.]))
+        rng = np.random.default_rng(15)
+        xy = rng.uniform(-20., 20., (2048, 2))
+        light = Mock(side_effect=lambda points: (points[:, 0] + 20.) / 40.)
+        habitat = OpenGroundHabitat(
+            source, lambda points: np.zeros(len(points)), shapely.Polygon(), 7, 1, canopy_light=light,
+        )
+        ranks = rng.random(len(xy))
+        share = rng.random(len(xy))
+        full = habitat.sample(xy)
+        for woodland, field in ((True, "woodland_herbs"), (False, "abundance")):
+            light.reset_mock()
+            rows, openness = default_cover._lit_sites(habitat, xy, ranks, share, woodland=woodland)
+            self.assertLess(len(rows), np.count_nonzero(ranks < share))
+            selected = open_ground.sample_ground_field(habitat, xy[rows], openness=openness)
+            light.assert_called_once()
+            expected = np.flatnonzero(ranks < share * getattr(full, field))
+            self.assertGreater(len(expected), 0)
+            actual = rows[ranks[rows] < share[rows] * getattr(selected, field)]
+            np.testing.assert_array_equal(actual, expected)
 
     def test_common_grass_cover_thins_through_a_woodland_edge(self):
         source = SimpleNamespace(

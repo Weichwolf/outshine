@@ -95,7 +95,7 @@ def _ground_field_key(habitat, elevation):
         return None
     # Revise when changing terrain probes, stand establishment or plant response.
     recipe = (
-        "ground-habitat-v3" if root_zone_kernel.get() is None else "ground-habitat-compute-v3",
+        "ground-habitat-v4" if root_zone_kernel.get() is None else "ground-habitat-compute-v4",
         tuple(source.metres), source.datum,
         sorted((tile, row["sha256"]) for tile, row in elevation.receipts.items()),
         habitat.climate.digest, habitat.climate.surface_digest, habitat.seed, habitat.substrate.seed,
@@ -106,9 +106,11 @@ def _ground_field_key(habitat, elevation):
     return cover_key(source, recipe, (np.frombuffer(area.wkb, dtype=np.uint8) for area in boundaries))
 
 
-def sample_ground_field(habitat, xy, *, dry=False):
+def sample_ground_field(habitat, xy, *, dry=False, openness=None):
     """Share exact plant samples between views, leaving optical transfer to the camera."""
     def evaluate():
+        if openness is not None:
+            return habitat.sample(xy, dry=dry, openness=openness)
         return habitat.sample(xy, dry=True) if dry else habitat.sample(xy)
 
     key = getattr(habitat, "field_key", None)
@@ -127,7 +129,8 @@ def sample_ground_field(habitat, xy, *, dry=False):
             sample.woodland_herbs, sample.tall_grass, sample.litter, sample.minerals, mix,
         ))
 
-    field = cached_cover(habitat.source, key, (xy,), (len(xy), 10 + forms), np.float64, build)
+    inputs = (xy,) if openness is None else (xy, np.asarray(openness))
+    field = cached_cover(habitat.source, key, inputs, (len(xy), 10 + forms), np.float64, build)
     mix = field[:, 10:]
     return OpenGroundSample(
         *field[:, :6].T, np.ascontiguousarray(mix) if mix.any() else None,
@@ -369,6 +372,12 @@ def resolved_turf_fraction(distance, view_cosine, snow_depth_m):
     return resolved
 
 
+def woodland_herb_light(openness):
+    light = smoothstep(np.clip((openness - 0.04) / 0.20, 0, 1))
+    shelter = 1 - smoothstep(np.clip((openness - 0.64) / 0.34, 0, 1))
+    return light * shelter
+
+
 def woodland_herb_geometry_share(distance):
     return smoothstep(np.clip((WOODLAND_HERB_REACH_M - distance) / 12.0, 0, 1))
 
@@ -571,7 +580,7 @@ class OpenGroundHabitat:
     def water_mask(self, xy):
         return self._water_grid.test(xy)
 
-    def sample(self, xy, *, dry=False):
+    def sample(self, xy, *, dry=False, openness=None):
         origin = self.source.lon, self.source.lat
         longitude, latitude = (np.array(origin) + xy / self.source.metres).T
         longitude = (longitude + 180) % 360 - 180
@@ -652,7 +661,8 @@ class OpenGroundHabitat:
         herbs = 0.07 + 0.23 * herbs_patch
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
         rooting = np.where(land, growing_capacity * rootable, 0.0)
-        openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
+        if openness is None:
+            openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
         shoot_light, turf_light = grass_light_response(openness)
         tall_light = smoothstep(np.clip((openness - 0.42) / 0.54, 0, 1))
         tall_grass = rooting * tall_capacity * tall_light * (0.30 + 0.66 * patch)
@@ -675,11 +685,10 @@ class OpenGroundHabitat:
             filled = np.maximum(abundance, shoots * sward * closed_sward)
             herbs *= np.divide(abundance, filled, out=np.ones_like(filled), where=filled > 0)
             abundance = filled
-        light = smoothstep(np.clip((openness - 0.04) / 0.20, 0, 1))
-        shelter = 1 - smoothstep(np.clip((openness - 0.64) / 0.34, 0, 1))
+        light = woodland_herb_light(openness)
         emerged = smoothstep(np.clip((0.14 - self.snow_depth_m) / 0.12, 0, 1))
         woodland_herbs = (
-            rooting * np.sqrt(growth) * light * shelter * (1 - 0.85 * dormant)
+            rooting * np.sqrt(growth) * light * (1 - 0.85 * dormant)
             * (0.08 + 0.86 * herbs_patch) * emerged
         )
         if self.woodland_herb_exclusion is not None:
@@ -687,7 +696,7 @@ class OpenGroundHabitat:
             if candidates.size:
                 woodland_herbs[candidates[self.woodland_herb_exclusion(xy[candidates])]] = 0
         woodland_mix = (
-            woodland_herb_mixture(earth, latitude, longitude, openness, self.seed)
+            woodland_herb_mixture(earth, warmth, growth, openness, self.seed)
             if woodland_herbs.any() else None
         )
         litter = None
