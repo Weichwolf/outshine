@@ -67,6 +67,15 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // normals separately so each face keeps its own directional weights.
   vec3 backNormal = vec3(-normal.xy, abs(normal.z));
   vec3 visibilityReflection = vec3(reflection.xy, abs(reflection.z));
+#ifdef OUTSHINE_SHARED_SKY_FILTER
+  // All orthographic sky windows cover the same physical width and
+  // sample grid, including windows inside padded moving captures.
+  float width = 2. / length(transpose(mat3(skylightFrame[0]))[0]);
+  float texel = width / float(skylightShadowTile[0].z);
+  float bias = .05 * texel * skylightInverseDepth;
+  float farOffset = 2. * texel * skylightInverseDepth;
+  float gradientScale = .5 * width * texel * skylightInverseDepth;
+#endif
   // The atlas is ordered by elevation along a golden-angle spiral.
   // Opposite corners share a half for stride two. At stride four each
   // corner gets a distinct quarter. Always project the actual receiver.
@@ -90,12 +99,18 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
       mat3 projection = mat3(frame);
       float facing = dot(planeNormal, direction);
       vec2 projected = (projection * planeNormal).xy;
+#ifdef OUTSHINE_SHARED_SKY_FILTER
+      vec2 gradient = projected * gradientScale;
+#else
+      // The reference export keeps per-direction float rounding.
       float width = 2. / length(transpose(projection)[0]);
       float texel = width / float(tile.z);
-      vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
-      gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
       float bias = .05 * texel * skylightInverseDepth;
-      float farDepth = uv.z - 2. * texel * skylightInverseDepth;
+      float farOffset = 2. * texel * skylightInverseDepth;
+      vec2 gradient = .5 * width * projected * texel * skylightInverseDepth;
+#endif
+      gradient /= abs(facing) > .01 ? facing : (facing < 0. ? -.01 : .01);
+      float farDepth = uv.z - farOffset;
       float visibility = skylightDepthVisibility(tile, uv, gradient, bias, farDepth);
       blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
     }

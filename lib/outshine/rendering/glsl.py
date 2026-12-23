@@ -3339,6 +3339,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         defines.append("OUTSHINE_OPAQUE_DEPTH")
     if allow_skylight:
         defines.append("OUTSHINE_LOCAL_SKYLIGHT")
+        if rotating:
+            defines.append("OUTSHINE_SHARED_SKY_FILTER")
     fragment = surface_fragment(ctx, defines, material_block=block)
     prog = ctx.program(
         vertex_shader=vertex,
