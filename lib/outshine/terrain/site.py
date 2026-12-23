@@ -5,7 +5,12 @@ from typing import NamedTuple
 import numpy as np
 
 from outshine.geometry.geodesy import local_metric, metres_at
-from outshine.sources.elevation import Elevation, dem_longitude, terrarium_kernel
+from outshine.sources.elevation import (
+    COMPUTE_BLOCK,
+    Elevation,
+    dem_longitude,
+    terrarium_kernel,
+)
 from outshine.sources.tiles import MERCATOR_LATITUDE_LIMIT, _mercator_y
 
 DIRECTIONS = np.array(((-1, 0), (1, 0), (0, -1), (0, 1)))
@@ -56,8 +61,10 @@ class DEMHeights(NamedTuple):
         # Pair west with south and east with north for each probe distance.
         # Keep projection in NumPy to preserve the reference transcendental functions.
         width = (len(offsets) + 1) // 2
-        lat = np.empty((len(latitude), width))
-        lon = np.empty((len(longitude), width))
+        # For multi-block fields, fill one contiguous direction at a time.
+        order = "F" if len(longitude) * len(offsets) > COMPUTE_BLOCK else "C"
+        lat = np.empty((len(latitude), width), order=order)
+        lon = np.empty((len(longitude), width), order=order)
         lat[:, 0], lon[:, 0] = latitude, longitude
         for i, distance in enumerate(offsets[2::4, 0]):
             dx, dy = distance / east, distance / north
@@ -70,7 +77,9 @@ class DEMHeights(NamedTuple):
         if lon.min() <= -180 or (self.frame is not None and not self._near_origin(lat, lon)):
             return None
         world = np.empty((*lon.shape, 2))
-        world[:, :, 0] = (lon + 180) / 360
+        lon += 180
+        lon /= 360
+        world[:, :, 0] = lon
         y = _mercator_y(lat)
         world[:, :, 1] = y if rows is None else y[rows]
         values = self.elevation.cardinal_heights(world)
@@ -149,6 +158,12 @@ def _local_slope(height, local, slope_m):
     return filled, east_grade, north_grade
 
 
+def _clean_probe(values):
+    # Interior probes normally need no replacements. Avoid allocating
+    # separate NaN and signed infinity masks until a boundary is hit.
+    return values if np.isfinite(values).all() else np.nan_to_num(values, copy=False)
+
+
 def _hollow(neighbours, height):
     # Match NumPy's four-term sum in left-to-right order across the batch.
     if neighbours.dtype == np.float64:
@@ -156,7 +171,7 @@ def _hollow(neighbours, height):
         mean = (west + east + south + north) * 0.25
     else:
         mean = neighbours.mean(axis=1)
-    return np.nan_to_num(mean - height, copy=False)
+    return _clean_probe(mean - height)
 
 
 def sample_grade(height_at, latitude, longitude, slope_m):
@@ -216,6 +231,6 @@ def _site(heights, latitude, slope_m, landform_m):
     high = np.maximum(np.maximum(west, east), np.maximum(south, north))
     low = np.minimum(np.minimum(west, east), np.minimum(south, north))
     return TerrainSite(
-        height, np.hypot(east_grade, north_grade), np.nan_to_num(exposure),
-        hollow, shelter, np.nan_to_num(high - low, copy=False),
+        height, np.hypot(east_grade, north_grade), _clean_probe(exposure),
+        hollow, shelter, _clean_probe(high - low),
     )
