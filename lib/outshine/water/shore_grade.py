@@ -141,17 +141,47 @@ def bank_reservations(obstacles, water):
     return parts[keep]
 
 
-def bank_paving(routes, contacts, *, cache=None):
-    """Keep complete paving parts within the revetment search radius.
+def _paving_windows(parts, contacts):
+    """Trim large connected street networks beyond every possible bank query."""
+    if (
+        shapely.get_num_coordinates(parts).sum() < 1024
+        or shapely.get_precision(parts).any()
+        or not np.all(shapely.get_type_id(parts) == shapely.GeometryType.POLYGON)
+    ):
+        return parts
+    # Each foot lies on a contact. An extra metre keeps artificial edges
+    # strictly outside the nearest-edge search, including at the exact limit.
+    lines = shapely.get_parts(contacts)
+    if not 0 < len(lines) <= 128 or shapely.is_empty(lines).any():
+        return parts
+    pad = SHORE_QUERY_M
+    bounds = shapely.bounds(lines) + [-pad, -pad, pad, pad]
+    windows = shapely.get_parts(shapely.union_all(shapely.box(*bounds.T)))
+    if not 0 < len(windows) <= 32 or len(parts) * len(windows) > 65536:
+        return parts
+    # Fast rectangular clipping can produce an invalid ring at a tangent.
+    # Fall back to the original network if it cannot be safely dissolved.
+    return np.concatenate([shapely.clip_by_rect(parts, *box) for box in shapely.bounds(windows)])
 
-    Clipping the parts would introduce artificial nearest edges.
-    """
+
+def bank_paving(routes, contacts, *, cache=None, search_only=False):
+    """Keep complete nearby paving unless only bank distance queries consume it."""
     surfaces = [routes[name] for name in ("road", "paving", "sidewalk")]
 
     def dissolve():
-        return shapely.union_all(_near_bank(surfaces, contacts, SHORE_REACH_M))
+        parts = _near_bank(surfaces, contacts, SHORE_REACH_M)
+        if search_only:
+            try:
+                pieces = _paving_windows(parts, contacts)
+                if pieces is not parts and shapely.is_valid(pieces).all():
+                    return shapely.union_all(pieces)
+            except shapely.GEOSException:
+                pass
+        return shapely.union_all(parts)
 
     recipe = ("bank-paving-v1", shapely.__version__, shapely.geos_version, SHORE_REACH_M, CONTACT_TOLERANCE_M)
+    if search_only:
+        recipe += ("search-v1",)
     return cached_layout(cache, recipe, [*surfaces, *contacts], dissolve)
 
 
@@ -610,6 +640,7 @@ def paved_revetments(shore, source, decks, paving, ground):
     if isinstance(paving, Mapping):
         paving = bank_paving(
             paving, [contact for _, contact, _ in active], cache=getattr(source, "partition_cache", None),
+            search_only=True,
         )
     if paving.is_empty:
         return None
