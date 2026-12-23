@@ -1860,6 +1860,26 @@ class PavementAssemblyTest(unittest.TestCase):
                 profile = pavement_edge_profile(surface, surface_index(surface), seam)
                 self.assertEqual(profile is not None, covered)
 
+    def test_walk_ignores_a_step_or_excess_slope_only_outside_its_width(self):
+        width = 0.8
+        radius = width / (2 * np.cos(np.pi / 64))
+        for overlap in (0.0, 1e-5):
+            seam = radius - overlap
+            lower = pavement(-3, -1, 3, seam).mesh
+            for step, slope in ((0.1, 0.0), (0.0, 0.2)):
+                with self.subTest(overlap=overlap, step=step, slope=slope):
+                    upper = pavement(-3, seam, 3, 1, step).mesh
+                    vertices = np.vstack((lower.vertices, upper.vertices))
+                    vertices[4:, 2] += slope * (vertices[4:, 1] - seam)
+                    faces = np.vstack((lower.triangles, upper.triangles + 4))
+                    walk = find_paved_walk(
+                        Mesh(vertices, faces), shapely.box(-3, -1, 3, 1),
+                        (-2, 0), (2, 0), width=width,
+                        maximum_grade=0.08, maximum_crossfall=0.02,
+                        maximum_sites=64, maximum_traces=1,
+                    )
+                    self.assertEqual(walk is not None, overlap == 0)
+
     def test_rotated_walk_rejects_a_real_slot_beside_the_centreline(self):
         angle = 1.57
         c, s = np.cos(angle), np.sin(angle)

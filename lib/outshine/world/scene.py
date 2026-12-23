@@ -3798,6 +3798,15 @@ class SceneView:
                 ground = ground.difference(self.open_cover.japanese_open_ground)
         return ground
 
+    def _tree_root_domain(self):
+        floor, verges = self.woodland_floor, self.stands.verges
+        # The floor already excludes occupied ground. Only added verges
+        # can bring it back into the rooting area.
+        if floor is not None and verges.is_empty:
+            return floor
+        domain = shapely.union_all((floor, verges))
+        return domain if self.plant_exclusion is None else domain.difference(self.plant_exclusion)
+
     @cached_property
     def surveyed_woodland(self):
         survey = self.canopy_survey
@@ -5076,9 +5085,6 @@ class SceneView:
             if self.sand == SAND_PROFILES["restinga-lagoon"] and self.swashes:
                 yield from self.restinga_shore_plants
         yield from summit_shrubs(self.summit_sites)
-        root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
-        if self.plant_exclusion is not None:
-            root_domain = root_domain.difference(self.plant_exclusion)
         if self.stands.redwoods is not None:
             yield from redwood_batches(
                 self.local, self.stands.redwoods, self.eye[:2], 250, eye_route=eye_route
@@ -5127,7 +5133,7 @@ class SceneView:
             250,
             seed,
             self.focal,
-            root_domain,
+            self._tree_root_domain(),
             eye_xy=self.eye[:2],
             eye_z=self.eye[2],
             soil=self.local,

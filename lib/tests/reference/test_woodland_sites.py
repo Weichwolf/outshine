@@ -49,6 +49,22 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_tree_roots_reuse_floor_and_keep_occupied_verges_clear(self):
+        scene = SceneView.__new__(SceneView)
+        scene.local = scene.open_cover = None
+        scene.woodland_canopy_domain = shapely.box(0, 0, 4, 2)
+        scene.plant_exclusion = shapely.box(3, 0, 5, 2)
+        scene.stands = SimpleNamespace(verges=shapely.Polygon())
+        self.assertIs(scene._tree_root_domain(), scene.woodland_floor)
+        self.assertTrue(scene.woodland_floor.equals(shapely.box(0, 0, 3, 2)))
+
+        scene.stands.verges = shapely.box(2, 0, 6, 2)
+        expected = scene.woodland_floor.union(shapely.box(5, 0, 6, 2))
+        self.assertTrue(scene._tree_root_domain().equals(expected))
+        scene.woodland_floor = None
+        scene.stands.verges = shapely.Polygon()
+        self.assertTrue(scene._tree_root_domain().is_empty)
+
     def test_ground_reuses_water_only_when_all_banks_are_inland(self):
         x = np.arange(520) * 8.
         lakes = [SimpleNamespace(water_class="lake", footprint=area) for area in shapely.box(x, 0, x + 3, 4)]
@@ -581,6 +597,20 @@ class WoodlandSitesTest(unittest.TestCase):
                 source, shapely.box(-4, -5, 24, 5), np.zeros(2), 24, 2083, canopy=True,
             )
         np.testing.assert_array_equal(xy, positions[1:])
+
+    def test_canopy_filters_keep_marks_aligned_across_tile_batches(self):
+        positions = np.column_stack((np.arange(6.), np.zeros(6)))
+        marks = np.arange(18.).reshape(6, 3) / 18
+        original = marks.copy()
+        tiles = [(positions[:3], marks[:3]), (positions[3:], marks[3:])]
+        with patch("outshine.vegetation.woodland_sites.tile_sites", return_value=tiles):
+            xy, selected = cohort_sites(
+                SimpleNamespace(), shapely.box(0, -1, 5, 1), np.zeros(2), 6, 52,
+                canopy=True, stem_filter=lambda sites: sites[:, 0] != 3,
+            )
+        np.testing.assert_array_equal(xy, positions[[1, 2, 4]])
+        np.testing.assert_array_equal(selected[:, :2], original[[1, 2, 4], :2])
+        np.testing.assert_array_equal(marks, original)
 
     def test_mapped_woodland_preserves_coherent_openings_across_scene_origins(self):
         metres = np.full(2, 120_000.0)

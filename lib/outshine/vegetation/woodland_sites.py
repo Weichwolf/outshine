@@ -124,6 +124,17 @@ def geographically_spaced_sites(source, xy, rank, spacing):
     return keep
 
 
+def _select_sites(xy, marks, keep):
+    """Scan the mask once for both arrays and reuse unthinned cohorts."""
+    keep = np.asarray(keep)
+    if keep.dtype != bool or keep.shape != (len(xy),):
+        return xy[keep], marks[keep]
+    if keep.all():
+        return xy, marks
+    rows = np.flatnonzero(keep)
+    return xy.take(rows, axis=0), marks.take(rows, axis=0)
+
+
 def cohort_sites(
     source, domain, centre, half_extent, seed, *, canopy, receipts=None, density=None,
     stem_filter=None,
@@ -146,14 +157,13 @@ def cohort_sites(
     if not candidates:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
+    del candidates
     if density is None:
         habitat = PolygonGrid(domain).test(xy, strict=True)
-        xy, marks = xy[habitat], marks[habitat]
+        xy, marks = _select_sites(xy, marks, habitat)
         if stem_filter is not None:
-            clear = stem_filter(xy)
-            xy, marks = xy[clear], marks[clear]
-        foothold = woodland_footholds(source, xy, seed)
-        xy, marks = xy[foothold], marks[foothold]
+            xy, marks = _select_sites(xy, marks, stem_filter(xy))
+        xy, marks = _select_sites(xy, marks, woodland_footholds(source, xy, seed))
     if canopy:
         low, high = CANOPY_SCALE
         marks[:, 2] = low + marks[:, 2] * (high - low)
@@ -164,7 +174,7 @@ def cohort_sites(
     interior = np.minimum(1, edge / EDGE_REGENERATION_M)
     keep = selection < (0.48 + 0.46 * patch) * (0.42 + 0.58 * interior)
     marks[:, 2] = 0.68 + marks[:, 2] * 0.74
-    return xy[keep], marks[keep]
+    return _select_sites(xy, marks, keep)
 
 
 def canopy_sites(
@@ -270,11 +280,11 @@ def mature_stand(
         if establishment is not None and np.ndim(spacing) == 0
         else spaced_sites(xy, ranks, spacing)
     )
-    xy, marks = xy[keep], marks[keep]
+    xy, marks = _select_sites(xy, marks, keep)
     if establishment is not None:
         # Use the fine part of each site's seeded yaw mark as a uniform rank.
         established = establishment(xy, np.remainder(256 * marks[:, 1], 1.0))
-        xy, marks = xy[established], marks[established]
+        xy, marks = _select_sites(xy, marks, established)
     return xy, marks
 
 
@@ -304,4 +314,5 @@ def woodland_sites(
         # The prepared stand already solved mature spacing in world coordinates.
         keep[:len(canopy)] = True
     keep &= np.all(np.abs(xy - centre) < half_extent, axis=1)
-    return xy[keep], marks[keep], np.flatnonzero(keep) < len(canopy)
+    rows = np.flatnonzero(keep)
+    return xy.take(rows, axis=0), marks.take(rows, axis=0), rows < len(canopy)

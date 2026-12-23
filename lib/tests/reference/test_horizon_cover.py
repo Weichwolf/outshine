@@ -1567,6 +1567,29 @@ class HorizonCoverTest(unittest.TestCase):
             for actual, expected in zip(grid, full, strict=True):
                 np.testing.assert_array_equal(actual, expected, strict=True)
 
+    def test_sparse_crown_refresh_crops_receivers_and_keeps_outside_roots(self):
+        origin = np.array([-414.7, 91.25])
+        pitch = np.full(2, 12.)
+        shape = (72, 128)
+        # Two separated receivers, roots just beyond both window edges,
+        # and one stand in the gap which cannot affect either receiver.
+        cells = np.array([[7, 8], [9, 9], [60, 32], [93, 55], [95, 57]])
+        roots = origin + cells * pitch
+        field = CrownPlan(roots, np.full(len(roots), 60.)).cover(shapely.box(-500, 0, 1200, 1000))
+        fractions = np.ones(len(roots))
+        full, weights = horizon_cover._root_grid(field, origin, pitch, shape, fractions)
+        dirty = np.zeros(shape, dtype=bool)
+        dirty[8, 8] = dirty[55, 93] = True
+        depth = np.full_like(full, -1.)
+        scatter = CrownPlan.grid_moments
+        with patch.object(CrownPlan, "grid_moments", autospec=True, side_effect=scatter) as call:
+            horizon_cover._root_grid(field, origin, pitch, shape, fractions, (depth, weights, dirty))
+        plan, _, first, size, *_ = call.call_args.args
+        np.testing.assert_array_equal(first, [16, 16])
+        np.testing.assert_array_equal(size, [172, 96])
+        np.testing.assert_array_equal(plan.xy, roots[[0, 1, 3, 4]])
+        np.testing.assert_array_equal(depth, np.where(dirty[:, None, :, None], full, -1.))
+
     def test_regional_woodland_refreshes_changed_crowns_paths_and_ranges(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)

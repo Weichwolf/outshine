@@ -100,7 +100,7 @@ def merge_bridge_context(features, context):
 
 
 def bridge_bank_fitter(
-    source, decks, domain, water, roads, vertices, terrain, *, walk_edges=()
+    source, decks, domain, water, roads, vertices, terrain, *, walk_edges=(), topology=None
 ):
     crop = domain
     features = crossing_features(source.features, decks)
@@ -159,6 +159,7 @@ def bridge_bank_fitter(
         domain=domain,
         crop=crop,
         walk_edges=walk_edges,
+        topology=topology,
         water=water,
         roads=roads,
         vertices=vertices,
@@ -435,7 +436,7 @@ def bridge_routes(features):
         if name != "transportation":
             continue
         kind = route_class(tags)
-        if geom.geom_type.endswith("Polygon"):
+        if isinstance(geom, (shapely.Polygon, shapely.MultiPolygon)):
             if (
                 kind == "path"
                 and tags.get("subclass") == "pedestrian"
@@ -447,12 +448,13 @@ def bridge_routes(features):
                     shapely.get_parts(shapely.normalize(shapely.make_valid(geom)))
                 )
             continue
-        if not geom.geom_type.endswith("LineString"):
+        if type(geom) not in (shapely.LineString, shapely.MultiLineString):
             continue
         mode = _bridge_mode(kind, tags)
         if mode is None:
             continue
-        for line in shapely.get_parts(geom):
+        parts = (geom,) if type(geom) is shapely.LineString else shapely.get_parts(geom)
+        for line in parts:
             if line.is_empty:
                 continue
             if tags.get("brunnel") == "bridge":
@@ -465,7 +467,8 @@ def bridge_routes(features):
                 else:
                     routes.setdefault(level, []).append((line, mode, width, kind))
             elif mode != "tram" and at_grade_width(tags) is not None:
-                for end in (line.coords[0], line.coords[-1]):
+                coords = line.coords
+                for end in (coords[0], coords[-1]):
                     ends[mode].setdefault(end, []).append(line)
     for (level, kind), fragments in sorted(road_fragments.items()):
         axis = shapely.line_merge(
@@ -584,8 +587,10 @@ def crossing_routes(crossing, endpoints, routes, *, partial_roads=False):
             yield route, mode, width
 
 
-def connected_bridge_crossings(features, crossings):
-    endpoints, routes = bridge_routes(crossing_features(features, crossings))
+def connected_bridge_crossings(features, crossings, *, topology=None):
+    if topology is None:
+        topology = bridge_routes(crossing_features(features, crossings))
+    endpoints, routes = topology
     return [
         crossing
         for crossing in crossings
@@ -605,11 +610,11 @@ def bridge_path_tags(features, *, approaches=False):
     }
 
 
-def deck_bank_contacts(features, crossings, water):
+def deck_bank_contacts(features, crossings, water, *, topology=None):
     if water.is_empty or not crossings:
         return crossings
     shapely.prepare(water)
-    endpoints, routes = bridge_routes(features)
+    endpoints, routes = topology if topology is not None else bridge_routes(features)
     walk_tags = bridge_path_tags(features)
     planned = []
     for crossing in crossings:
@@ -794,10 +799,10 @@ def bank_constraints(crossings, endpoints, routes, roads, trams, compact=()):
     )
 
 
-def bank_walk_openings(features, decks, junctions, joined):
+def bank_walk_openings(features, decks, junctions, joined, *, topology=None):
     if not joined:
         return decks
-    endpoints, routes = bridge_routes(features)
+    endpoints, routes = topology if topology is not None else bridge_routes(features)
     dry = shapely.union_all([patch.footprint for patch in junctions]).buffer(2e-6)
     result = []
     for deck in decks:
@@ -1148,8 +1153,10 @@ def bridge_junctions(
     *,
     crop=None,
     walk_edges=(),
+    topology=None,
 ):
-    topology = bridge_routes(features)
+    if topology is None:
+        topology = bridge_routes(features)
     served = [
         crossing
         for crossing in crossings

@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from math import pi, sqrt
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 from outshine import Spotlight
@@ -95,6 +96,28 @@ class SpotlightsTest(unittest.TestCase):
         )
         self.assertEqual(spotlights_in_views(world, []), world.spotlights)
 
+    def test_resident_atlas_respects_device_and_scene_budgets(self):
+        from outshine.rendering import glsl
+
+        ctx = SimpleNamespace(info={"GL_MAX_TEXTURE_SIZE": 1024})
+        world = SimpleNamespace(spotlights=())
+        textures = Mock(), Mock()
+        with patch.object(glsl, "render_spotlight_shadows", return_value=textures) as render:
+            with ExitStack() as resources:
+                for limit, count in ((1024, 0), (1024, 5), (16384, 257)):
+                    ctx.info["GL_MAX_TEXTURE_SIZE"] = limit
+                    world.spotlights = (None,) * count
+                    self.assertEqual(glsl.resident_spotlights(ctx, None, (), world, resources), ())
+                render.assert_not_called()
+                ctx.info["GL_MAX_TEXTURE_SIZE"] = 1024
+                world.spotlights = (None,) * 4
+                self.assertEqual(glsl.resident_spotlights(ctx, None, (), world, resources), textures)
+                render.assert_called_once_with(ctx, None, (), world)
+                for texture in textures:
+                    texture.release.assert_not_called()
+            for texture in textures:
+                texture.release.assert_called_once_with()
+
     def test_heading_orients_the_beam_even_at_vertical_pitch(self):
         from outshine.rendering.glsl import spotlight_projection
 
@@ -110,6 +133,27 @@ class SpotlightsTest(unittest.TestCase):
                 for offset, xy in ((0, (0, 0)), (right, (1, 0)), (up, (0, 1))):
                     clip = projection @ np.r_[origin + 2 * (axis + offset), 1]
                     np.testing.assert_allclose(clip[:2] / clip[3], xy, atol=1e-12)
+
+    def test_spotlight_spheres_preserve_oriented_casters(self):
+        from outshine.rendering import glsl
+
+        rng = np.random.default_rng(37)
+        placements = rng.uniform(-20, 20, (2048, 5)).astype("f4")
+        placements[:, 4] = rng.uniform(0.01, 3, len(placements))
+        placements[:3] = [(0, 0, 0, 0, 1), (0, 0, 4, 0, 1), (0, 0, -8, 0, 1)]
+        centres, axes = glsl.world_caster_bounds(
+            np.array([[-0.2, -1, -2], [0.2, 1, 2]], dtype="f4"), placements,
+        )
+        spheres = np.column_stack((centres, np.linalg.norm(axes, axis=(1, 2))))
+        for heading, pitch in ((0, -90), (37, -25), (115, 5)):
+            light = Spotlight(0, 0, 4, heading, pitch, 100, 300, 12)
+            planes = glsl.clip_planes(glsl.spotlight_projection(light, np.array([0., 0., 4.])))
+            normals = planes[:, :3].T
+            radius = np.abs(axes @ normals).sum(axis=1)
+            expected = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
+            np.testing.assert_array_equal(
+                glsl.spotlight_caster_mask(planes, centres, axes, spheres), expected,
+            )
 
     def test_depth_pass_matches_full_shader_and_preserves_shared_buffers(self):
         import moderngl
