@@ -799,29 +799,31 @@ def _route_mask(surface, mask):
     return mask if keep.all() else shapely.multipolygons(parts[keep])
 
 
-def _walk_overlay(paths, paving, *, separate=False):
-    """Share the contact search between the combined footprint and sidewalk cut."""
+def _walk_overlay(first, second, *, cut_first):
+    """Share one contact search between the combined footprint and the lower-priority cut."""
     if (
-        paths.geom_type != "MultiPolygon" or len(paths.geoms) < 64
-        or paving.geom_type not in ("Polygon", "MultiPolygon") or paving.is_empty
-        or shapely.get_precision(paths) or shapely.get_precision(paving)
-        or len(paths.geoms) * shapely.get_num_geometries(paving) > 1 << 20
+        first.geom_type != "MultiPolygon" or len(first.geoms) < 64
+        or second.geom_type not in ("Polygon", "MultiPolygon") or second.is_empty
+        or shapely.get_precision(first) or shapely.get_precision(second)
+        or len(first.geoms) * shapely.get_num_geometries(second) > 1 << 20
     ):
-        return paths.union(paving), paths.difference(paving) if separate else None
-    a, b = shapely.get_parts(paths), shapely.get_parts(paving)
+        cut = first.difference(second) if cut_first else second.difference(_route_mask(second, first))
+        return first.union(second), cut
+    a, b = shapely.get_parts(first), shapely.get_parts(second)
     i, j = shapely.STRtree(b).query(a, predicate="intersects")
     left, right = np.zeros(len(a), bool), np.zeros(len(b), bool)
     left[i] = right[j] = True
-    walks, plazas = shapely.multipolygons(a[left]), shapely.multipolygons(b[right])
+    first_hits, second_hits = shapely.multipolygons(a[left]), shapely.multipolygons(b[right])
     isolated = a[~left]
-    merged = shapely.get_parts(walks.union(plazas))
+    merged = shapely.get_parts(first_hits.union(second_hits))
     combined = shapely.multipolygons(np.concatenate((isolated, b[~right], merged)))
-    sidewalk = None
-    if separate:
-        # Isolated walks survive intact, including any holes around plazas.
-        cut = shapely.get_parts(walks.difference(plazas))
-        sidewalk = shapely.multipolygons(np.concatenate((isolated, cut)))
-    return combined, sidewalk
+    if not cut_first:
+        # Keep the unpaved components in input order. Only the paved
+        # components already selected for the union can cut them.
+        return combined, second.difference(first_hits)
+    # Isolated walks survive intact, including any holes around plazas.
+    cut = shapely.get_parts(first_hits.difference(second_hits))
+    return combined, shapely.multipolygons(np.concatenate((isolated, cut)))
 
 
 def _below_route_scale(width, focal, distance):
@@ -994,14 +996,12 @@ def at_grade_routes(
         sidewalk = paths.difference(paving)
         hard_paths = paths.union(paving)
         reserved = hard_paths.union(unpaved)
+        unpaved = unpaved.difference(hard_paths)
     else:
-        hard_paths, sidewalk = _walk_overlay(paths, paving, separate=True)
-        reserved, _ = _walk_overlay(hard_paths, unpaved)
+        hard_paths, sidewalk = _walk_overlay(paths, paving, cut_first=True)
+        reserved, unpaved = _walk_overlay(hard_paths, unpaved, cut_first=False)
     # Short dirt roads need only nearby components of the paved network.
     # Select before union so unrelated crossings never enter the overlay.
-    path_mask = hard_paths
-    if regional:
-        path_mask = _route_mask(unpaved, hard_paths)
     if not unpaved_roads.is_empty:
         blockers, road_mask = reserved, roads
         if regional:
@@ -1012,7 +1012,7 @@ def at_grade_routes(
         "road": roads.difference(reserved),
         "sidewalk": sidewalk,
         "paving": paving,
-        "unpaved path": unpaved.difference(path_mask),
+        "unpaved path": unpaved,
         "unpaved road": unpaved_roads,
     }
 
