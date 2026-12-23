@@ -185,11 +185,12 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
     points = parent_count or sample_count
     if points:
         edges.bind_to_storage_buffer(4)
-        result = bind(5, reserve=12 + 4 * points)
+        state = bind(5, reserve=12 + 4 * points)
     else:
         capacity = min(1 << 22, max(1 << 18, 16 * len(segments)))
         matches = bind(4, reserve=8 * capacity)
-        bind(5, data=bytes(12))
+        state = bind(5, data=bytes(12))
+    first_query = True
     shader.run(((len(segments) << build_shift) + 127) // 128)
     ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
 
@@ -233,10 +234,15 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
             bind(3, data=boxes)
         shader["selfPairs"].value = self_pairs
         shader["uniqueEdge"].value = unique_edge
-        if points:
-            result.write(bytes(12))
-        else:
-            state = bind(5, data=bytes(12))
+        # The build dispatch initialized the first query. Later pair lists
+        # use a fresh short counter instead of rewriting a GPU-owned buffer.
+        nonlocal first_query, state
+        if not first_query:
+            if points:
+                state.write(bytes(12))
+            else:
+                state = bind(5, data=bytes(12))
+        first_query = False
         shader["build"].value = False
         # Four lanes share wide segment queries. Short cuts leave most of an
         # eight-lane group idle. Point and face queries keep one lane each.
@@ -245,7 +251,7 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
         shader.run(((count << shift) + 127) // 128)
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT | moderngl.SHADER_STORAGE_BARRIER_BIT)
         if points:
-            values = np.frombuffer(result.read(12 + 4 * points), dtype="i4")
+            values = np.frombuffer(state.read(12 + 4 * points), dtype="i4")
             return None if values[1] else values[3:]
         count, failed = np.frombuffer(state.read(8), dtype="u4")
         if failed:
