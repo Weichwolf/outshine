@@ -3856,7 +3856,10 @@ class SceneView:
 
     def procedural_road_draws(self, surfaces, tracks, *, deferred_tracks=None):
         pending = deque(surfaces)
-        tracks = tracks.for_road_meshes((v, f) for name, v, f in pending if name == "unpaved road")
+        # An eager cut can serve deferred panels too. Include every fitted
+        # road window, but skip tyre lines beyond wear reach of all of them.
+        meshes = ((v, f) for name, v, f in pending if name == "unpaved road")
+        tracks = tracks.for_road_meshes(meshes, visible_only=True)
         if tracks is None:
             yield from pending
             return
