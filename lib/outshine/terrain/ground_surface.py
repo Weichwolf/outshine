@@ -1103,7 +1103,7 @@ def _grid_heights(vertices, triangles, grid):
     return result
 
 
-def indexed_surface_elevations(mesh):
+def indexed_surface_elevations(mesh, *, local_probes=False):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
     footprints = face_polygons(triangles[..., :2])
@@ -1111,19 +1111,32 @@ def indexed_surface_elevations(mesh):
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
 
-    def covered(xy, ceiling):
-        site, triangle = index.query(shapely.points(xy), predicate="covered_by")
+    def covered(xy, points, ceiling):
+        site, triangle = index.query(points, predicate="covered_by")
+        heights = np.full(len(xy), -np.inf)
+        if not len(site):
+            return heights
         z = _plane_heights(triangles[triangle], xy[site])
         if ceiling is not None:
             below = z <= np.broadcast_to(ceiling, (len(xy),))[site]
             site, z = site[below], z[below]
-        heights = np.full(len(xy), -np.inf)
         np.maximum.at(heights, site, z)
         return heights
 
     def sample(xy, *, ceiling=None):
         xy = np.asarray(xy)
-        heights = covered(xy, ceiling)
+        # Short entrance strips often miss an entire material layer. Include
+        # the seam probes so that both sides of a roundoff gap remain eligible.
+        if local_probes and 16 <= len(xy) <= 256:
+            x, y = np.asarray(xy, dtype=float).T
+            bounds = shapely.box(
+                x.min() - MAX_SEAM_PROBE_M, y.min() - MAX_SEAM_PROBE_M,
+                x.max() + MAX_SEAM_PROBE_M, y.max() + MAX_SEAM_PROBE_M,
+            )
+            if not index.query(bounds).size:
+                return np.full(len(xy), -np.inf)
+        sites = shapely.points(xy)
+        heights = covered(xy, sites, ceiling)
         missing = np.flatnonzero(heights == -np.inf)
         if not len(missing):
             return heights
@@ -1134,7 +1147,7 @@ def indexed_surface_elevations(mesh):
         points = np.asarray(xy[missing], dtype=float)
         scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
         radius = np.minimum(64 * np.spacing(scale), MAX_SEAM_PROBE_M)
-        near, _ = index.query(shapely.points(points), "dwithin", distance=radius)
+        near, _ = index.query(sites[missing], "dwithin", distance=radius)
         possible = np.flatnonzero(np.bincount(near) >= 2)
         if not len(possible):
             return heights
@@ -1144,7 +1157,8 @@ def indexed_surface_elevations(mesh):
         limits = None
         if ceiling is not None:
             limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], 4)
-        pairs = covered(probes.reshape(-1, 2), limits).reshape(-1, 2, 2)
+        probes = probes.reshape(-1, 2)
+        pairs = covered(probes, shapely.points(probes), limits).reshape(-1, 2, 2)
         valid = np.isfinite(pairs).all(axis=2)
         a, b = pairs[valid].T
         match = abs(a - b) <= CONTACT_TOLERANCE_M

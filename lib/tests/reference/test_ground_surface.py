@@ -326,12 +326,12 @@ class GroundSurfaceTest(unittest.TestCase):
             xy = shapely.get_coordinates(shapely.box(lo, -1, hi, 1))[:-1]
             return np.c_[xy, z + 0.05 * (xy[:, 0] - 100)]
 
-        def sample(*panels):
+        def sample(*panels, local_probes=False):
             vertices = np.vstack(panels)
             faces = np.vstack([
                 np.array([[0, 1, 2], [0, 2, 3]]) + 4 * i for i in range(len(panels))
             ])
-            return indexed_surface_elevations((vertices, faces))
+            return indexed_surface_elevations((vertices, faces), local_probes=local_probes)
 
         delta = 4 * np.spacing(100.0)
         left = panel(99, 100 - delta, 2)
@@ -345,6 +345,15 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(np.isneginf(sample(left)(points)).all())
         for other in (panel(100 + delta, 101, 3), panel(100 + 1e-8, 101, 2), left):
             self.assertTrue(np.isneginf(sample(left, other)(points)).all())
+        # The entire probe window lies between the two rounded edges.
+        strip = np.tile(points, (8, 1))
+        local = sample(left, right, local_probes=True)
+        np.testing.assert_allclose(local(strip), 2)
+        levels = np.tile([7, 3, 1], 8)
+        layered = sample(left, right, panel(99, 101, 6), local_probes=True)
+        np.testing.assert_array_equal(layered(strip, ceiling=levels), stacked(strip, ceiling=levels))
+        with patch("outshine.terrain.ground_surface.shapely.points", side_effect=AssertionError):
+            self.assertTrue(np.isneginf(local(strip + 50)).all())
 
     def test_surface_upload_releases_consumed_arrays_and_preserves_the_crowns(self):
         scene = object.__new__(SceneView)

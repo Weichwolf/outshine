@@ -652,7 +652,7 @@ def _entry_support(rows, meshes):
     margin = max(APPROACH_WIDTH_M, WALK_WIDTH_M, DOOR_WIDTH_M) / 2 + CONTACT_TOLERANCE_M
     low = np.minimum(np.minimum(points, ends), ties) - margin
     high = np.maximum(np.maximum(points, ends), ties) + margin
-    return [indexed_surface_elevations(mesh) for mesh in footing_meshes(low, high, meshes)]
+    return [indexed_surface_elevations(mesh, local_probes=True) for mesh in footing_meshes(low, high, meshes)]
 
 
 def _entry_ground(candidate, support):
@@ -954,7 +954,20 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
         or not any(f.sill is None for f in fronts.values())
     ):
         return
-    walks = WallGround(footways)
+    candidates = tuple(candidates)
+    if not candidates:
+        return
+    # Keep whole pavement triangles around each approach and the exterior
+    # landing. A triangle can span the strip without a vertex inside it.
+    bounds = shapely.bounds([c.approach for _, c in candidates])
+    points = np.array([c.point for _, c in candidates])
+    margin = EXTERIOR_LANDING_M + WALK_WIDTH_M
+    low = np.minimum(bounds[:, :2], points) - margin
+    high = np.maximum(bounds[:, 2:], points) + margin
+    panels = list(footing_triangles(low, high, footways.values()))
+    if not panels:
+        return
+    walks = WallGround.from_triangles(np.concatenate(panels))
     owners = np.asarray(tuple(fronts))
     approaches = shapely.STRtree([front.approach for front in fronts.values()])
     relocated = []
