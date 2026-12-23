@@ -505,9 +505,10 @@ void main() {
             self.skipTest(f"GLSL context unavailable: {error}")
 
         with context as ctx, patch.object(glsl, "SKYLIGHT_TILE", side):
-            fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
-                "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1,
-            )
+            flags = ["#define OUTSHINE_LOCAL_SKYLIGHT"]
+            if padded:
+                flags.append("#define OUTSHINE_SHARED_SKY_FILTER")
+            fragment = glsl.shader(glsl.HERE / "reference.frag", directives=flags)
             fragment = fragment[:fragment.index("  if (glazingPass == 1")] + """
   SkylightVisibility light = skylightVisibility(vec3(0., 0., 1.), vec3(.6, 0., .8), .6);
   colour = vec4(light.diffuse.x, light.specular.x, 0., 1.);
@@ -1420,6 +1421,12 @@ void main() {
                 maps = glsl.SkylightMaps(world, capture, 6016, True)
                 matrices, tiles = maps.windows(centre)
                 reference = glsl.SkylightMaps(world, window, 6016, False)
+                # The shader derives the filter footprint once from the first
+                # sky direction, also for padded captures and oblique axes.
+                for views, atlas in ((matrices, tiles), reference.windows(centre)):
+                    widths = 2 / np.linalg.norm(views[:, :2, :3].astype("f4"), axis=2)
+                    np.testing.assert_allclose(widths, span[0], rtol=2e-7)
+                    np.testing.assert_array_equal(atlas[:, 2], side)
                 np.testing.assert_allclose(matrices[:, :2], np.array(reference.projections)[:, :2], atol=1e-12)
                 for i, (matrix, tile) in enumerate(zip(matrices, tiles, strict=True)):
                     x, y, size = maps.tile(i)
