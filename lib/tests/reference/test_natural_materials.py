@@ -1442,6 +1442,35 @@ class NaturalMaterialsTest(unittest.TestCase):
             np.testing.assert_array_equal(field.pixels[:, -1], 0.)
         np.testing.assert_array_equal(shadows.detail.pixels[:, 3:], 0.)
 
+    def test_fine_cover_follows_displaced_eye_or_prepared_walk(self):
+        source = SimpleNamespace(
+            lon=15., lat=43., datum=200., metres=np.array([80000., 111132.]), features=[],
+        )
+        empty = shapely.Polygon()
+        habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), empty, 2083, 7)
+        routes = MeshBuffers()
+        routes["unpaved road"] = ground(209, 215)
+        path = np.array([[202., 0.], [222., 0.]])
+        transforms = set()
+        for east, walk in ((212., None), (213., None), (202., path), (222., path)):
+            cover = open_ground_landscape(
+                habitat, np.array([east, 0., 1.7]), empty, lambda xy: np.zeros(len(xy), bool),
+                surfaces=routes, detail_path=walk,
+            )
+            detail = cover.detail
+            transforms.add(detail.transform)
+            self.assertEqual(detail.centre, (east if walk is None else 212., 0.))
+            self.assertEqual(cover.sward_shadows.detail.centre, detail.centre)
+            self.assertEqual(cover.intermediate.centre, (0., 0.))
+            x, y, sx, sy = detail.transform
+            height, width = detail.pixels.shape[:2]
+            row = int(-y * sy * height)
+            road, meadow = ((np.array([212., 221.]) - x) * sx * width).astype(int)
+            self.assertTrue(0 <= road < meadow < width)
+            self.assertEqual(detail.pixels[row, road, 3], 0)
+            self.assertGreater(detail.pixels[row, meadow, 3], 0)
+        self.assertEqual(len(transforms), 1)
+
     def test_default_cover_keeps_the_same_patch_in_the_distance(self):
         source = SimpleNamespace(
             lon=15.0, lat=43.0, datum=200.0, metres=np.array([80000.0, 111132.0]),
@@ -1539,13 +1568,16 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertEqual(far.detail.fade_m, far.sward_shadows.detail.fade_m)
         patch_shadows = far.sward_shadows.intermediate.pixels[row, columns]
         self.assertTrue(np.all(patch_shadows[:, :2].sum(axis=1) > 0))
+        close = near.sward_shadows.detail
+        x, y, sx, sy = close.transform
+        height, width = close.pixels.shape[:2]
+        np.testing.assert_array_equal(close.pixels[int(-y * sy * height), int((5 - x) * sx * width), :2], 0)
         shadow_field = far.sward_shadows.detail
         x, y, sx, sy = shadow_field.transform
         height, width = shadow_field.pixels.shape[:2]
         row = int(-y * sy * height)
         covered = int((5 - x) * sx * width)
         reserved_column = int((-22 - x) * sx * width)
-        np.testing.assert_array_equal(near.sward_shadows.detail.pixels[row, covered, :2], 0)
         self.assertGreater(shadow_field.pixels[row, covered, 0], 0)
         self.assertLess(shadow_field.pixels[row, covered, 3], 1)
         np.testing.assert_array_equal(shadow_field.pixels[row, reserved_column], 0)
@@ -1563,6 +1595,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(gain.mean(dtype=np.float64), 1, places=6)
         self.assertGreater(np.std(gain), 0.06)
         self.assertGreater(gain.min(), 0)
+
+    def test_filtered_sward_keeps_tuft_contrast_without_negative_tints(self):
+        pixels = ground_detail(MEADOW_DETAIL)
+        fine, offset, broad = sward_tint()
+        # The two UV scales sample different locations, even under one footprint.
+        self.assertGreater(1 + offset + fine * pixels[..., 0].min() + broad * pixels[..., 3].min(), 0)
+        # Sixteen centimetres on the fine map and about 24 cm on the broad map.
+        for channel, block, gain, minimum in ((0, 16, fine, 0.035), (3, 4, broad, 0.08)):
+            side = len(pixels) // block
+            filtered = pixels[..., channel].reshape(side, block, side, block).mean(axis=(1, 3))
+            self.assertGreater(gain * filtered.std(), minimum)
 
     def test_closed_meadow_hides_soil_across_the_stem_handoff(self):
         sample = OpenGroundSample(

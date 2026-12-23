@@ -109,6 +109,7 @@ class CoverDetail:
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     fade_m: tuple[float, float]
+    centre: tuple[float, float] = (0., 0.)
 
 
 @dataclass(frozen=True)
@@ -422,8 +423,21 @@ def open_ground_landscape(
     route = ground_detail_route(detail_path)
     origin = np.array([source.lon, source.lat])
 
+    # Keep fine colour and shadow maps fixed throughout a prepared walk.
+    # Geographic cell boundaries stay aligned when the window moves.
+    centre = eye[:2] if route is None else np.mean(np.asarray(route.bounds).reshape(2, 2), axis=0)
+
+    fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
+    # Reuse habitat samples on short steps. A half-block shift fits
+    # inside the 14 m margin beyond the fade, which follows the eye.
+    stride = 16 * source.metres / fine_resolution
+    window = np.rint(centre / stride) * stride
+
     def raster(reach, resolution, *, fitted=False, horizon_blend=False):
-        bounds = np.array([-reach, reach])[:, None] / source.metres + origin
+        bounds = np.array([-reach, reach])[:, None]
+        if fitted:
+            bounds = bounds + window
+        bounds = bounds / source.metres + origin
         points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
         xy = points.reshape(-1, 2)
         # Border texels are transparent in both maps. On unfitted grids
@@ -446,7 +460,7 @@ def open_ground_landscape(
             if surfaces is None:
                 occupied = route_footprint(source, extent)
             else:
-                fitted = planting_surface(surfaces, np.zeros(2), ROUTE_MATERIALS, reach=reach)
+                fitted = planting_surface(surfaces, window, ROUTE_MATERIALS, reach=reach)
                 occupied = (
                     mesh_footprint(fitted, cache=getattr(source, "partition_cache", None))
                     if fitted is not None else shapely.Polygon()
@@ -512,7 +526,6 @@ def open_ground_landscape(
         return pixels, transform, shadows
 
     coarse, coarse_transform, coarse_shadows = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
-    fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
     fine, fine_transform, fine_shadows = raster(156, fine_resolution, fitted=True)
     # Resolve grass and forb patches across the meadow past the fitted verge grid.
     patch_resolution = np.maximum(1, np.rint(source.metres / 2.8)).astype(int)
@@ -525,11 +538,11 @@ def open_ground_landscape(
     ))
     if track_regrowth is not None:
         materials |= {NATIVE_ROAD}
-    detail = CoverDetail(fine, fine_transform, (98, 142))
+    detail = CoverDetail(fine, fine_transform, (98, 142), tuple(centre))
     shadows = SwardShadowFields(
         coarse_shadows, coarse_transform,
         CoverDetail(patch_shadows, patch_transform, OPEN_GROUND_PATCH_FADE_M),
-        CoverDetail(fine_shadows, detail.transform, detail.fade_m),
+        CoverDetail(fine_shadows, detail.transform, detail.fade_m, detail.centre),
     )
     return LandscapeCover(
         coarse, coarse_transform, materials, detail, basal_sward=True, sward_shadows=shadows,

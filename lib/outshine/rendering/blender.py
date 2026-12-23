@@ -1147,11 +1147,13 @@ def apply_distant_cover(material, cover, crown_lighting):
     tree.links.new(texture["Alpha"], bsdf.inputs["Roughness"])
 
 
-def blend_landscape_detail(material, coarse, detail, fade):
+def blend_landscape_detail(material, coarse, detail, level):
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
     position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
     xy = nodes.new("ShaderNodeVectorMath")
-    xy.operation = "MULTIPLY"
+    xy.operation = "MULTIPLY_ADD"
+    x, y = level.centre
+    xy.inputs[2].default_value = (-x, -y, 0)
     xy.inputs[1].default_value = (1, 1, 0)
     link(position, xy.inputs[0])
     distance = nodes.new("ShaderNodeVectorMath")
@@ -1159,7 +1161,7 @@ def blend_landscape_detail(material, coarse, detail, fade):
     link(xy.outputs[0], distance.inputs[0])
     ramp = nodes.new("ShaderNodeMapRange")
     ramp.interpolation_type = "SMOOTHSTEP"
-    ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = fade
+    ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = level.fade_m
     link(distance.outputs["Value"], ramp.inputs["Value"])
     colour = nodes.new("ShaderNodeMixRGB")
     link(ramp.outputs[0], colour.inputs[0])
@@ -1224,7 +1226,7 @@ def sward_shadow_gain(material, coordinates, fields, tile_image, sunlight_share,
     density = base["Color"], base["Alpha"]
     for detail, image in details:
         texture = cover_texture(material, detail.transform, image)
-        density = blend_landscape_detail(material, density, texture, detail.fade_m)
+        density = blend_landscape_detail(material, density, texture, detail)
     occlusion = vector(tree, "MULTIPLY", density[0], tile.outputs["Color"])
     channels = tree.nodes.new("ShaderNodeSeparateXYZ")
     link(occlusion, channels.inputs["Vector"])
@@ -1291,7 +1293,7 @@ def apply_landscape_cover(
         colour, alpha = texture["Color"], texture["Alpha"]
         for level, level_image in levels:
             detail = cover_texture(material, level.transform, level_image)
-            colour, alpha = blend_landscape_detail(material, (colour, alpha), detail, level.fade_m)
+            colour, alpha = blend_landscape_detail(material, (colour, alpha), detail, level)
         if retain_canopy_detail and (canopy := tree.nodes.get("Regional canopy reflectance")) is not None:
             shade = tree.nodes.new("ShaderNodeVectorMath")
             shade.operation = "SCALE"

@@ -3527,6 +3527,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True
             prog["horizonLandscapeTransform"].value = transform
+        if cover.detail is not None:
+            prog["landscapeDetailCentre"].value = cover.detail.centre
         for level, mode, suffix in (
             (cover.intermediate, LANDSCAPE_INTERMEDIATE, "Intermediate"),
             (cover.detail, LANDSCAPE_DETAIL, "Detail"),
