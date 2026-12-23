@@ -260,12 +260,9 @@ def _bed_candidates(vertices, faces, eye, level, basis):
     return faces[_bed_selection(vertices, faces, eye, level, basis)]
 
 
-def _bed_selection(vertices, faces, eye, level, basis):
-    """Reject complete source triangles before subdivision and ray tracing."""
+def _bed_support(corners, eye, level, basis):
+    """Bound refracted projections of triangles or enclosing boxes."""
     air = eye[2] - level
-    if len(faces) < 256 or air <= .01 or vertices.dtype != np.float64:
-        return slice(None)
-    corners = vertices[faces]
     planes = basis[2] + np.concatenate((basis[:2], -basis[:2]))
     delta = corners[:, :, :2] - eye[:2]
     support = delta @ planes[:, :2].T
@@ -278,6 +275,15 @@ def _bed_selection(vertices, faces, eye, level, basis):
     limit = air * planes[:, 2] - guard[:, None]
     limit += np.minimum(limit, 0) * (depth / (air * WATER_IOR))[:, None]
     possible = (high >= limit).all(axis=1)
+    return possible, support, high, guard
+
+
+def _bed_selection(vertices, faces, eye, level, basis):
+    """Reject complete source triangles before subdivision and ray tracing."""
+    if len(faces) < 256 or eye[2] - level <= .01 or vertices.dtype != np.float64:
+        return slice(None)
+    corners = vertices[faces]
+    possible, support, high, guard = _bed_support(corners, eye, level, basis)
     if not possible.any():
         return slice(0)
     if possible.all():
@@ -500,6 +506,7 @@ class BedPatch:
     children: np.ndarray
     incidence: np.ndarray
     cosine: np.ndarray
+    boxes: np.ndarray | None
 
     @classmethod
     def prepare(cls, material, vertices, parents, sun_inside):
@@ -507,7 +514,8 @@ class BedPatch:
         incidence = np.bincount(faces.ravel()).astype("i4")
         cosine = np.maximum(0, vertex_normals(points, faces) @ sun_inside)
         children = faces.astype("i4").reshape(-1, len(parents), 3)
-        return cls(material, (vertices, parents), points, children, incidence, cosine)
+        boxes = cls._boxes(vertices, parents) if len(parents) >= 256 and vertices.dtype == np.float64 else None
+        return cls(material, (vertices, parents), points, children, incidence, cosine, boxes)
 
     def has_receiver(self, eye, level, basis, reach, weight):
         # A map with no receivers changes water shading. A sampled source
@@ -527,7 +535,28 @@ class BedPatch:
         x, y, forward = screen.T
         return np.any((radius < reach) & (forward > .05) & (abs(x) < forward) & (abs(y) < forward))
 
+    @staticmethod
+    def _boxes(vertices, parents):
+        # Bin by centre but bound entire triangles, including long edges
+        # crossing cell boundaries. The deepest corner bounds refraction.
+        corners = vertices[parents]
+        cells = np.floor(corners[:, :, :2].mean(axis=1) / 2.)
+        _, groups = np.unique(cells, axis=0, return_inverse=True)
+        lo = np.full((groups.max() + 1, 3), np.inf)
+        hi = np.full_like(lo, -np.inf)
+        np.minimum.at(lo, groups, corners.min(axis=1))
+        np.maximum.at(hi, groups, corners.max(axis=1))
+        boxes = np.repeat(lo[:, None], 4, axis=1)
+        boxes[:, 1:3, 0] = hi[:, None, 0]
+        boxes[:, 2:, 1] = hi[:, None, 1]
+        return boxes
+
     def mesh(self, eye, reach, sun_inside, level=None, basis=None):
+        if (
+            basis is not None and self.boxes is not None and eye[2] - level > .01
+            and not _bed_support(self.boxes, eye, level, basis)[0].any()
+        ):
+            return None
         rows = _near_rows(eye, self.source, reach)
         if basis is not None:
             vertices, parents = self.source
