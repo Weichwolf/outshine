@@ -56,13 +56,29 @@ class NaturalSubstrate:
         if not len(selected):
             return result
         lat, lon, grade = lat[selected], lon[selected], grade[selected]
-        shelter = sample_shelter(DEMHeights(self.elevation), lat, lon, height[selected], 95.0)
         convex = np.clip(-hollow[selected] / 2.5, 0, 1)
-        accumulation = np.clip(shelter / 10, 0, 1)
         patches = earth_pattern(ecef(lat, lon, 0), self.seed ^ 0x9689, 65.0) - 0.5
-        steepness = grade + 0.24 * convex - 0.12 * accumulation + 0.20 * patches
+        exposure = grade + 0.24 * convex
+        rock_patch, fragment_patch = 0.20 * patches, 0.11 * patches
+        # Accumulation lies in [0, 1]. Test the extrema in evaluation order:
+        # neither mineral can appear, or rock fills the entire site.
+        if type(self.elevation) is Elevation and self.elevation.detail is None:
+            soil = (exposure + rock_patch <= 0.46) & (grade + 0.13 + fragment_patch <= 0.27)
+            solid = exposure - 0.12 + rock_patch > 1.08
+            result[selected[solid], 0] = 1
+            active = np.flatnonzero(~(soil | solid))
+            if not len(active):
+                return result
+            if len(active) < len(selected):
+                selected = selected[active]
+                lat, lon, grade = lat[active], lon[active], grade[active]
+                exposure = exposure[active]
+                rock_patch, fragment_patch = rock_patch[active], fragment_patch[active]
+        shelter = sample_shelter(DEMHeights(self.elevation), lat, lon, height[selected], 95.0)
+        accumulation = np.clip(shelter / 10, 0, 1)
+        steepness = exposure - 0.12 * accumulation + rock_patch
         rock = smoothstep(np.clip((steepness - 0.46) / 0.62, 0, 1))
-        shifting = grade + 0.13 * accumulation + 0.11 * patches
+        shifting = grade + 0.13 * accumulation + fragment_patch
         fragments = (1 - rock) * smoothstep(np.clip((shifting - 0.27) / 0.43, 0, 1))
         fragments *= 0.50 + 0.35 * accumulation
         result[selected, 0] = rock
