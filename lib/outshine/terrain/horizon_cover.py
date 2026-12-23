@@ -949,34 +949,59 @@ def _dense_roots(pitch, shape, occupied):
     return pitch[0] == pitch[1] and pitch[0] >= REGIONAL_TEXEL_M and occupied >= shape[0] * shape[1]
 
 
+def _local_crowns(field, omitted, origin, pitch, first, size, rows, cols):
+    """Keep contributing roots in stand order for a cropped receiver grid."""
+    radius = CROWN_FOOTPRINT_RADIUS_M
+    stop = first + size
+    corner = origin + first * pitch
+    low = corner - radius
+    high = origin + stop * pitch + radius
+    x, y = field.plan.xy.T
+    nearby = (x >= low[0]) & (x <= high[0]) & (y >= low[1]) & (y <= high[1])
+    keep = np.flatnonzero(nearby & (omitted > 0))
+    block = int(np.ceil(radius / pitch[0])) + 1
+    if len(rows) * block**2 < size.prod():
+        # A root can reach only its own block and its eight neighbours.
+        active = np.zeros(size[::-1] // block + 3, dtype=bool)
+        i, j = rows // block + 1, cols // block + 1
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                active[i + dy, j + dx] = True
+        span = block * pitch[0]
+        u = np.floor((x[keep] - corner[0]) / span).astype(int)
+        v = np.floor((y[keep] - corner[1]) / span).astype(int)
+        keep = keep[active[v + 1, u + 1]]
+    return CrownPlan(field.plan.xy[keep], field.plan.area[keep] * omitted[keep])
+
+
 def _root_grid(field, origin, pitch, shape, omitted=None, previous=None):
     """Rebuild only crown kernels that can reach changed receiver quarters."""
     h, w = shape
     step = pitch[0] / 2
-    size = np.array([2 * w, 2 * h])
     radius = CROWN_FOOTPRINT_RADIUS_M
     if previous is None:
+        size = np.array([2 * w, 2 * h])
         x, y = [offset + (np.arange(n) + 0.5) * step for offset, n in zip(origin, size, strict=True)]
         weights = field.support.grid_weights(x, y).reshape(h, 2, w, 2)
-    else:
-        depth, weights, dirty = previous
-        rows, cols = np.nonzero(dirty)
-        if not len(rows):
-            return depth, weights
-        # Re-sum every contributing neighbour in original root order. Subtracting
-        # old kernels would accumulate rounding differences across camera steps.
-        low = origin + np.array([cols.min(), rows.min()]) * pitch - radius
-        high = origin + np.array([cols.max() + 1, rows.max() + 1]) * pitch + radius
-        x, y = field.plan.xy.T
-        nearby = (x >= low[0]) & (x <= high[0]) & (y >= low[1]) & (y <= high[1])
-        omitted = np.where(nearby, omitted, 0)
-    if omitted is not None:
-        field = field.weighted(omitted)
-    values, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, radius)
-    samples = values.reshape(h, 2, w, 2)
-    if previous is None:
-        return samples, weights
-    depth[rows, :, cols, :] = samples[rows, :, cols, :]
+        if omitted is not None:
+            field = field.weighted(omitted)
+        values, _ = field.plan.grid_moments(origin, np.zeros(2, dtype=int), size, step, radius)
+        return values.reshape(h, 2, w, 2), weights
+
+    depth, weights, dirty = previous
+    rows, cols = np.divmod(np.flatnonzero(dirty), w)
+    if not len(rows):
+        return depth, weights
+    # Keep the original quarter-grid origin and summation order. Nearby
+    # roots can extend beyond the receiver window by one crown radius.
+    left, top = cols.min(), rows.min()
+    first = np.array([left, top])
+    stop = np.array([cols.max() + 1, rows.max() + 1])
+    size = stop - first
+    local = _local_crowns(field, omitted, origin, pitch, first, size, rows - top, cols - left)
+    values, _ = local.grid_moments(origin, 2 * first, 2 * size, step, radius)
+    samples = values.reshape(size[1], 2, size[0], 2)
+    depth[rows, :, cols, :] = samples[rows - top, :, cols - left, :]
     return depth, weights
 
 
