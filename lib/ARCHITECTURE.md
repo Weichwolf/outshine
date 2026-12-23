@@ -345,6 +345,15 @@ run from context setup through image metadata, with no extra GPU waits.
 Asynchronous work can finish in a later interval. Use the enclosing process
 timer in `measure_frames` for the complete startup and export budget.
 
+Keep every 1280 × 720 GLSL export under 60 seconds from process launch
+through PNG output as visual quality improves. Start with local source
+tiles and an empty derived cache, then measure a camera step and return
+separately. For performance changes, compare pixels against the same
+camera, settings and source receipts. If source tiles change, capture a
+new baseline with the previous code before judging a regression. For
+intentional visual changes, inspect the new views before adopting them
+as references and repeat the same timing checks.
+
 | Owner | Reusable result | What changes on a camera step |
 |---|---|---|
 | Domain generators | Indexed regional data, fitted contacts and stable instance identities | Prepare missing coverage or detail. Rebuild dependents of changed inputs. |

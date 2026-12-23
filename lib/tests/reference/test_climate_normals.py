@@ -1,7 +1,7 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 import shapely
@@ -110,6 +110,27 @@ class ClimateNormalsTests(unittest.TestCase):
         self.assertGreater(sample[1, 1], sample[1, 0])
         np.testing.assert_array_equal(sample[2], [1, 0])
         self.assertTrue((sample.sum(axis=1) <= 1).all())
+
+    def test_substrate_probes_only_where_accumulation_can_change_the_mix(self):
+        lat = np.arange(6.)
+        grade = np.array([.10, .14, .15, .15, 1.19, 1.21])
+        inputs = lat, lat, np.zeros_like(lat), grade, np.array([0., 0., 0., -2.5, 0., 0.])
+        terrain = Elevation([])
+        model = NaturalSubstrate(terrain, 17)
+        with (
+            patch("outshine.terrain.natural_substrate.earth_pattern", return_value=np.full(6, .5)),
+            patch("outshine.terrain.natural_substrate.sample_shelter") as shelter,
+        ):
+            for depth in (0., 5., 10.):
+                shelter.side_effect = lambda dem, y, x, z, reach, d=depth: np.full_like(z, d)
+                # Detail providers need the whole batch for blending.
+                terrain.detail = object()
+                expected = model._fractions(*inputs)
+                np.testing.assert_array_equal(shelter.call_args.args[1], lat)
+                terrain.detail = None
+                actual = model._fractions(*inputs)
+                np.testing.assert_array_equal(shelter.call_args.args[1], lat[2:5])
+                np.testing.assert_array_equal(actual, expected, strict=True)
 
     def test_staged_slope_and_shelter_match_joint_probes_at_tile_edges(self):
         latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
