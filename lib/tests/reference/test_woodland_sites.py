@@ -49,6 +49,22 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_tree_roots_reuse_floor_and_keep_occupied_verges_clear(self):
+        scene = SceneView.__new__(SceneView)
+        scene.local = scene.open_cover = None
+        scene.woodland_canopy_domain = shapely.box(0, 0, 4, 2)
+        scene.plant_exclusion = shapely.box(3, 0, 5, 2)
+        scene.stands = SimpleNamespace(verges=shapely.Polygon())
+        self.assertIs(scene._tree_root_domain(), scene.woodland_floor)
+        self.assertTrue(scene.woodland_floor.equals(shapely.box(0, 0, 3, 2)))
+
+        scene.stands.verges = shapely.box(2, 0, 6, 2)
+        expected = scene.woodland_floor.union(shapely.box(5, 0, 6, 2))
+        self.assertTrue(scene._tree_root_domain().equals(expected))
+        scene.woodland_floor = None
+        scene.stands.verges = shapely.Polygon()
+        self.assertTrue(scene._tree_root_domain().is_empty)
+
     def test_ground_reuses_water_only_when_all_banks_are_inland(self):
         x = np.arange(520) * 8.
         lakes = [SimpleNamespace(water_class="lake", footprint=area) for area in shapely.box(x, 0, x + 3, 4)]
