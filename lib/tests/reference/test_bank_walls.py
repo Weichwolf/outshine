@@ -326,6 +326,41 @@ class BankWallTests(TestCase):
 
         self.assertTrue(walls(full).equals_exact(walls(nearby), 0))
 
+    def test_paving_search_keeps_limit_edges_and_excludes_artificial_cuts(self):
+        contacts = [shapely.LineString([(0, y), (0, y + 5)]) for y in (-30, 25)]
+        body = WaterBody(self.water, 0., water_class="lake")
+        shore = ShoreGrade((body, body), contacts, None)
+        empty = shapely.Polygon()
+
+        def walls(paving):
+            return paved_revetments(shore, self.source, (), paving, lambda xy: np.full(len(xy), 10.))
+
+        for x in (SHORE_REACH_M, -50.):
+            road = shapely.segmentize(shapely.box(x, -600, 60, 600), 1.)
+            routes = {"road": road, "paving": empty, "sidewalk": empty}
+            with TemporaryDirectory() as directory:
+                cache = Path(directory)
+                search = bank_paving(routes, contacts, cache=cache, search_only=True)
+                full = bank_paving(routes, contacts, cache=cache)
+                self.assertTrue(full.equals(road))
+                self.assertEqual(len(search.geoms), 2)
+                self.assertLess(search.area, road.area / 10)
+                self.assertEqual(walls(routes), walls(full))
+                if x > 0:
+                    self.assertEqual(walls(search).length, 10.)
+                else:
+                    # Inside the wide pavement, no real edge is within reach.
+                    self.assertIsNone(walls(search))
+
+    def test_invalid_paving_clip_falls_back_to_the_complete_polygon(self):
+        road = shapely.segmentize(shapely.box(3, -600, 10, 600), 1.)
+        routes = {"road": road, "paving": shapely.Polygon(), "sidewalk": shapely.Polygon()}
+        contact = shapely.LineString([(0, 0), (0, 5)])
+        invalid = shapely.Polygon([(2, 0), (6, 5), (2, 5), (6, 0)])
+        with patch.object(shapely, "clip_by_rect", return_value=np.array([invalid])) as clip:
+            self.assertTrue(bank_paving(routes, [contact], search_only=True).equals(road))
+            clip.assert_called_once()
+
     def test_sustained_cliff_below_a_walk_stays_natural(self):
         body = WaterBody(self.water, 0., water_class="lake")
         walk = shapely.box(4, -50, 7, 50)
