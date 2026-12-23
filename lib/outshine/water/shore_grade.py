@@ -450,7 +450,7 @@ class ShoreGrade:
         feet = None
         if self.revetments is not None:
             feet = coast_feet(index.geometries[segment_ids], bank_points)
-            blend = self.revetment_distance(feet) / REVETMENT_TRANSITION_M
+            blend = self.revetment_distance(feet, transition_only=True) / REVETMENT_TRANSITION_M
             pullback = weights * smoothstep(np.clip(blend, 0, 1))
         confidence = rim_height = rim_xy = bank_grade = None
         if coverage:
@@ -621,9 +621,22 @@ class ShoreGrade:
             for_chain[chain] = np.sort(stations)
         return for_chain
 
-    def revetment_distance(self, feet):
+    @cached_property
+    def _revetment_segments(self):
+        return shapely.STRtree(shapely.linestrings(line_segments(self.revetments)))
+
+    def revetment_distance(self, feet, *, transition_only=False):
+        # Both grading and edge selection saturate at the end of the fade.
+        # Search individual wall segments so bends do not span the whole lake.
+        if transition_only and shapely.get_num_coordinates(self.revetments) >= 64:
+            distance = np.full(len(feet), REVETMENT_TRANSITION_M)
+            (rows, _), gaps = self._revetment_segments.query_nearest(
+                feet, max_distance=REVETMENT_TRANSITION_M, all_matches=False, return_distance=True,
+            )
+            distance[rows] = gaps
+        else:
+            distance = shapely.distance(feet, self.revetments)
         # A Euclidean fade can lift the opposite bank of a narrow inlet.
-        distance = shapely.distance(feet, self.revetments)
         nearby = np.flatnonzero(
             (distance > CONTACT_TOLERANCE_M) & (distance < REVETMENT_TRANSITION_M)
         )
@@ -645,7 +658,7 @@ class ShoreGrade:
         if self.revetments is None:
             return np.zeros(len(edges), dtype=bool)
         feet = shapely.points(edges[:, :, :2].mean(axis=1))
-        return self.revetment_distance(feet) < REVETMENT_TRANSITION_M
+        return self.revetment_distance(feet, transition_only=True) < REVETMENT_TRANSITION_M
 
 
 def smoothstep(t):

@@ -1578,6 +1578,32 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertGreater(support_height(ballast, (-70, 3)).size, 0)
         self.assertEqual(support_height(ballast, (0, 3)).size, 0)
 
+    def test_contextual_rail_checks_water_off_axis_only_when_fitting_supports(self):
+        axis = shapely.LineString([(-40, 0), (205, 0)])
+        tags = {"class": "transit", "subclass": "subway", "brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            viaduct_context=(("transportation", axis, tags),),
+            road_terrain=SimpleNamespace(vectors={}, grid=lambda radius: ((), ())),
+            covered_height=lambda xy: np.zeros(len(xy)),
+        )
+        extent = shapely.box(-100, -100, 190, 100)
+        pond = WaterBody(shapely.box(25, 1, 30, 2), 0.)
+        river = WaterBody(shapely.box(40, -150, 130, 150), 0.)
+        module = "outshine.world.rail_approach_context"
+        with patch(module + "._water_span_workspace") as workspace:
+            self.assertFalse(plan_contextual_water_decks(
+                source, extent, (pond,), (), (), shapely.Polygon(), (),
+            ))
+            workspace.assert_not_called()
+        with patch(module + ".plan_elevated_rail", return_value=[]) as plan:
+            plan_contextual_water_decks(
+                source, extent, (pond, river), (), (), shapely.Polygon(), (),
+            )
+            plan.assert_called_once()
+            water = plan.call_args.args[2]
+            self.assertTrue(water.covers(pond.footprint))
+            self.assertTrue(water.covers(river.footprint))
+
     def test_wet_rail_span_uses_dry_bearings_beyond_the_draw_extent(self):
         water = shapely.box(40, -150, 130, 150)
         tags = {
