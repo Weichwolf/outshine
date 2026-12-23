@@ -61,7 +61,7 @@ uniform vec4 landscapeIntermediateTransform;
 uniform vec2 landscapeIntermediateFade;
 uniform bool hasLandscapeDetail;
 uniform vec4 landscapeDetailTransform;
-uniform vec2 landscapeDetailFade;
+uniform vec2 landscapeDetailFade, landscapeDetailCentre;
 uniform bool hasBasalSward;
 uniform vec3 swardScale, swardFineOffset, swardBroadOffset, swardTint;
 uniform vec2 swardReliefFade, swardTintFade;
@@ -564,6 +564,7 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
   if (hasLandscapeIntermediate && distanceM < landscapeIntermediateFade.y)
     value=blendLandscapeCover(value,intermediate,landscapeIntermediateTransform,
                               landscapeIntermediateFade,distanceM,dx,dy);
+  distanceM=length(point.xy-landscapeDetailCentre);
   if (hasLandscapeDetail && distanceM < landscapeDetailFade.y)
     value=blendLandscapeCover(value,detail,landscapeDetailTransform,
                               landscapeDetailFade,distanceM,dx,dy);
