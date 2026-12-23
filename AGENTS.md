@@ -72,17 +72,19 @@ through the same GLSL path. Use tests and fixtures in `lib/tests/`.
 
 Make the current scenes efficient before adding visual detail. Follow the
 [target architecture](lib/ARCHITECTURE.md#realtime-reuse) in Python.
-Prioritize [#3999](https://github.com/Weichwolf/outshine/issues/3999).
-Measure camera motion with the world and GPU resources resident. Reach
-sub-second frames, then sustain 30 FPS at 1280 × 720 during turns and travel.
-Time completed frames separately from startup and PNG capture.
-Then meet [#3491](https://github.com/Weichwolf/outshine/issues/3491) on the
-benchmark views. Keep fresh, moved and repeated process-to-PNG runs under
-60 seconds each with local sources. Preserve both targets as quality improves.
-Pixel identity is optional. I can accept small visual compromises for
-substantial measured speedups after inspecting matched stills and motion.
-I report the worst visible change alongside the gain. I preserve usable
-geometry, reach and stable coverage and fix unintended regressions.
+First meet [#3491](https://github.com/Weichwolf/outshine/issues/3491).
+Each 1280 × 720 GLSL PNG on the benchmark views must take less than 60 seconds
+from process launch with local sources. Check a fresh build, a camera step
+and a return separately. Preserve current image quality. Compare with the
+same camera, settings and source data. Inspect differences and reject visual
+regressions. Keep this time limit as visual quality improves.
+
+Measure [#3999](https://github.com/Weichwolf/outshine/issues/3999) separately
+with the world and GPU resources resident. Reach sub-second frames, then
+sustain 30 FPS at 1280 × 720 during turns and travel. Time completed frames
+separately from startup and PNG capture. Preserve usable geometry, reach
+and stable coverage in motion. Inspect matched stills and motion and report
+the worst visible change alongside any measured gain.
 Start C++ after Python acceptance.
 
 ## Visual acceptance
