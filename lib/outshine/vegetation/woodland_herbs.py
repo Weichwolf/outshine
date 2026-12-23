@@ -46,7 +46,7 @@ def woodland_herb_mixture(earth, warmth, growth, openness, seed):
     support = growth * smoothstep(np.clip(temperate, 0, 1))
     if not support.any():
         return None
-    named = 0.78 * support
+    named = np.broadcast_to(0.78 * support, (len(earth),))
     patch = earth_pattern(earth, seed ^ 0xA436, 9.0)
     sorrel = np.clip(0.49 + 0.6 * (0.51 - openness) + 0.86 * (patch - 0.5), 0.10, 0.90)
     return np.column_stack((1 - named, named * (1 - sorrel), named * sorrel))

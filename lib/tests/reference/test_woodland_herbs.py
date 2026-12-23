@@ -64,6 +64,8 @@ class WoodlandHerbTest(unittest.TestCase):
         earth = ecef(np.array([52., -52., 20., -20.]), np.array([22., -123., 98., 160.]), 0)
         warmth, growth = np.full(4, 18.), np.ones(4)
         shaded = woodland_herb_mixture(earth, warmth, growth, .25, 18)
+        uniform = woodland_herb_mixture(earth, 18., 1., .25, 18)
+        np.testing.assert_array_equal(uniform, shaded)
         open_edge = woodland_herb_mixture(earth, warmth, growth, .65, 18)
         np.testing.assert_allclose(shaded[:, 1:].sum(axis=1), .78)
         np.testing.assert_allclose(open_edge[:, 0], shaded[:, 0])
