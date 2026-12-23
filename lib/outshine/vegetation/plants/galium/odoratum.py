@@ -18,6 +18,7 @@ MATERIALS = {
 }
 
 STEM_HEIGHT_M = (0.13, 0.24)
+STEM_SIDES = 4
 LEAF_LENGTH_M = (0.022, 0.050)
 OUTLINE = np.array([
     (0, 0, 0), (0.067, 0.25, 0.018), (0.14, 0.57, 0.007),
@@ -26,6 +27,7 @@ OUTLINE = np.array([
 ])
 LEAF_POINTS = np.vstack((OUTLINE, (0.0, 0.52, 0.049)))
 LEAF_FACES = np.column_stack((np.full(8, 8), np.arange(8), np.roll(np.arange(8), -1)))
+PROBE_OUTLINE = (0, 2, 3, 4, 5, 6)
 
 
 @cache
@@ -39,7 +41,7 @@ def geometry():
         base = random.uniform(0.034, 0.109) * np.array([np.cos(heading), np.sin(heading), 0.0])
         lean = random.uniform(0.06, 0.40)
         turn = Rotation.from_euler("ZY", (heading, lean))
-        stem = axis_mesh(height, 0.0, 0.0013, 0.00054, 2, 4)
+        stem = axis_mesh(height, 0.0, 0.0013, 0.00054, 2, STEM_SIDES)
         mesh.add(STEM, turn.apply(stem["vertices"][:, [0, 2, 1]] * (1, -1, 1)) + base, stem["faces"])
         for node, proportion in enumerate((0.36, 0.54, 0.72, 0.91)):
             hub = base + turn.apply((0, 0, proportion * height))
