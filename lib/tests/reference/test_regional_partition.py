@@ -524,25 +524,33 @@ class RegionalPartitionTest(TestCase):
             shapely.box(32, 2, 33, 3), shapely.box(50, 5, 51, 6),
         ])
         for mask in (paving, shapely.box(-20, 0, -10, 2), shapely.box(-1, -1, 701, 6)):
-            combined, sidewalk = _walk_overlay(walks, mask, separate=True)
+            combined, sidewalk = _walk_overlay(walks, mask, cut_first=True)
             self.assertTrue(sidewalk.is_valid)
             self.assertTrue(sidewalk.equals(walks.difference(mask)))
-            self.assertTrue(_walk_overlay(walks, mask)[0].equals(combined))
+            other, trail = _walk_overlay(walks, mask, cut_first=False)
+            self.assertTrue(other.equals(combined))
+            self.assertTrue(trail.equals(mask.difference(walks)))
             self.assertTrue(combined.is_valid)
             self.assertTrue(combined.equals(walks.union(mask)))
         with (
             patch.object(shapely.MultiPolygon, "union", autospec=True, side_effect=shapely.MultiPolygon.union) as overlay,
             patch.object(shapely.MultiPolygon, "difference", autospec=True, side_effect=shapely.MultiPolygon.difference) as cut,
         ):
-            _walk_overlay(walks, paving, separate=True)
+            _walk_overlay(walks, paving, cut_first=True)
             left, right = overlay.call_args.args[:2]
             self.assertEqual((len(left.geoms), len(right.geoms)), (4, 3))
             self.assertIs(cut.call_args.args[0], left)
             self.assertIs(cut.call_args.args[1], right)
+            with patch("outshine.terrain.ground_surface._route_mask", side_effect=AssertionError):
+                _walk_overlay(walks, paving, cut_first=False)
+            self.assertIs(cut.call_args.args[0], paving)
+            self.assertIs(cut.call_args.args[1], overlay.call_args.args[0])
         fixed = shapely.set_precision(walks, .5)
-        combined, sidewalk = _walk_overlay(fixed, paving, separate=True)
+        combined, sidewalk = _walk_overlay(fixed, paving, cut_first=True)
         self.assertEqual(combined, fixed.union(paving))
         self.assertEqual(sidewalk, fixed.difference(paving))
+        _, trail = _walk_overlay(fixed, paving, cut_first=False)
+        self.assertEqual(trail, paving.difference(fixed))
 
     def test_route_mask_keeps_complete_rings_and_boundary_contacts(self):
         hole = shapely.box(-1, -1, 1, 1)
