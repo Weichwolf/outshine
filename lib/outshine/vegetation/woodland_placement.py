@@ -233,12 +233,18 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         interior = (along > margin * length) & (along < (length - margin) * length)
         stable = _stable_axes(parts, coords, lines, reach[parents])[line[indices]]
         guard = np.where(stable, OFFSET_GUARD * ROOT_MARGIN_M, OFFSET_GUARD * margin)
+        # Without vertex removal the round setback stays within its radius.
+        # Even a join rounded to one chord spans at most 1.5 quadrant steps
+        # (16 per quadrant), retaining cos(1.5*pi/64) > .997 of the radius.
+        radius = setbacks[road[rows]]
         inside = interior & (distance[rows] < margin - guard)
+        inside |= stable & (distance[rows] < .997 * radius)
         keep[hit[rows[inside]]] = False
         near[rows] &= keep[hit[rows]] & (~interior | (distance[rows] <= margin + guard))
 
-        uncertain = near & (distance <= (1 + OFFSET_GUARD) * setbacks[road])
-        if uncertain.any():
+        outer = np.where(stable, radius + 1e-8, (1 + OFFSET_GUARD) * radius)
+        uncertain = rows[near[rows] & (distance[rows] <= outer)]
+        if len(uncertain):
             exact, rows = np.unique(line[segment[uncertain]], return_inverse=True)
             offsets = shapely.buffer(parts[exact], setbacks[parents[exact]], quad_segs=16)
             points = hit[uncertain]
