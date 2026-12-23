@@ -55,8 +55,12 @@ def tile_geography(points, extent, tile):
     return latitude, longitude
 
 
-def _mercator_y(latitude):
-    return (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2
+def _mercator_y(latitude, *, out=None):
+    """Allow packed probes to reuse their latitude buffer throughout projection."""
+    radians = np.deg2rad(latitude, out=out)
+    tangent = np.tan(radians, out=out)
+    scaled = np.divide(np.arcsinh(tangent, out=out), np.pi, out=out)
+    return np.divide(np.subtract(1, scaled, out=out), 2, out=out)
 
 
 def _probe_rows(rows):

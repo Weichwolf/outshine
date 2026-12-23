@@ -6,7 +6,6 @@ import numpy as np
 
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.sources.elevation import (
-    COMPUTE_BLOCK,
     Elevation,
     dem_longitude,
     terrarium_kernel,
@@ -61,10 +60,9 @@ class DEMHeights(NamedTuple):
         # Pair west with south and east with north for each probe distance.
         # Keep projection in NumPy to preserve the reference transcendental functions.
         width = (len(offsets) + 1) // 2
-        # For multi-block fields, fill one contiguous direction at a time.
-        order = "F" if len(longitude) * len(offsets) > COMPUTE_BLOCK else "C"
-        lat = np.empty((len(latitude), width), order=order)
-        lon = np.empty((len(longitude), width), order=order)
+        # Fill one contiguous direction at a time.
+        lat = np.empty((len(latitude), width), order="F")
+        lon = np.empty((len(longitude), width), order="F")
         lat[:, 0], lon[:, 0] = latitude, longitude
         for i, distance in enumerate(offsets[2::4, 0]):
             dx, dy = distance / east, distance / north
@@ -80,12 +78,30 @@ class DEMHeights(NamedTuple):
         lon += 180
         lon /= 360
         world[:, :, 0] = lon
-        y = _mercator_y(lat)
+        y = _mercator_y(lat, out=lat)
         world[:, :, 1] = y if rows is None else y[rows]
         values = self.elevation.cardinal_heights(world)
         if values is not None and self.frame is not None:
             values -= self.frame.datum
         return values
+
+
+def _mirrored_rows(latitude):
+    """Share the latitude axis of a symmetric projected grid."""
+    # A mirrored row has equal neighbours at its midpoint. Verify the
+    # entire grid before projecting just its first half.
+    middle = np.flatnonzero(latitude[1:] == latitude[:-1])
+    if not len(middle):
+        return latitude, None
+    half = middle[0] + 1
+    if len(latitude) % (2 * half):
+        return latitude, None
+    grid = latitude.reshape(-1, 2 * half)
+    west = grid[:, :half]
+    if not np.array_equal(west, grid[:, half:][:, ::-1]):
+        return latitude, None
+    indices = np.arange(west.size).reshape(west.shape)
+    return west.ravel(), np.concatenate((indices, indices[:, ::-1]), axis=1).ravel()
 
 
 def _probe_heights(height_at, latitude, longitude, offsets):
@@ -104,6 +120,8 @@ def _probe_heights(height_at, latitude, longitude, offsets):
         parallels, inverse = np.unique(latitude, return_inverse=True)
         if len(parallels) * 2 < len(latitude):
             latitude, rows = parallels, inverse
+    elif large:
+        latitude, rows = _mirrored_rows(latitude)
     east, north = metres_at(latitude)
 
     def wrap(values):
