@@ -223,6 +223,30 @@ class BankWallTests(TestCase):
                 np.testing.assert_allclose((film, deposit, splash), previous, atol=1e-6)
             previous = film, deposit, splash
 
+    def test_wall_batches_preserve_edge_order_across_courses_and_materials(self):
+        # Include both station directions, a sloping stage, a short exposed
+        # end and a degenerate edge. Pond heights cross both finish thresholds.
+        xy = np.array([[0., 6.], [0., 2.], [2., 4.], [2., 4.], [4., -3.], [0., -6.]])
+        stage = np.linspace(-.3, .2, len(xy))
+        crest = np.column_stack((xy, stage + [.3, 1.5, 4., 6., 7., 1.]))
+        edges = np.stack((crest[:-1], crest[1:]), axis=1)
+        levels = np.column_stack((stage[:-1], stage[1:]))
+        for kind in ("pond", "river", "reservoir"):
+            body = WaterBody(self.water, 0., water_class=kind)
+            separate = MeshBuffers()
+            for edge, level in zip(edges, levels, strict=True):
+                bank_wall_faces(separate, self.source, body, edge[None], level[None])
+            for limit in (7, 4096):
+                with self.subTest(kind=kind, limit=limit), patch(
+                    "outshine.architecture.transport.bank_walls._MAX_BATCH_UNITS", limit,
+                ):
+                    combined = MeshBuffers()
+                    bank_wall_faces(combined, self.source, body, edges, levels)
+                    self.assertEqual(list(combined), list(separate))
+                    for name in separate:
+                        for actual, expected in zip(combined[name], separate[name], strict=True):
+                            np.testing.assert_array_equal(actual, expected)
+
     def test_tapered_courses_keep_the_same_exposed_area_over_a_tile_cut(self):
         def area(stations, slope):
             body = WaterBody(self.water, 0., water_class="lake")
