@@ -67,6 +67,31 @@ class ClayBadlandTest(TestCase):
         np.testing.assert_array_equal(batches[OBSERVED_GRAVEL_TRAIL], faces[[1]])
         np.testing.assert_array_equal(batches["unpaved path"], faces[[2, 3]])
 
+    def test_depressions_fill_at_the_lowest_reachable_outlet(self):
+        terrain = np.full((5, 9), np.nan, order="F")
+        terrain[1:4, 1:8] = -1
+        terrain[1:4, 4] = 5
+        terrain[2, [0, 8]] = [3, 2]
+        expected = np.full_like(terrain, np.inf)
+        expected[1:4, 1:4] = expected[2, 0] = 3
+        expected[1:4, 5:8] = expected[2, 8] = 2
+        expected[1:4, 4] = 5
+        np.testing.assert_array_equal(spill_elevations(terrain), expected)
+        terrain[2, 8] = 7
+        expected[2, 8] = 7
+        expected[1:4, 5:8] = 5
+        np.testing.assert_array_equal(spill_elevations(terrain), expected)
+
+    def test_flat_drainage_ties_follow_row_major_indices(self):
+        terrain = np.zeros((5, 6))
+        receivers = np.full(terrain.shape, -1, dtype=np.int32)
+        filled = spill_elevations(terrain, receivers=receivers)
+        np.testing.assert_array_equal(filled, terrain)
+        indices = np.arange(terrain.size).reshape(terrain.shape)
+        np.testing.assert_array_equal(receivers[1:-1, 1:-1], indices[:-2, :-2])
+        self.assertTrue((receivers[[0, -1], :] == -1).all())
+        self.assertTrue((receivers[:, [0, -1]] == -1).all())
+
     def test_corner_contact_does_not_drain_a_blocked_cell(self):
         terrain = np.full((3, 3), np.inf)
         terrain[0, 0] = 1.0
