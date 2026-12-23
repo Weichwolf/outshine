@@ -1013,13 +1013,17 @@ def graded_patch(
         return None
     triangles = shapely.polygons(xy[mesh.triangles])
     limits = np.full(len(triangles), 0.55)
-    road_faces = shapely.intersects(triangles, road)
+    # Each footprint serves the whole patch. GEOS uses the prepared
+    # segment index of the first operand for the repeated tests.
+    for area in (road, walkways, track, carried_track):
+        shapely.prepare(area)
+    road_faces = shapely.intersects(road, triangles)
     limits[road_faces] = 0.085
-    walk_faces = shapely.intersects(triangles, walkways)
+    walk_faces = shapely.intersects(walkways, triangles)
     limits[walk_faces] = 0.08
-    track_faces = shapely.intersects(triangles, track)
+    track_faces = shapely.intersects(track, triangles)
     limits[track_faces] = 0.065
-    carried_faces = shapely.intersects(triangles, carried_track)
+    carried_faces = shapely.intersects(carried_track, triangles)
     limits[carried_faces] = TRAM_GRADE_LIMIT
     blend = np.clip(
         shapely.distance(shapely.centroid(triangles), core) / shoulder, 0, 1

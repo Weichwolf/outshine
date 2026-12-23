@@ -557,6 +557,23 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertEqual(height([[0, 0]])[0], -np.inf)
         np.testing.assert_allclose(height([[-1.5, 0], [0, 1.5]]), [-3, 1.5])
 
+    def test_distant_excavations_keep_mesh_order_and_closed_edge_contacts(self):
+        from outshine.terrain import ground_surface
+
+        axis = np.arange(81.)
+        vertices, quads = lattice(axis, axis, lambda xy: xy[:, 0] - .25 * xy[:, 1])
+        faces = terrain_triangles(quads)[::-1]
+        cuts = shapely.MultiPolygon([
+            box(1, 1, 3, 3), box(39.2, 40.1, 39.3, 40.15), box(77, 78, 79, 79),
+        ])
+        with patch.object(ground_surface, "face_window_filter", return_value=lambda v, f: np.ones(len(f), bool)):
+            expected = cut_terrain(vertices, faces, cuts)
+        with patch.object(ground_surface, "face_polygons", wraps=ground_surface.face_polygons) as polygons:
+            actual = cut_terrain(vertices, faces, cuts)
+        self.assertLess(len(polygons.call_args.args[0]), len(faces) // 10)
+        for a, b in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(a, b)
+
     def test_bank_contact_exposes_the_exact_pavement_surface(self):
         pavement, _ = lattice([-2, 2], [-1, 1], lambda xy: np.zeros(len(xy)))
         terrain, _ = lattice([-2, 2], [-1, 1], lambda xy: 0.003 * xy[:, 0])
