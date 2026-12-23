@@ -335,7 +335,7 @@ ATLAS_COVER_MAPS = {
 }
 
 
-def shader(path, *, material_block=None):
+def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
@@ -351,12 +351,25 @@ def shader(path, *, material_block=None):
             version, version + waves + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
 
+    if directives:
+        version = "#version 410 core"
+        src = src.replace(version, "\n".join([version, *directives]), 1)
+
     def include(m):
         if material_block is not None and m[1] == "surface_parameters.glsl":
             return material_block.declaration
         return shader(HERE / m[1])
 
     return re.sub(r'^#include "([^"]+)"', include, src, flags=re.MULTILINE)
+
+
+def surface_fragment(ctx, defines, *, material_block=None):
+    directives = [f"#define {name}" for name in defines]
+    # Unrolling the surface loops costs about a second on a cold RTX
+    # launch. Leave the driver defaults for resident, repeated draws.
+    if material_block is None and "NVIDIA" in ctx.info["GL_VENDOR"]:
+        directives.append("#pragma optionNV(unroll none)")
+    return shader(HERE / "reference.frag", material_block=material_block, directives=directives)
 
 
 def atmospheric_eye_km(world):
@@ -384,9 +397,12 @@ def atmosphere(
     fog_airlight=None,
     background=None,
 ):
-    prog = ctx.program(
-        vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
-    )
+    # Only the environment export marches cloud volumes. Camera draws
+    # sample the finished archive, even when the sky is overcast.
+    clouds = world.clouds
+    directives = ("#define OUTSHINE_CLOUD_VOLUME",) if environment and clouds else ()
+    fragment = shader(HERE / "atmosphere.frag", directives=directives)
+    prog = ctx.program(vertex_shader=SCREEN, fragment_shader=fragment)
     quad = ctx.vertex_array(prog, [])
     if fog_airlight is not None:
         eye_m = world.eye[2] + world.frame.datum
@@ -449,8 +465,6 @@ def atmosphere(
     for unit, key in enumerate(("transmittance", "multiScatter", "skyView")):
         placeholder.use(unit)
         prog[key].value = unit
-    clouds = world.clouds
-    prog["cloudKind"].value = clouds.kind if clouds else 0
     prog["solarDiskTransmission"].value = solar_cloud_transmission if clouds else 1.0
     solar = getattr(world, "solar_disk", None)
     if solar is None:
@@ -477,16 +491,14 @@ def atmosphere(
     prog["lunarSkyView"].value = 8
     placeholder.use(8)
     prog["lutLightVertical"].value = world.sun[2]
-    volume = (
-        cloud_noise(clouds.seed)
-        if environment and clouds
-        else np.zeros((1, 1, 1, 3), dtype="f4")
-    )
-    shape_texture = ctx.texture3d(volume.shape[2::-1], 3, volume.tobytes(), dtype="f4")
-    shape_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    shape_texture.use(3)
-    prog["cloudNoise"].value = 3
-    if clouds and environment:
+    shape_texture = None
+    if environment and clouds:
+        volume = cloud_noise(clouds.seed)
+        shape_texture = ctx.texture3d(volume.shape[2::-1], 3, volume.tobytes(), dtype="f4")
+        shape_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        shape_texture.use(3)
+        prog["cloudKind"].value = clouds.kind
+        prog["cloudNoise"].value = 3
         layers = np.zeros((3, 4), dtype="f4")
         mixes = [0.0] * 3
         for index, band in enumerate(clouds.bands):
@@ -566,7 +578,8 @@ def atmosphere(
         sun_map_target.release()
 
     def release():
-        shape_texture.release()
+        if shape_texture is not None:
+            shape_texture.release()
         for texture in overlays.values():
             texture.release()
         if solar_texture is not placeholder:
@@ -592,7 +605,8 @@ def atmosphere(
             if fog_airlight is not None:
                 prog["fogLayer"].value = world.ground_fog.parameters(world.eye[2] + world.frame.datum)
             for unit, texture in enumerate((veil, multi_scatter, sky_view, shape_texture, archive or placeholder)):
-                texture.use(unit)
+                if texture is not None:
+                    texture.use(unit)
             project_overlays(*layers)
             (lunar_sky_view or placeholder).use(8)
             solar_texture.use(9)
@@ -3199,7 +3213,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         source = sky_radiance_texture(ctx, radiance)
     block = MaterialBlock(ctx, resources, shader(HERE / "surface_parameters.glsl")) if rotating else None
     vertex = shader(HERE / "reference.vert", material_block=block)
-    fragment = shader(HERE / "reference.frag", material_block=block)
     sky_volume = skylight_volume(world, street_sky)
     # The woodland probe follows the viewing direction. Its shader may be
     # needed later even when the initial heading faces away from the trees.
@@ -3207,19 +3220,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         rotating and world.submerged is None and world.woodland_floor is not None
         and not world.woodland_floor.is_empty
     )
-    if allow_skylight:
-        fragment = fragment.replace(
-            "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1
-        )
     use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
-    if use_prepass:
-        fragment = fragment.replace(
-            "#version 410 core", "#version 410 core\n#define OUTSHINE_OPAQUE_DEPTH", 1
-        )
+    defines = []
     if world.spotlights:
-        fragment = fragment.replace(
-            "#version 410 core", "#version 410 core\n#define OUTSHINE_SPOTLIGHTS", 1
-        )
+        defines.append("OUTSHINE_SPOTLIGHTS")
+    if use_prepass:
+        defines.append("OUTSHINE_OPAQUE_DEPTH")
+    if allow_skylight:
+        defines.append("OUTSHINE_LOCAL_SKYLIGHT")
+    fragment = surface_fragment(ctx, defines, material_block=block)
     prog = ctx.program(
         vertex_shader=vertex,
         fragment_shader=fragment,

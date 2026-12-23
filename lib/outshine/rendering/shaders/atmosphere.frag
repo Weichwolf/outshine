@@ -71,6 +71,7 @@ void main() {
     SkyViewLook ray=skyViewParams(air,eyeKm,coord,size);
     colour=vec4(mediumSkyRay(air,eyeKm,ray,lutLightVertical,transmittance,multiScatter,kSkyViewSteps,
       kMediumLuminanceSegment,kMediumGroundLiftKm),1.);
+#ifdef OUTSHINE_CLOUD_VOLUME
   } else if (stage == 5) {
     colour = vec4(cloudSunBands(air, eyeKm, cloudLightDirection, vec2(0.), 32), 1.);
   } else if (stage == 6) {
@@ -80,6 +81,7 @@ void main() {
     vec3 transmission = cloudSunBands(air, radius, sun, start, 32);
     float edge = max(abs(offset.x), abs(offset.y));
     colour = vec4(mix(transmission, cloudObserverSun, smoothstep(.85, 1., edge)), 1.);
+#endif
   } else {
     if (stage == 3 && submergedBackground) {
       colour = vec4(waterBackground, 1.0);
@@ -116,6 +118,7 @@ void main() {
     if (stage == 4) {
       vec3 sky = rgb * kReferenceSkyScale;
       float cloudOpacity = 0.;
+#ifdef OUTSHINE_CLOUD_VOLUME
       if (cloudKind != 0 && (!sampleAt.HitsGround || cloudKind == 3)) {
         sky = cloudRadiance(air, eyeKm, dir, sun, sky, transmittance, multiScatter, cloudOpacity);
         if (lunarSkyScale > 0.) {
@@ -123,6 +126,7 @@ void main() {
           lunarRgb = cloudRadiance(air, eyeKm, dir, moon, lunarRgb, transmittance, multiScatter, lunarOpacity);
         }
       }
+#endif
       vec3 light = applySkyBrightness(sky * solarIrradianceScale + lunarRgb * lunarSkyScale, dir.z);
       colour = vec4(light, cloudOpacity);
       return;
