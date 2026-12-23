@@ -330,6 +330,15 @@ def regional_grass_support(draws, eye, local_radius, ground, detail_path=None):
     return vertices, np.arange(len(vertices), dtype=np.int32).reshape(-1, 3)
 
 
+def _tuft_variation(marks):
+    """Give each stature a full turn and each shape the same detail range."""
+    # The high bits already select stature and shape. Use finer bits of
+    # the same stable site marks without another random stream per root.
+    phases = marks[:, :2] * 65536
+    phases -= np.floor(phases)
+    return phases[:, 0] * (2 * np.pi), phases[:, 1]
+
+
 def grass_batches(
     habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
     woodland=False, regional=None, scatter=None,
@@ -401,7 +410,7 @@ def grass_batches(
     scale = lo + (hi - lo) * np.mod(marks[:, 0] * 11, 1)
     scale *= open_ground_stature(abundance)
     anchors = np.column_stack((xy, height - snow_depth_m))
-    turn = marks[:, 0] * 2 * np.pi
+    turn, detail = _tuft_variation(marks)
     straw = np.mod(marks[:, 1] * 17, 1) < straw_share
     herbs = np.mod(marks[:, 0] * 31, 1) < herb_share
     short = marks[:, 0] < SHORT_TUFT_FRACTION
@@ -411,7 +420,7 @@ def grass_batches(
     blooms &= distance < 14 + 6 * np.mod(marks[:, 1] * 13, 1)
     flat = distance > FULL_GEOMETRY_REACH_M
     start, end = GRASS_COARSE_REACH_M
-    coarse = distance > start + (end - start) * marks[:, 1]
+    coarse = distance > start + (end - start) * detail
     ordinary = ~tall_grass & ~herbs
 
     def reserve(selected, *shapes):
