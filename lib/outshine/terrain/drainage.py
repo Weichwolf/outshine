@@ -20,40 +20,53 @@ class DrainagePath:
 
 
 def spill_elevations(height, *, rise_per_cell_m=0.0, receivers=None):
+    """Flood from the perimeter, preserving row-major ties for traced paths."""
     elevations = np.asarray(height, dtype=float)
     rows, columns = elevations.shape
-    open_ground = np.isfinite(elevations)
-    has_barriers = not open_ground.all()
-    outlets = np.zeros(elevations.shape, dtype=bool)
-    outlets[[0, -1], :] = True
-    outlets[:, [0, -1]] = True
-    seeds = outlets & open_ground
-    remaining = open_ground & ~seeds
-    filled = np.full_like(elevations, np.inf)
-    filled[seeds] = elevations[seeds]
-    pending = [(float(filled[y, x]), int(y), int(x)) for y, x in np.argwhere(seeds)]
+    # A closed border lets every cell use the same flat neighbour offsets.
+    stride = columns + 2
+    terrain = np.full((rows + 2, stride), np.inf)
+    terrain[1:-1, 1:-1] = elevations
+    opened = np.isfinite(terrain)
+    terrain[~opened] = np.inf
+    unvisited = opened.copy()
+    unvisited[[1, rows], :] = False
+    unvisited[:, [1, columns]] = False
+    levels = memoryview(terrain.ravel())
+    pending = [(levels[i], i) for i in np.flatnonzero(opened & ~unvisited).tolist()]
     heapify(pending)
-    while pending:
-        z, row, column = heappop(pending)
-        for dr, dc in NEIGHBOURS:
-            y, x = row + dr, column + dc
-            if not (0 <= y < rows and 0 <= x < columns and remaining[y, x]):
+    remaining = memoryview(unvisited.ravel())
+    ground = memoryview(opened.ravel())
+    steps = [(dr * stride + dc, dr * stride, dc) for dr, dc in NEIGHBOURS]
+    # At zero rise a depression reached from the lowest outlet can be
+    # filled at that level without ordering its cells in the heap.
+    bulk = receivers is None and rise_per_cell_m == 0
+    basin = []
+    while pending or basin:
+        if basin:
+            cell = basin.pop()
+            z = levels[cell]
+        else:
+            z, cell = heappop(pending)
+        threshold = z + rise_per_cell_m
+        for step, vertical, horizontal in steps:
+            other = cell + step
+            if not remaining[other]:
                 continue
-            if (
-                has_barriers
-                and dr
-                and dc
-                and not (open_ground[row, x] or open_ground[y, column])
-            ):
+            if not (ground[cell + vertical] or ground[cell + horizontal]):
                 continue
-            remaining[y, x] = False
+            remaining[other] = False
             if receivers is not None:
-                receivers[y, x] = row * columns + column
-            filled[y, x] = next_height = max(
-                float(elevations[y, x]), z + rise_per_cell_m
-            )
-            heappush(pending, (next_height, y, x))
-    return filled
+                y, x = divmod(other, stride)
+                row, column = divmod(cell, stride)
+                receivers[y - 1, x - 1] = (row - 1) * columns + column - 1
+            level = levels[other] = max(levels[other], threshold)
+            if bulk and level == z:
+                basin.append(other)
+            else:
+                heappush(pending, (level, other))
+    terrain[unvisited] = np.inf
+    return terrain[1:-1, 1:-1]
 
 
 def _drainage_grid(area, pitch_m, margin_m, max_samples):
