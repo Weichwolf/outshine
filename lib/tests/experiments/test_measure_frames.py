@@ -8,7 +8,7 @@ from PIL.PngImagePlugin import PngInfo
 from lib.experiments.render.measure_frames import compare
 
 
-def frame(*, revision="a", local=True, change=False, size=(1280, 720)):
+def frame(*, revision="a", local=True, change=False, size=(1280, 720), heading=0, seed=1, street_sky=False):
     png = BytesIO()
     image = Image.new("RGB", size)
     if change:
@@ -16,7 +16,9 @@ def frame(*, revision="a", local=True, change=False, size=(1280, 720)):
         image.putpixel((1, 0), (0, 0, 1))
     info = PngInfo()
     info.add_text("Outshine.Render", json.dumps({
-        "renderer": {"backend": "glsl", "device": "test"},
+        "place": {"heading_deg": heading},
+        "config": {"seed": seed},
+        "renderer": {"backend": "glsl", "device": "test", "street_sky": street_sky},
         "sources": {"receipts": [{
             "kind": "vector", "url": "tile", "sha256": revision,
             "origin": "existing-source-cache" if local else "download",
@@ -36,6 +38,13 @@ class FrameMeasurement(unittest.TestCase):
         self.assertFalse(result["matched_inputs"])
         self.assertIsNone(result["changed_pixels"])
         self.assertFalse(compare(frame(), frame(local=False), 30.)["local"])
+
+    def test_same_tiles_and_pixels_require_the_same_camera_and_settings(self):
+        for change in ({"heading": 90}, {"seed": 2}, {"street_sky": True}):
+            with self.subTest(change=change):
+                result = compare(frame(), frame(**change), 30.)
+                self.assertFalse(result["matched_inputs"])
+                self.assertIsNone(result["changed_pixels"])
 
     def test_count_changed_pixels_once_across_channels(self):
         self.assertEqual(compare(frame(), frame(), 30.)["changed_pixels"], 0)

@@ -35,7 +35,13 @@ def compare(reference, output, elapsed):
         local = all(
             r.get("origin") == "existing-source-cache" for r in receipts if r["kind"] in ("vector", "elevation")
         )
-        matched = bool(receipts) and inputs(original) == inputs(current)
+        matched = (
+            bool(receipts)
+            and original["place"] == current["place"]
+            and original["config"] == current["config"]
+            and original["renderer"].get("street_sky", False) == current["renderer"].get("street_sky", False)
+            and inputs(original) == inputs(current)
+        )
         changed = None
         if matched:
             delta = ImageChops.difference(before.convert("RGB"), after.convert("RGB"))
