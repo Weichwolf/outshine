@@ -220,11 +220,12 @@ def navigation_deck_lift(source, deck, bodies):
     return deficit + headroom + deck.thickness + error
 
 
-def fit_water_clearance(source, decks, floors):
+def fit_water_clearance(source, decks, floors, *, topology=None):
     if not floors:
         return decks
     connected = {
-        id(deck) for deck in connected_bridge_crossings(source.features, decks)
+        id(deck)
+        for deck in connected_bridge_crossings(source.features, decks, topology=topology)
     }
     eligible = [
         deck for deck in decks if id(deck) in connected or deck.navigation is not None
@@ -269,10 +270,10 @@ def _span_ends(span):
     return np.stack((span.origin, span.origin + span.length * span.direction))
 
 
-def align_walkway_profiles(features, decks, water):
+def align_walkway_profiles(topology, decks, water):
     if not any(deck.follows_path for deck in decks):
         return decks
-    endpoints, routes = bridge_routes(features)
+    endpoints, routes = topology
     peers = [
         (deck.layer, deck.span, _span_ends(deck.span))
         for deck in decks
@@ -650,8 +651,10 @@ def fit_bridge_levels(
     stairs,
     floors,
     fit_banks,
+    *,
+    topology=None,
 ):
-    eligible = connected_bridge_crossings(source.features, crossings)
+    eligible = connected_bridge_crossings(source.features, crossings, topology=topology)
     if not eligible or water.is_empty:
         return None
     roads_and_rails = shapely.union_all(
@@ -761,18 +764,24 @@ def bridge_terrain(
     *,
     walk_edges=(),
 ):
+    if not crossings:
+        return [], [], [], []
     features = crossing_features(source.features, crossings)
-    decks = deck_bank_contacts(features, crossings, water)
-    decks = fit_water_clearance(source, decks, floors)
-    aligned = align_walkway_profiles(features, decks, water)
+    # Bank shapes and elevations change during the fit. Route endpoints
+    # and layers are fixed for this set of decks and its merged context.
+    topology = bridge_routes(features)
+    decks = deck_bank_contacts(features, crossings, water, topology=topology)
+    decks = fit_water_clearance(source, decks, floors, topology=topology)
+    aligned = align_walkway_profiles(topology, decks, water)
     if any(a is not d for a, d in zip(aligned, decks, strict=True)):
-        decks = fit_water_clearance(source, aligned, floors)
+        decks = fit_water_clearance(source, aligned, floors, topology=topology)
     fallback = [
         fitted if original.navigation is not None else original
         for original, fitted in zip(crossings, decks, strict=True)
     ]
     fit_banks = bridge_bank_fitter(
-        source, decks, domain, water, roads, vertices, terrain, walk_edges=walk_edges
+        source, decks, domain, water, roads, vertices, terrain,
+        walk_edges=walk_edges, topology=topology,
     )
     plan = fit_bridge_levels(
         source,
@@ -785,6 +794,7 @@ def bridge_terrain(
         stairs,
         floors,
         fit_banks,
+        topology=topology,
     )
     if plan is not None:
         decks, junctions, spans, passages = plan
@@ -804,7 +814,7 @@ def bridge_terrain(
         fitted if id(fitted.span) in joined else initial
         for initial, fitted in zip(fallback, decks, strict=True)
     ]
-    decks = bank_walk_openings(features, decks, junctions, joined)
+    decks = bank_walk_openings(features, decks, junctions, joined, topology=topology)
     decks = [
         replace(deck, steps=fit_stepped_bridge(source, deck, floors))
         if deck.stair_route is not None

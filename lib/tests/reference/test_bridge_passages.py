@@ -19,6 +19,7 @@ from outshine.architecture.transport.bridge_banks import (
 )
 from outshine.architecture.transport.bridge_junctions import (
     bridge_bank_fitter,
+    bridge_routes,
     patch_mesh,
 )
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
@@ -29,6 +30,7 @@ from outshine.architecture.transport.bridge_passages import (
     Passage,
     PassageRoute,
     _retry_parallel_banks,
+    bridge_terrain,
     fit_bridge_levels,
     fit_water_clearance,
     floor_mesh,
@@ -89,6 +91,36 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_route_topology_is_local_to_each_nonempty_bank_fit(self):
+        source = SimpleNamespace(features=[], height=lambda xy: np.zeros(len(xy)))
+        deck = WaterCrossing(
+            box(-10, -4, 10, 4),
+            WaterSpan(np.array([-10, 0]), np.array([1, 0]), 20, 1.5, 0),
+            box(-10, -3, 10, 3),
+            1,
+        )
+        vertices, quads = terrain_grid(source, 30)
+
+        def fit(decks):
+            return bridge_terrain(
+                source, decks, box(-30, -30, 30, 30), box(-6, -30, 6, 30),
+                {}, vertices, quads, source.height, (), (),
+            )
+
+        package = "outshine.architecture.transport"
+        routes = mock.Mock(wraps=bridge_routes)
+        with (
+            mock.patch(f"{package}.bridge_passages.bridge_routes", routes),
+            mock.patch(f"{package}.bridge_junctions.bridge_routes", routes),
+        ):
+            self.assertEqual(fit([]), ([], [], [], []))
+            routes.assert_not_called()
+            for count in (1, 2):
+                decks, joints, spans, passages = fit([deck])
+                self.assertEqual(decks, [deck])
+                self.assertFalse(joints or spans or passages)
+                self.assertEqual(routes.call_count, count)
+
     def test_unfitted_footbridge_cannot_float_on_a_river_as_a_terrain_cap(self):
         tags = {"id": 12, "class": "path", "subclass": "footway", "brunnel": "bridge"}
         source = SimpleNamespace(
