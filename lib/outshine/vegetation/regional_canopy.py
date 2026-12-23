@@ -791,9 +791,12 @@ def regional_deciduous_crown(species, form, compact, leaf_area):
 
 @cache
 def regional_broadleaf_geometry(species, form, step, leaf_area):
-    return geometry(
+    meshes = geometry(
         stand_plan(species, form), step, has_stem=True, species=species, leaf_area_ratio=leaf_area,
     )
+    meshes.probe_family = species, form, leaf_area
+    meshes.probe_step = step
+    return meshes
 
 
 def crown_batches(sites, *, deciduous_leaf_area=1.0):

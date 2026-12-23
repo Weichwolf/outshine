@@ -76,6 +76,47 @@ def foliage_mesh(plant, step):
     return needle_sprays(plant, step)
 
 
+def probe_spray_faces(vertices, faces):
+    """Regroup paired needle sprays for low-resolution indirect light."""
+    if len(faces) < 1024 or len(vertices) != 2 * len(faces) or len(vertices) % 8:
+        return faces
+    pairs = np.array([[0, 1, 2], [0, 2, 3]])
+    offsets = np.arange(0, len(vertices), 4)
+    if not np.array_equal(faces, (pairs + offsets[:, None, None]).reshape(-1, 3)):
+        return faces
+
+    # Bin whole sprays by their centres. Scale the grid with projected
+    # density so the two growth forms keep similar coverage from the side.
+    centres = vertices.reshape(-1, 8, 3).mean(axis=1)
+    side = round(np.sqrt(len(centres) / 12))
+    scale = side / np.maximum(np.ptp(centres, axis=0), 1e-6)
+    bins = np.minimum(((centres - centres.min(axis=0)) * scale).astype(int), side - 1)
+    _, cells = np.unique(bins @ [1, side, side**2], return_inverse=True)
+    groups = np.repeat(cells, 8)
+    count = np.bincount(groups)
+    origins = np.column_stack([np.bincount(groups, x) for x in vertices.T]) / count[:, None]
+
+    # Pick existing vertices in six directions. Weight alignment by the
+    # square root of reach so one long oblique spray cannot win every axis.
+    delta = vertices - origins[groups]
+    scores = delta / np.sqrt(np.maximum(np.linalg.norm(delta, axis=1), 1e-8))[:, None]
+    scores = np.column_stack((scores, -scores))
+    best = np.full((len(count), 6), -np.inf)
+    np.maximum.at(best, groups, scores)
+    rows, axes = np.nonzero(scores == best[groups])
+    tips = np.zeros(best.shape, dtype=np.int32)
+    np.maximum.at(tips, (groups[rows], axes), rows)
+
+    # A horizontal sheet and alternating upright sheets cover overhead
+    # and grazing rays without closing the gaps between occupied cells.
+    horizontal = tips[:, [[0, 1, 3], [0, 3, 4]]]
+    upright = tips[:, [[2, 0, 5], [2, 5, 3]]]
+    upright[1::2] = tips[1::2, [[2, 1, 5], [2, 5, 4]]]
+    triangles = np.concatenate((horizontal, upright), axis=1).reshape(-1, 3)
+    a, b, c = vertices[triangles].transpose(1, 0, 2)
+    return triangles[np.any(np.cross(b - a, c - a), axis=1)]
+
+
 @cache
 def _regional_sprays():
     """All crown variants group the same mature tree's needle sprays."""

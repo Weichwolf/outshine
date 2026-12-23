@@ -77,6 +77,33 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_spruce_probe_reuses_spray_vertices_and_preserves_projected_cover(self):
+        for form in (0, 1):
+            anchors = np.array([[0., 0., 0., 0., 1.]])
+            _, meshes, _ = next(crown_batches([((abies.SPECIES, form, 32), anchors)]))
+            vertices, faces = meshes[abies.FOLIAGE]
+            reduced = abies.probe_spray_faces(vertices, faces)
+            self.assertLess(len(reduced), len(faces) / 4)
+            self.assertTrue(np.all((0 <= reduced) & (reduced < len(vertices))))
+            for heading, pitch in ((0, 0), (47, 10), (114, 10), (0, 33), (0, 90)):
+                full = projected_pixels((vertices, faces), heading, pitch, 96)
+                coarse = projected_pixels((vertices, reduced), heading, pitch, 96)
+                with self.subTest(form=form, heading=heading, pitch=pitch):
+                    self.assertAlmostEqual(coarse / full, 1., delta=0.15)
+            reordered = faces[::-1]
+            self.assertIs(abies.probe_spray_faces(vertices, reordered), reordered)
+
+    def test_regional_light_views_share_only_matching_forms_and_leaf_area(self):
+        anchors = np.array([[0., 0., 0., 0., 1.]])
+        keys = [("oak", 0, 128), ("oak", 0, 1024), ("oak", 1, 128), ("beech", 0, 128)]
+        batches = list(crown_batches((key, anchors) for key in keys))
+        families = [mesh.probe_family for _, mesh, _ in batches]
+        self.assertEqual(families[0], families[1])
+        self.assertEqual(len(set(families)), 3)
+        self.assertEqual([mesh.probe_step for _, mesh, _ in batches], [128, 1024, 128, 128])
+        _, seasonal, _ = next(crown_batches([(keys[0], anchors)], deciduous_leaf_area=0.5))
+        self.assertNotIn(seasonal.probe_family, families)
+
     def test_tile_rows_preserve_order_and_own_shared_edges_once(self):
         xy = np.array([[0, 0], [-1, 0], [0, -1], [0, 0], [-1, -1], [1, 1]], dtype=float)
         marks = np.arange(18).reshape(6, 3)
