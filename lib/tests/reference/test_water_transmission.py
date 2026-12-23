@@ -15,6 +15,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    BedBoundary,
     BedPatch,
     TransmissionGeometry,
     TransmissionPlants,
@@ -1082,6 +1083,25 @@ void main() {
         np.testing.assert_array_equal(ranges[rows], ranges)
         self.assertEqual(margin, np.inf)
 
+    def test_bed_boundary_keeps_ties_at_the_index_limit_conservative(self):
+        ranges = np.array([4., 6., 18., 19., 16., 18.])
+        boundary = BedBoundary.prepare(ranges, ranges < 10., 10.)
+        np.testing.assert_array_equal(boundary.margins, [6., 8., 8.])
+        self.assertEqual(len(boundary.rows), 2)
+        self.assertFalse(boundary.covered(None, np.array([0., 0., 1.]), 8., 0., 10.))
+
+    def test_bed_boundary_accounts_for_refraction_and_the_nearest_corner(self):
+        boundary = BedBoundary.prepare(np.array([1., 12.]), np.array([True, False]), 10.)
+        points = np.array([[-.2, 11., -1.], [.2, 11., -1.], [0., 12., -1.]])
+        bed = points, np.array([[0, 1, 2], [0, 1, 2]])
+        for height, safe in ((.1, False), (5., True)):
+            eye = np.array([0., 0., height])
+            self.assertEqual(boundary.covered(bed, eye, 3., 0., 10.), safe)
+            entries, _ = flat_aperture(eye, 0., points)
+            self.assertEqual(np.all(np.linalg.norm(entries[:, :2], axis=1) > 10.), safe)
+        points[2, 1] = 9.
+        self.assertFalse(boundary.covered(bed, eye, 3., 0., 10.))
+
     def test_resident_bed_respects_shared_budget_and_rechecks_travel_on_return(self):
         # Eight local parents, then one at each of 1, 3 and 5 m beyond
         # the optical cutoff including the nine metre neighbour allowance.
@@ -1104,6 +1124,11 @@ void main() {
             self.assertIs(prepared.patch(body, world.eye + [0., limit - .01, 0.]), resident)
             self.assertIsNone(prepared.patch(body, world.eye + [0., limit, 0.]))
             self.assertIs(prepared.patch(body, world.eye), resident)
+            for north, expected in ((-14., resident), (14., None), (0., resident)):
+                moved = SimpleNamespace(eye=world.eye + [0., north, 0.])
+                self.assertIs(prepared.bed(
+                    moved, body, bed, 0., None, 10., None, None, None, project_on_gpu=True,
+                ), expected)
 
     def test_textured_patch_traces_steps_on_gpu_and_preserves_empty_views(self):
         from outshine.rendering import glsl

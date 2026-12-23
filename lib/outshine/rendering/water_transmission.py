@@ -495,6 +495,42 @@ def _travel_patch(ranges, reach, budget):
     return ranges < limit, limit - reach
 
 
+@dataclass(frozen=True, slots=True)
+class BedBoundary:
+    """Only omitted parents close enough to enter the moving selection."""
+
+    margins: np.ndarray
+    rows: np.ndarray
+
+    @classmethod
+    def prepare(cls, ranges, selected, reach):
+        outside = np.flatnonzero(~selected)
+        # Bound the index by the resident source count. Keep one extra
+        # distance to detect travel beyond the indexed neighbourhood.
+        budget = len(ranges) - len(outside)
+        if len(outside) > budget:
+            outside = outside[np.argpartition(ranges[outside], budget)[:budget + 1]]
+        rows = outside[np.argsort(ranges[outside])]
+        return cls(ranges[rows] - reach, rows[:budget])
+
+    def covered(self, bed, eye, travel, level, reach):
+        count = self.margins.searchsorted(travel + 1e-6, side="right")
+        if count > len(self.rows):
+            return False
+        vertices, faces = bed
+        corners = vertices[faces[self.rows[:count]]]
+        delta = corners[:, :, :2] - eye[:2]
+        centre = delta.mean(axis=1)
+        length = np.linalg.norm(centre, axis=1)
+        # Project each triangle onto its radial axis. At entry radius R,
+        # Snell's law bounds the underwater offset by depth * slope. If
+        # all corners clear this plane, so does every subdivision point.
+        slope = reach / np.hypot(WATER_IOR * (eye[2] - level), np.sqrt(WATER_IOR**2 - 1) * reach)
+        depth = np.maximum(0, level - corners[:, :, 2])
+        support = np.einsum("ijk,ik->ij", delta, centre)
+        return np.all(support > (reach + .001 + depth * slope) * length[:, None])
+
+
 def _near_bed(eye, bed, reach):
     return bed[1][_near_rows(eye, bed, reach)]
 
@@ -873,6 +909,7 @@ class TransmissionGeometry:
         self.eye = None
         self.beds = {}
         self.patches = {}
+        self.boundaries = {}
         # Limit all-direction refinement across bodies to two triangles per
         # capture sample. Larger patches retain directional source culling.
         self.remaining = 2 * CAPTURE_SIZE[0] * CAPTURE_SIZE[1]
@@ -890,7 +927,12 @@ class TransmissionGeometry:
         elif not np.array_equal(world.eye, self.eye):
             # Only GPU patches trace new optical paths as the camera moves.
             if project_on_gpu and isinstance(self.beds.get(id(body)), BedPatch):
-                return self.patch(body, world.eye)
+                patch = self.patch(body, world.eye)
+                if patch is None and (boundary := self.boundaries.get(id(body))) is not None:
+                    travel = np.linalg.norm(world.eye[:2] - self.eye[:2])
+                    if boundary.covered(bed, world.eye, travel, level, reach):
+                        return self.beds[id(body)]
+                return patch
             return None
         key = id(body)
         if key not in self.beds:
@@ -911,6 +953,8 @@ class TransmissionGeometry:
                         budget = min(self.remaining // 64, max(len(parents), 5 * len(close) // 4))
                         rows, margin = _travel_patch(ranges, reach, budget)
                         parents = bed[1][rows]
+                        if np.isfinite(margin):
+                            self.boundaries[key] = BedBoundary.prepare(ranges, rows, reach)
                     patch = BedPatch.prepare(name, bed[0], parents, sun_inside)
                     self.patches[key] = patch, margin
                     self.remaining -= patch.children.size // 3
