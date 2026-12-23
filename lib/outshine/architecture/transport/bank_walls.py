@@ -122,18 +122,17 @@ def _emit_units(meshes, material, runs):
     meshes.add(material, points.reshape(-1, 3), faces.reshape(-1, 3))
 
 
-def _piles(meshes, edge, level, normal, stations):
-    pitch = 0.72
-    a, b = stations / pitch
-    ids = np.arange(np.ceil(min(a, b)), np.ceil(max(a, b)))
-    t = (ids - a) / (b - a)
-    if not len(t):
-        return
-    centres = edge[0] + t[:, None] * (edge[1] - edge[0])
+def _emit_piles(meshes, runs):
+    edges, normals, offsets, levels = zip(*runs, strict=True)
+    owner = np.repeat(np.arange(len(runs)), [len(part) for part in offsets])
+    t = np.concatenate(offsets)
+    edges = np.asarray(edges)
+    centres = edges[owner, 0] + t[:, None] * (edges[:, 1] - edges[:, 0])[owner]
     angle = np.arange(8) * np.pi / 4
     ring = np.column_stack((np.cos(angle), np.sin(angle))) * 0.095
-    xy = centres[:, None, :2] + 0.105 * normal + ring
-    foot = level[0] + t * (level[1] - level[0])
+    xy = centres[:, None, :2] + 0.105 * np.asarray(normals)[owner, None] + ring
+    a, b = np.asarray(levels).T
+    foot = a[owner] + t * (b - a)[owner]
     z = np.stack((foot, centres[:, 2] - 0.02), axis=1)
     points = np.empty((len(t), 2, 8, 3))
     points[..., :2] = xy[:, None]
@@ -159,20 +158,26 @@ def bank_wall_faces(meshes, source, body, tops, levels):
     def flush():
         nonlocal count
         for material, runs in pending.items():
-            _emit_units(meshes, material, runs)
+            if material == "bank timber pile":
+                _emit_piles(meshes, runs)
+            else:
+                _emit_units(meshes, material, runs)
         pending.clear()
         count = 0
 
-    def units(material, spans, lower, upper, depth, *, course=False):
+    def queue(material, spans, *profile):
         nonlocal count
-        if course:
-            spans = _under_coping(spans, top - _COURSE_CLEARANCE - lower, upper[0] - lower[0])
         for start in range(0, len(spans), _MAX_BATCH_UNITS):
             part = spans[start:start + _MAX_BATCH_UNITS]
             if count + len(part) > _MAX_BATCH_UNITS:
                 flush()
             count += len(part)
-            pending.setdefault(material, []).append((edge, normal, part, lower, upper, depth, course))
+            pending.setdefault(material, []).append((edge, normal, part, *profile))
+
+    def units(material, spans, lower, upper, depth, *, course=False):
+        if course:
+            spans = _under_coping(spans, top - _COURSE_CLEARANCE - lower, upper[0] - lower[0])
+        queue(material, spans, lower, upper, depth, course)
 
     for edge, level, coords in zip(tops, levels, world, strict=True):
         delta = edge[1, :2] - edge[0, :2]
@@ -194,9 +199,9 @@ def bank_wall_faces(meshes, source, body, tops, levels):
                 units("bank steel", pans, level, top - _COPING_DEPTH, depth)
             continue
         if kind == "timber":
-            # Emit the coping before introducing the pile material.
-            flush()
-            _piles(meshes, edge, level, normal, stations)
+            a, b = stations / 0.72
+            ids = np.arange(np.ceil(min(a, b)), np.ceil(max(a, b)))
+            queue("bank timber pile", (ids - a) / (b - a), level)
         height, pitch, depth = {
             "sandstone": (0.42, 0.96, 0.10),
             "concrete": (1.8, 3.2, 0.085),
