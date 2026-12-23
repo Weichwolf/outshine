@@ -84,6 +84,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
     TYRE_OFFSET_M,
+    NativeTracks,
     native_tracks,
 )
 from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES
@@ -1703,6 +1704,30 @@ class GroundSurfaceTest(unittest.TestCase):
         paved = [("road", *gravel[1:]), ("paving", *road_cells[0][1:])]
         with patch.object(type(tracks), "partition_edges", side_effect=AssertionError):
             self.assertEqual(list(SceneView.procedural_road_draws(scene, iter(paved), tracks)), paved)
+
+    def test_eager_wear_keeps_deferred_panels_and_skips_distant_tyres(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.array([111320., 111132.]))
+        scene = SimpleNamespace(source=source, eye=np.array([0., 0., 2.]), canopy_seed=8, substrate_blends={})
+        runs = [[(x, .2), (x + 1, .2)] for x in range(-10, 510, 5)]
+        tracks = NativeTracks(
+            box(-20, -2, 520, 2), shapely.MultiLineString(runs), LineString([(-20, 0), (520, 0)]),
+        )
+
+        def road(x):
+            xy = np.array([[x, -1.], [x+2, -1.], [x+2, 1.], [x, 1.]])
+            return "unpaved road", np.c_[xy, np.zeros(4)], np.array([[0, 1, 2], [0, 2, 3]])
+
+        pending = {}
+        with patch.object(NativeTracks, "partition_edges", autospec=True, side_effect=NativeTracks.partition_edges) as cut:
+            local = list(SceneView.procedural_road_draws(scene, [road(0), road(400)], tracks, deferred_tracks=pending))
+            self.assertTrue(any(name == NATIVE_ROAD for name, *_ in local))
+            [finish] = pending.values()
+            self.assertTrue(any(name == NATIVE_ROAD for name, *_ in finish()))
+            cut.assert_called_once()
+            tyres = cut.call_args.args[0].tyres.geoms
+            self.assertIn(LineString([(0, .2), (1, .2)]), tyres)
+            self.assertIn(LineString([(400, .2), (401, .2)]), tyres)
+            self.assertNotIn(LineString([(200, .2), (201, .2)]), tyres)
 
     def test_only_remote_fitted_tracks_defer_wear_and_replay_exactly(self):
         source = SimpleNamespace(lon=0., lat=0., metres=np.array([111320., 111132.]))
