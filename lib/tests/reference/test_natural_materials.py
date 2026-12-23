@@ -1601,11 +1601,27 @@ class NaturalMaterialsTest(unittest.TestCase):
         fine, offset, broad = sward_tint()
         # The two UV scales sample different locations, even under one footprint.
         self.assertGreater(1 + offset + fine * pixels[..., 0].min() + broad * pixels[..., 3].min(), 0)
-        # Sixteen centimetres on the fine map and about 24 cm on the broad map.
+        # Sixteen centimetres on the fine map and half a metre on the broad map.
         for channel, block, gain, minimum in ((0, 16, fine, 0.035), (3, 4, broad, 0.08)):
             side = len(pixels) // block
             filtered = pixels[..., channel].reshape(side, block, side, block).mean(axis=(1, 3))
             self.assertGreater(gain * filtered.std(), minimum)
+
+    def test_meadow_stands_keep_contrast_without_enlarging_blade_edges(self):
+        pixels = ground_detail(MEADOW_DETAIL)
+        _, span, _ = detail_scale(MEADOW_DETAIL)
+        _, _, gain = sward_tint()
+        stands = gain * pixels[..., 3]
+        # A grazing view still resolves groups several metres across.
+        block = round(4 * len(stands) / span)
+        side = len(stands) // block
+        cropped = stands[:side * block, :side * block]
+        filtered = cropped.reshape(side, block, side, block).mean(axis=(1, 3))
+        self.assertGreater(filtered.std(), 0.08)
+        # The broad map should be smooth between neighbours, including the wrap.
+        for axis in (0, 1):
+            step = np.roll(stands, 1, axis=axis) - stands
+            self.assertLess(step.std(), 0.02)
 
     def test_closed_meadow_hides_soil_across_the_stem_handoff(self):
         sample = OpenGroundSample(
