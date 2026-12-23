@@ -977,6 +977,10 @@ def _tree_templates(plans, templates, deciduous_leaf_area, skylight):
             # twigs. Bark here always includes a template trunk and scaffold.
             # Ground-fitted stems are emitted separately and never shared.
             meshes.probe_family = probe_families.setdefault((species, form, season), object())
+        elif skylight and species in CONIFERS and not near_stem and group >= COARSE_LEAF_STEP:
+            # Thin only this template stem. Grounded conifers have a
+            # separate trunk and retain their original scaffold.
+            meshes.probe_family = object()
         yield (
             "avenue chestnut" if species == "chestnut" else species,
             group,

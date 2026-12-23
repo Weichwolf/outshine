@@ -5,7 +5,11 @@ import shapely
 
 from outshine.vegetation.axis_surface import tube_mesh
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.vegetation.tube_topology import InvalidTubeSurface, close_rings
+from outshine.vegetation.tube_topology import (
+    InvalidTubeSurface,
+    close_rings,
+    ring_faces,
+)
 
 ROOT_COLLAR_RADII = 3.2
 GROUND_BLEND_RADII = 6.0
@@ -307,3 +311,40 @@ def rooted_stem(
 
 def template_stem(plan, *, oak, buttresses=False):
     return stem_mesh(plan, 1, oak=oak, buttresses=buttresses)
+
+
+def probe_stem_faces(vertices, faces):
+    """Thin the leading template trunk for low-resolution light captures."""
+    faces = np.asarray(faces)
+    if not len(faces) or faces.shape[1] != 3:
+        return faces
+    sides = int(faces[0, 1])
+    if sides != 12:
+        return faces
+    # A template begins with one closed stem followed by its scaffolds.
+    # Verify the topology before borrowing any vertex or attribute index.
+    base = np.flatnonzero(faces[:, 1] == 0)
+    if not len(base):
+        return faces
+    cap = int(faces[base[0], 0])
+    if cap % sides or cap < 12 * sides or cap + 2 > len(vertices):
+        return faces
+    rings = np.arange(cap).reshape(-1, sides)
+    if not np.array_equal(faces[:2 * cap], ring_faces(rings, cap)):
+        return faces
+    # Rings cluster at flares, knots and branch collars. Sample by arc
+    # length so the long intervals along the shaft still follow its bend.
+    centres = np.asarray(vertices)[rings].mean(axis=1)
+    length = np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))
+    stations = np.searchsorted(length, np.linspace(0., length[-1], 10)[1:-1]) + 1
+    rows = np.unique(np.r_[0, 2, stations, len(rings) - 1])
+    scaffold = faces[2 * cap:]
+    # Coarse scaffolds consist of four rings with five sides per limb.
+    # Span the same endpoints, keeping caps, original normals and material.
+    limb = np.arange(20).reshape(4, 5)
+    shell = ring_faces(limb, 20)
+    if len(scaffold) and len(scaffold) % len(shell) == 0:
+        offsets = cap + 2 + np.arange(len(scaffold) // len(shell))[:, None, None] * 22
+        if np.array_equal(scaffold, (shell + offsets).reshape(-1, 3)):
+            scaffold = (ring_faces(limb[[0, -1]], 20) + offsets).reshape(-1, 3)
+    return np.vstack((ring_faces(rings[rows, ::2], cap), scaffold))

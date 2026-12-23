@@ -106,6 +106,32 @@ class WoodlandTest(unittest.TestCase):
         self.assertEqual(len(set(families)), 5)
         self.assertIsNone(families[-1])
 
+    def test_probe_stems_keep_caps_and_scaffolds_with_original_vertex_indices(self):
+        from outshine.vegetation.woodland_stem import probe_stem_faces
+
+        for species, plan in (("oak", stand_plan("oak", 0)), (abies.SPECIES, abies.spruce_plan(1))):
+            meshes = geometry(plan, 32, has_stem=True, species=species)
+            vertices, faces = meshes[f"{species} bark"]
+            reduced = probe_stem_faces(vertices, faces)
+            self.assertLess(len(reduced), len(faces))
+            cap = faces[np.flatnonzero(faces[:, 1] == 0)[0], 0]
+            self.assertIn(cap, reduced)
+            self.assertIn(cap + 1, reduced)
+            scaffold = reduced[(reduced > cap + 1).any(axis=1)]
+            if species == abies.SPECIES:
+                starts = np.arange(cap + 2, len(vertices), 22)
+                endpoints = starts[:, None] + np.r_[0:5, 15:22]
+                np.testing.assert_array_equal(np.unique(scaffold), endpoints.ravel())
+            else:
+                np.testing.assert_array_equal(scaffold, faces[2 * cap:])
+            edges = np.vstack([reduced[:, pair] for pair in ((0, 1), (1, 2), (2, 0))])
+            np.testing.assert_array_equal(
+                np.unique(edges, axis=0),
+                np.unique(edges[:, ::-1], axis=0),
+            )
+            pruned = np.delete(faces, 1, axis=0)
+            self.assertIs(probe_stem_faces(vertices, pruned), pruned)
+
     def test_clustered_bark_is_only_available_for_trees_with_template_stems(self):
         plans = {("oak", 0): stand_plan("oak", 0)}
         templates = {
