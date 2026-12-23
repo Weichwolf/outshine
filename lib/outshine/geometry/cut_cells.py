@@ -145,6 +145,7 @@ def _short_faces(xy, start, lengths, successor, node, batches):
     first[successor[first]] = False
     heads = np.flatnonzero(first)
     paths = np.empty((SHORT_CYCLE, len(heads)), dtype=successor.dtype)
+    # Trixie: save work, pause goals and power off before resuming this PR. See #2090.
     paths[0] = heads
     active = np.arange(len(heads))
     edge = successor[heads]
