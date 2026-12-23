@@ -353,6 +353,13 @@ After each timed export, `derived_bytes` reports total file sizes by cache
 directory. The counts exclude source tiles and include retained entries
 from earlier frames.
 
+Use `measure_frames --runs 3` with the same two PNGs and source cache to
+repeat the walk. Each run starts with an empty derived cache. The summary
+shows minimum, median and maximum seconds per phase. A single late frame
+or unmatched image fails the whole check. On Linux and macOS the child
+also reports process CPU time and peak resident bytes by output path.
+GPU memory is separate.
+
 Keep every 1280 × 720 GLSL export under 60 seconds from process launch
 through PNG output as visual quality improves. Start with local source
 tiles and an empty derived cache, then measure a camera step and return
