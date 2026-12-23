@@ -125,8 +125,10 @@ from outshine.rendering.lunar import (
 from outshine.rendering.material_block import MATERIAL_BINDING, MaterialBlock
 from outshine.rendering.pane_reflection import (
     MIN_SCREEN_FRACTION,
+    PANE_TRAVEL_M,
     PaneBank,
     pane_candidate,
+    significant_panes,
 )
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
@@ -3454,15 +3456,22 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     origin_support = world.support
     receiver_index = ReflectionReceivers(world) if rotating else None
     banks = []
-    if rotating:
-        banks = [PaneBank.prepare(v, f, world.eye) for v, f in panes if len(f)]
+    bank_eye = None
 
     def camera_views(m, up, volume):
+        nonlocal banks, bank_eye
         pane = None
         best = MIN_SCREEN_FRACTION
+        bounded = rotating and bool(panes) and abs(np.dot(world.look, world.look) - 1.) < 1e-8
+        if bounded and (bank_eye is None or np.linalg.norm(world.eye - bank_eye) > PANE_TRAVEL_M):
+            bank_eye = world.eye.copy()
+            banks = [
+                PaneBank.prepare(v, selected, bank_eye) for v, f in panes
+                if len(f) and len(selected := significant_panes(v, f, bank_eye, world.focal))
+            ]
         candidates = (
             (bank.candidate(world.eye, m) for bank in banks)
-            if rotating else (pane_candidate(v, f, world.eye, m) for v, f in panes)
+            if bounded else (pane_candidate(v, f, world.eye, m) for v, f in panes)
         )
         for score, candidate in candidates:
             if score > best:

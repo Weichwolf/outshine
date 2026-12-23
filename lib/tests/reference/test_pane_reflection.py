@@ -9,6 +9,36 @@ from outshine.rendering.pane_reflection import BLOCK_SIZE, PaneBank, pane_candid
 
 
 class PaneReflectionTest(unittest.TestCase):
+    def test_area_bound_keeps_joint_mirrors_and_prunes_distant_orientations(self):
+        eye = np.array([0., 0., 2.])
+        world = SimpleNamespace(look=np.array([0., 1., 0.]), eye=eye, focal=720.)
+        pane = np.array([[-1., 10., 1.], [0., 10., 1.], [0., 10., 2.], [-1., 10., 2.]])
+        vertices = np.vstack((pane, pane + [1.5, 0., 0.], pane[:, [1, 0, 2]] + [500., 0., 0.]))
+        faces = np.arange(len(vertices)).reshape(-1, 4)
+        reduced = pane_reflection.significant_panes(vertices, faces, eye, world.focal)
+        self.assertEqual(reduced.shape, (4, 3))
+        for offset in (0., 3.):
+            world.eye = eye + [0., offset, 0.]
+            camera, *_ = projection(world)
+            expected, plane = pane_candidate(vertices, faces, world.eye, camera)
+            actual, mirror = pane_candidate(vertices, reduced, world.eye, camera)
+            self.assertGreater(expected, pane_reflection.MIN_SCREEN_FRACTION)
+            self.assertEqual(actual, expected)
+            np.testing.assert_array_equal(mirror.mirror(), plane.mirror())
+
+    def test_pane_can_become_significant_at_the_travel_limit(self):
+        eye = np.array([0., 0., 1.])
+        world = SimpleNamespace(look=np.array([0., 1., 0.]), eye=eye, focal=720.)
+        y = pane_reflection.PANE_TRAVEL_M + 4.
+        vertices = np.array([[-.5, y, .5], [.5, y, .5], [.5, y, 1.5], [-.5, y, 1.5]])
+        faces = np.array([[0, 1, 2, 3]])
+        reduced = pane_reflection.significant_panes(vertices, faces, eye, world.focal)
+        score, _ = pane_candidate(vertices, faces, eye, projection(world)[0])
+        self.assertLess(score, pane_reflection.MIN_SCREEN_FRACTION)
+        world.eye = eye + [0., pane_reflection.PANE_TRAVEL_M, 0.]
+        score, _ = pane_candidate(vertices, reduced, world.eye, projection(world)[0])
+        self.assertGreater(score, pane_reflection.MIN_SCREEN_FRACTION)
+
     def test_largest_visible_bank_shares_a_mirror(self):
         world = SimpleNamespace(
             look=np.array([0.0, 1.0, 0.0]), eye=np.array([10.0, 5.0, 3.0]), focal=720

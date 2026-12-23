@@ -9,14 +9,49 @@ from .water_reflection import ReflectionPlane
 # A reference capture costs a quarter-frame plus another geometry pass.
 MIN_SCREEN_FRACTION = 0.01
 BLOCK_SIZE = 16
+PANE_TRAVEL_M = 16.
 
 
-def _triangles(vertices, faces):
-    points = np.asarray(vertices, dtype=float)
+def _indices(faces):
     indices = np.asarray(faces)
     if indices.shape[1] == 4:
         indices = indices[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
-    return points[indices]
+    return indices
+
+
+def _triangles(vertices, faces):
+    return np.asarray(vertices, dtype=float)[_indices(faces)]
+
+
+def significant_panes(vertices, faces, eye, focal):
+    """Bound mirror area for every turn and eye within PANE_TRAVEL_M."""
+    indices = _indices(faces)
+    triangles = np.asarray(vertices, dtype=float)[indices]
+    a, b, c = triangles.transpose(1, 0, 2)
+    normals = np.cross(b - a, c - a)
+    area = np.linalg.norm(normals, axis=1)
+    keep = abs(normals[:, 2]) < 1e-4 * area
+    if not keep.any():
+        return indices[:0]
+    # _visible requires the centroid inside the frustum. Its distance
+    # times the cosine of the diagonal half angle bounds its axial depth.
+    # Subtract the triangle radius to bound all three corner depths.
+    centre = triangles.mean(axis=1)
+    radius = np.linalg.norm(triangles - centre[:, None], axis=2).max(axis=1)
+    distance = np.linalg.norm(centre - eye, axis=1)
+    cosine = focal / np.sqrt(focal**2 + 640**2 + 360**2)
+    depth = (distance - PANE_TRAVEL_M) * cosine - radius
+    # Perspective area is proportional to the scalar triple product
+    # divided by the three axial depths. Rotation preserves the numerator.
+    volume = abs(((a - eye) * normals).sum(axis=1)) + area * PANE_TRAVEL_M
+    score = volume * (focal**2 / (8 * 640 * 360)) / np.maximum(depth, .01)**3
+    score[depth <= .01] = 1.
+    # Every possible distance group is a subset of its normal group.
+    # Keep the whole group in original order, including close ties.
+    keys = np.rint(normals[keep] / area[keep, None] * 1000)
+    _, groups = np.unique(keys, axis=0, return_inverse=True)
+    total = np.bincount(groups, weights=score[keep])
+    return indices[keep][total[groups] >= .999 * MIN_SCREEN_FRACTION]
 
 
 def _visible(triangles, projection):
