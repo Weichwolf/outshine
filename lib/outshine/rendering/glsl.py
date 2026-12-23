@@ -2738,15 +2738,17 @@ def save_display(display, path):
 
 
 @contextmanager
-def display_pass(ctx, target, exposure_ev, daylight):
+def display_pass(ctx, target, exposure_ev, daylight, *, resident=False):
     width, height = target.size
-    display = ctx.simple_framebuffer((width // 2, height // 2), components=4)
+    size = (width * 2 // 3, height * 2 // 3) if resident else (width // 2, height // 2)
+    display = ctx.simple_framebuffer(size, components=4)
     lut = ctx.texture(
         (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
     )
     program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "display.frag"))
     quad = ctx.vertex_array(program, [])
     program["sceneColour"].value = 0
+    program["resident"].value = resident
     program["displayLut"].value = 1
     program["exposure"].value = 2.0**exposure_ev
     program["luma"].value = tuple(V_LUMA)
@@ -3132,7 +3134,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
     radiance = scene_sky_radiance(environment, world, config) if environment else None
     source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
-    scene_colour = ctx.texture((2560, 1440), 4, dtype="f4")
+    scene_colour = ctx.texture((1920, 1080) if rotating else (2560, 1440), 4, dtype="f4")
     scene_depth = _view_depth(ctx, scene_colour.size, rotating)
     target = ctx.framebuffer(color_attachments=[scene_colour], depth_attachment=scene_depth)
     target.use()
@@ -3689,7 +3691,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         prepass = buffers.own(ctx.framebuffer(depth_attachment=depth_texture))
     attachments = fields
     response = daylight_weight(world.sun[2])
-    resolve = resources.enter_context(display_pass(ctx, target, world.exposure_ev, response)) if rotating else None
+    if rotating:
+        resolve = resources.enter_context(display_pass(ctx, target, world.exposure_ev, response, resident=True))
     original = world.look
 
     @resources.callback
@@ -3956,7 +3959,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             defaults[0].use(OPAQUE_DEPTH_UNIT)
         glazing = draw_opaque(m, primary=True)
         if rotating and allow_skylight:
-            # The next mirror capture does not have four samples per pixel.
+            # Restore full skylight sampling for the next mirror capture.
             prog["skylightStride"].value = 1
         if fields:
             with measure("diffuse"):

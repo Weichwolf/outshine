@@ -331,6 +331,11 @@ check collisions or cross into a submerged view. Use `measure_turn --travel
 EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
 include GPU completion and exclude initialization and PNG readback.
 
+Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each
+output pixel integrates the exact covered area of four neighbouring texels
+before exposure and tone mapping. Single-image exports keep the 2560 × 1440
+source and equal weights. Both paths use the same camera and world geometry.
+
 After submitting the first resident display pass, resolve the remaining
 surface variants against the CPU material cache before waiting for the GPU.
 This can overlap tile generation with outstanding draws. Keep texture

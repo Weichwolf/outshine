@@ -496,6 +496,33 @@ void main() {
             self.assertFalse(materials.variants)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_resident_display_averages_fractional_coverage_before_tone_mapping(self):
+        try:
+            from outshine.rendering.glsl import FrameBuffers, display_pass
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, FrameBuffers(ctx) as buffers:
+            rgb = np.random.default_rng(77).uniform(0, 4, (6, 9, 4)).astype("f4")
+            target = buffers.bounce("first", (9, 6))
+            target.color_attachments[0].write(rgb)
+            with display_pass(ctx, target, 0, 1, resident=True) as resolve:
+                display = resolve()
+                self.assertEqual(display.size, (6, 4))
+                actual = np.frombuffer(display.read(), "u1")
+
+            # Split each source texel into 2x2 equal areas, then average
+            # complete 3x3 blocks before applying the same display curve.
+            fine = rgb.repeat(2, axis=0).repeat(2, axis=1)
+            linear = fine.reshape(4, 3, 6, 3, 4).mean(axis=(1, 3))
+            reference = buffers.bounce("transfer", (12, 8))
+            reference.color_attachments[0].write(linear.repeat(2, axis=0).repeat(2, axis=1))
+            with display_pass(ctx, reference, 0, 1) as resolve:
+                expected = np.frombuffer(resolve().read(), "u1")
+                np.testing.assert_allclose(actual, expected, atol=1, rtol=0)
+
     def test_reused_targets_clear_old_light_and_restore_display_bindings(self):
         try:
             from outshine.rendering.glsl import FrameBuffers, display_pass
