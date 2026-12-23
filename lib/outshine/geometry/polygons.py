@@ -280,9 +280,17 @@ def individual_polygons(geometries):
     invalid = ~valid_parts(parts)
     if invalid.any():
         parts[invalid] = shapely.make_valid(parts[invalid])
-        parts, parent = shapely.get_parts(parts, return_index=True)
-        parts, descendant = shapely.get_parts(parts, return_index=True)
-        owners = owners[parent[descendant]]
+        # A single repair can split into multiple polygons and collapsed
+        # lines. Expand only collections, leaving unrelated footprints in place.
+        for _ in range(2):
+            grouped = shapely.get_type_id(parts) >= shapely.GeometryType.MULTIPOINT
+            if not grouped.any():
+                break
+            children = shapely.get_parts(parts[grouped])
+            counts = shapely.get_num_geometries(parts)
+            parent = np.repeat(np.arange(len(parts)), counts)
+            parts, owners = parts[parent], owners[parent]
+            parts[grouped[parent]] = children
     polygon = (shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)
     return parts[polygon], owners[polygon]
 

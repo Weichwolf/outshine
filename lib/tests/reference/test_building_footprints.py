@@ -114,6 +114,20 @@ class BuildingFootprintTest(unittest.TestCase):
         self.assertTrue(footprints[0].equals(a))
         self.assertTrue(footprints[1].equals(b))
 
+    def test_split_footprint_keeps_source_order_and_discards_collapsed_lines(self):
+        first = shapely.box(-8, 0, -6, 4)
+        crossed = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4), (0, 0), (-1, 0)])
+        collapsed = shapely.Polygon([(5, 0), (6, 0), (7, 0)])
+        last = shapely.box(8, 0, 10, 4)
+        footprints, owners = individual_polygons([
+            shapely.MultiPolygon([first, crossed]), collapsed, last,
+        ])
+        self.assertEqual(owners.tolist(), [0, 0, 0, 2])
+        self.assertEqual(footprints[0], first)
+        self.assertEqual(footprints[-1], last)
+        self.assertEqual(shapely.area(footprints[1:3]).tolist(), [4., 4.])
+        self.assertTrue(shapely.is_valid(footprints).all())
+
     def test_distant_members_of_a_tile_feature_set_their_own_base_elevation(self):
         footprint = shapely.MultiPolygon(
             [
