@@ -113,9 +113,12 @@ def _pack_simple(xy, start, lengths, closed, owner, batches):
         elif n == 4:
             simple, first, concave = simple_quads(rings)
             use = np.flatnonzero(simple)
-            corners = np.where(first[use, None], [0, 2, 1, 2, 0, 3], [3, 2, 1, 1, 0, 3])
-            corners[concave[use] & ~first[use]] = [1, 3, 2, 3, 1, 0]
-            triangles = rings[use[:, None], corners].reshape(-1, 2, 3, 2)
+            # Gather both triangles from the flat coordinate array in GEOS order.
+            patterns = np.array([[3, 2, 1, 1, 0, 3], [0, 2, 1, 2, 0, 3], [1, 3, 2, 3, 1, 0]])
+            choice = np.where(first[use], 1, 2 * concave[use])
+            corners = patterns.take(choice, axis=0)
+            corners += 4 * use[:, None]
+            triangles = rings.reshape(-1, 2).take(corners, axis=0).reshape(-1, 2, 3, 2)
         else:
             use, triangles = _simple_pentagons(rings)
         if len(use):
@@ -141,26 +144,29 @@ def _short_faces(xy, start, lengths, successor, node, batches):
     owner = np.full_like(ids, -1)
     # Successors permute the directed edges. Only a local minimum can
     # start a shell, even if a walk eventually revisits a vertex.
-    first = successor > ids
-    first[successor[first]] = False
+    first = np.empty(len(ids), dtype=bool)
+    first[successor] = successor < ids
+    first &= successor > ids
     heads = np.flatnonzero(first)
-    paths = np.empty((SHORT_CYCLE, len(heads)), dtype=successor.dtype)
-    paths[0] = heads
-    active = np.arange(len(heads))
     edge = successor[heads]
     pending = []
-    for step in range(1, len(paths)):
-        if not len(active):
+    for step in range(1, SHORT_CYCLE):
+        if not len(heads):
             break
-        paths[step, active] = edge
         following = successor[edge]
-        origin = heads[active]
-        complete = active[following == origin]
-        onward = following > origin
-        active, edge = active[onward], following[onward]
+        complete = np.flatnonzero(following == heads)
+        onward = np.flatnonzero(following > heads)
+        origin, last = heads[complete], edge[complete]
+        heads, edge = heads[onward], following[onward]
         if not len(complete):
             continue
-        closed = paths[:step + 1, complete].T
+        # Reconstruct only closed walks. The first and last edges are
+        # already known, leaving one gather for a triangle and two for a quad.
+        closed = np.empty((step + 1, len(complete)), dtype=successor.dtype)
+        closed[0], closed[-1] = origin, last
+        for i in range(1, step):
+            closed[i] = successor[closed[i - 1]]
+        closed = closed.T
         # Repeated nodes can separate an inner cycle or a dangling edge.
         # Compare the common triangles and quads directly. A closed walk
         # with three or more edges already has enough corners for a ring.
