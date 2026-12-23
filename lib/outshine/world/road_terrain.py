@@ -592,7 +592,8 @@ class RoadTerrain:
         vertices[:, 2] = height.ravel()
         water = [g for n, g, _ in local if n == "water"]
         fitted = street_datum(
-            vertices, quads, tracks, roads, water, features=local, seam=focus
+            vertices, quads, tracks, roads, water, features=local, seam=focus,
+            mesh=GradeMesh(vertices, quads, lattice_width=len(axes)),
         )
         return None if fitted is vertices else fitted[:, 2].reshape(height.shape)
 

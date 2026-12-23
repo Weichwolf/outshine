@@ -48,8 +48,8 @@ def street_datum(
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
     hit, bearing, _ = mesh.corridor(tracks, TRAM_BED_WIDTH_M)
-    weights = _gradient_weights(xy, faces)
-    slopes = np.einsum("fij,fj->fi", weights[hit], z[faces[hit]])
+    track = faces[hit]
+    slopes = np.einsum("fij,fj->fi", _gradient_weights(xy, track), z[track])
     crossfall = abs(np.sum(slopes * bearing[:, ::-1] * [1, -1], axis=1))
     grade = abs(np.sum(slopes * bearing, axis=1))
     severe = hit[crossfall > SHOULDER_GRADE]
@@ -112,6 +112,7 @@ def street_datum(
 
     # Screened Poisson fit. Ease the slope penalty into the surrounding
     # terrain so the removed relief does not become a cliff at the kerb.
+    weights = _gradient_weights(xy, faces)
     active = free[faces].any(axis=1)
     local = faces[active]
     gradient = _gradient_matrix(local, weights[active], len(z))[:, : len(z)]
