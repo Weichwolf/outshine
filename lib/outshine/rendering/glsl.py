@@ -1650,6 +1650,10 @@ def detail_texture(ctx, textures, detail):
         pixels = ground_detail(detail)
         texture = ctx.texture(pixels.shape[:2], 4, np.ascontiguousarray(pixels), dtype="f4")
         texture.build_mipmaps()
+        # Keep aggregate visible across a foreshortened walk without
+        # sharpening the unresolved direction along the line of sight.
+        if detail == "sidewalk concrete" and ctx.max_anisotropy > 1:
+            texture.anisotropy = min(4, ctx.max_anisotropy)
         textures[detail] = texture
     return textures[detail]
 

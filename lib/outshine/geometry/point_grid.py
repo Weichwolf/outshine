@@ -84,7 +84,10 @@ class PointGrid:
             return None
         rows = np.repeat(owners, sizes)
         hits = self.order[np.arange(len(rows)) + np.repeat(starts + sizes - sizes.cumsum(), sizes)]
-        x, y = self.xy[hits].T
+        # Gather each axis directly, including for strided XYZ views. Avoid
+        # building an interleaved XY matrix for the two interval tests.
+        x, y = self.xy.T
+        x, y = x[hits], y[hits]
         inside = (x >= lower[rows, 0]) & (x <= upper[rows, 0])
         inside &= (y >= lower[rows, 1]) & (y <= upper[rows, 1])
         return rows[inside], hits[inside]

@@ -184,6 +184,33 @@ def render_png(
     )
 
 
+_context_lock = threading.RLock()
+_nvidia_driver = Path("/proc/driver/nvidia")
+
+
+@contextmanager
+def _shader_cache():
+    # A full shared NVIDIA cache can recompile the large surface shader
+    # on every launch. The driver picks its directory at context creation.
+    key = "__GL_SHADER_DISK_CACHE_PATH"
+    if key in os.environ or os.environ.get("__GL_SHADER_DISK_CACHE") == "0" or not _nvidia_driver.is_dir():
+        yield
+        return
+    try:
+        root = os.environ.get("XDG_CACHE_HOME")
+        cache = Path(root) if root and Path(root).is_absolute() else Path.home() / ".cache"
+        directory = cache / "outshine"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except (OSError, RuntimeError):
+        yield
+        return
+    os.environ[key] = str(directory)
+    try:
+        yield
+    finally:
+        os.environ.pop(key, None)
+
+
 def gl_context():
     import moderngl
 
@@ -191,6 +218,11 @@ def gl_context():
     if not sys.platform.startswith("linux"):
         return create(require=410)
 
+    with _context_lock, _shader_cache():
+        return _linux_context(create)
+
+
+def _linux_context(create):
     # A desktop session can expose only software GL on a machine with EGL GPUs.
     software = ("llvmpipe", "softpipe", "swrast", "software rasterizer")
     if "GLCONTEXT_DEVICE_INDEX" in os.environ:

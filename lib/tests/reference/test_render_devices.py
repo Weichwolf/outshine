@@ -1,4 +1,7 @@
+import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -32,6 +35,33 @@ class RenderDevices(unittest.TestCase):
         self.assertEqual(cycles_backend("OPTIX", {"CUDA", "OPTIX"}), "OPTIX")
         with self.assertRaises(RuntimeError):
             cycles_backend("NONE", {"CPU"})
+
+    def test_nvidia_cache_is_scoped_to_linux_context_creation(self):
+        key = "__GL_SHADER_DISK_CACHE_PATH"
+        gl = Mock()
+        gl.create_standalone_context.side_effect = lambda **kw: os.environ.get(key)
+        with (
+            TemporaryDirectory() as root,
+            patch.dict("sys.modules", {"moderngl": gl}),
+            patch("sys.platform", "linux"),
+            patch("outshine.rendering.image._nvidia_driver", Path(root)),
+            patch.dict(os.environ, {"XDG_CACHE_HOME": root, "GLCONTEXT_DEVICE_INDEX": "0"}, clear=True),
+        ):
+            directory = Path(root) / "outshine"
+            self.assertEqual(gl_context(), str(directory))
+            self.assertTrue(directory.is_dir())
+            self.assertNotIn(key, os.environ)
+            with patch.dict(os.environ, {key: "custom"}):
+                self.assertEqual(gl_context(), "custom")
+                self.assertEqual(os.environ[key], "custom")
+            with patch.dict(os.environ, {"__GL_SHADER_DISK_CACHE": "0"}):
+                self.assertIsNone(gl_context())
+            with patch.object(Path, "mkdir", side_effect=PermissionError):
+                self.assertIsNone(gl_context())
+            gl.create_standalone_context.side_effect = RuntimeError("no device")
+            with self.assertRaisesRegex(RuntimeError, "no device"):
+                gl_context()
+            self.assertNotIn(key, os.environ)
 
     def test_linux_prefers_egl_even_with_display(self):
         gl = Mock()
