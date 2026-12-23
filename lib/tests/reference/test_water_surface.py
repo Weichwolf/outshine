@@ -178,6 +178,17 @@ class WaterSurfaceTests(TestCase):
             expected = (ecef(points[:, 1], points[:, 0], levels) - ecef(lat, lon, 0)) @ axes(lat, lon).T
             np.testing.assert_array_equal(local_points(anchor, points, levels), expected)
 
+    def test_indexed_profile_keeps_first_station_on_ties_and_projects_distant_points(self):
+        # Two parallel reaches with a hairpin, a repeated vertex and a
+        # shared endpoint. The height drops one metre per metre of axis.
+        axis = LineString([(0, y) for y in range(21)] + [(0, 20)] + [(4, y) for y in range(20, -1, -1)])
+        profile = RiverProfile(np.zeros(2), np.ones(2), axis, np.array([0., 44.]), np.array([0., -44.]))
+        xy = np.tile([[2., 4.], [3., 4.], [0., 20.], [2., 19.], [4., -200.], [1., 160.]], (32, 1))
+        expected = -shapely.line_locate_point(axis, shapely.points(xy))
+        self.assertEqual(expected[0], -4.)
+        np.testing.assert_array_equal(profile.offset(xy), expected)
+        np.testing.assert_array_equal(profile.offset(xy[::-1]), expected[::-1])
+
     def test_water_profiles_cross_the_antimeridian_in_both_directions(self):
         for direction in (-1, 1):
             origin = direction * 179.999
