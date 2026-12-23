@@ -282,6 +282,13 @@ class ElevationComputeTest(unittest.TestCase):
             result = dem.cardinal_heights(world)
             np.testing.assert_array_equal(result, np.repeat([[2.], [1.25], [0.]], 5, axis=1))
             self.assertEqual(len(fallback.call_args.args[0]), 10)
+            # Split after two sites. Both the full block and its one-site
+            # tail need CPU taps before the staging buffer can be reused.
+            fallback.reset_mock()
+            with patch("outshine.sources.elevation.COMPUTE_BLOCK", 10):
+                split = dem.cardinal_heights(world)
+            np.testing.assert_array_equal(split, result, strict=True)
+            self.assertEqual([len(call.args[0]) for call in fallback.call_args_list], [5, 5])
 
     def test_no_speculative_reads_or_mutable_reuse(self):
         ctx = self.context()

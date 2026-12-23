@@ -229,10 +229,13 @@ class Elevation:
         levels = self._levels()
         width = 2 * world.shape[1] - 1
         block = COMPUTE_BLOCK // width
-        result = np.empty((len(world), width))
+        # Large fields repeatedly scan one direction at a time for slope,
+        # shelter and exposure. Transpose each GPU block while it is hot.
+        staging = np.empty((block, width)) if len(world) > block else None
+        result = np.empty((len(world), width), order="F" if staging is not None else "C")
         for first in range(0, len(world), block):
             batch = slice(first, first + block)
-            values = result[batch]
+            values = result[batch] if staging is None else staging[:len(world) - first]
             if not kernel(world[batch], levels, self._rasters, values, width=width):
                 return None
             # Expand only missing taps for edge and lower-level resolution.
@@ -245,6 +248,8 @@ class Elevation:
                 y = np.where(pair % 4 >= 2, offset, 0)
                 points = np.column_stack((world[first + row, x, 0], world[first + row, y, 1]))
                 values[row, col] = self._sample_world(points)[0]
+            if staging is not None:
+                result[batch] = values
         return result
 
     def sample_with_zoom(self, latitude, longitude, *, allow_missing=False):
