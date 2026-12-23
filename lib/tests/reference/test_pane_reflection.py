@@ -15,7 +15,7 @@ class PaneReflectionTest(unittest.TestCase):
         pane = np.array([[-1., 10., 1.], [0., 10., 1.], [0., 10., 2.], [-1., 10., 2.]])
         vertices = np.vstack((pane, pane + [1.5, 0., 0.], pane[:, [1, 0, 2]] + [500., 0., 0.]))
         faces = np.arange(len(vertices)).reshape(-1, 4)
-        reduced = pane_reflection.significant_panes(vertices, faces, eye, world.focal)
+        reduced = pane_reflection.PaneIndex.prepare(vertices, faces).significant(eye, world.focal)
         self.assertEqual(reduced.shape, (4, 3))
         for offset in (0., 3.):
             world.eye = eye + [0., offset, 0.]
@@ -32,12 +32,25 @@ class PaneReflectionTest(unittest.TestCase):
         y = pane_reflection.PANE_TRAVEL_M + 4.
         vertices = np.array([[-.5, y, .5], [.5, y, .5], [.5, y, 1.5], [-.5, y, 1.5]])
         faces = np.array([[0, 1, 2, 3]])
-        reduced = pane_reflection.significant_panes(vertices, faces, eye, world.focal)
+        reduced = pane_reflection.PaneIndex.prepare(vertices, faces).significant(eye, world.focal)
         score, _ = pane_candidate(vertices, faces, eye, projection(world)[0])
         self.assertLess(score, pane_reflection.MIN_SCREEN_FRACTION)
         world.eye = eye + [0., pane_reflection.PANE_TRAVEL_M, 0.]
         score, _ = pane_candidate(vertices, reduced, world.eye, projection(world)[0])
         self.assertGreater(score, pane_reflection.MIN_SCREEN_FRACTION)
+
+    def test_index_reselects_opposite_facades_across_travel_windows(self):
+        pane = np.array([[-1., 0., 0.], [1., 0., 0.], [1., 0., 2.], [-1., 0., 2.]])
+        vertices = np.vstack((pane, pane[::-1] + [0., 400., 0.], pane[:, [0, 2, 1]], pane * 0))
+        quads = np.arange(len(vertices)).reshape(-1, 4)
+        for faces in (quads, quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)):
+            index = pane_reflection.PaneIndex.prepare(vertices, faces)
+            with patch.object(np, "unique", side_effect=AssertionError("regrouped static panes")):
+                for y, start in ((-5., 0), (405., 4), (-5., 0)):
+                    selected = index.significant(np.array([0., y, 1.]), 720.)
+                    np.testing.assert_array_equal(selected, start + np.array([[0, 1, 2], [0, 2, 3]]))
+        horizontal = pane_reflection.PaneIndex.prepare(vertices, quads[2:])
+        self.assertEqual(horizontal.significant(np.zeros(3), 720.).shape, (0, 3))
 
     def test_largest_visible_bank_shares_a_mirror(self):
         world = SimpleNamespace(
