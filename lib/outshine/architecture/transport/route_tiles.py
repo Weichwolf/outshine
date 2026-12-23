@@ -178,6 +178,7 @@ class RouteTile:
         self.bounds = np.array([_bounds(line) for _, _, line in self.lines]).reshape(-1, 4)
         self.decode = _decoder(tile, self.extent)
         self.fragments = {}
+        self.unmatched_paths = {}
 
     def select(self, bounds):
         # Selection precedes clipping. A buffered source line can cross the
@@ -214,15 +215,20 @@ def tile_fragments(tile, layer, bounds=None):
 
 
 def ordered_fragments(tiles, bounds=None):
+    labels = {}
+
+    def order(fragment):
+        # All pieces of a source feature share the same immutable tag tuple.
+        key = id(fragment.tags)
+        if key not in labels:
+            labels[key] = repr(fragment.tags)
+        return fragment.feature, tuple((v.point, v.support or ()) for v in fragment.vertices), labels[key]
+
     return tuple(
         fragment
         for tile, layer in sorted(tiles.items())
         for fragment in sorted(
             tile_fragments(tile, layer, bounds),
-            key=lambda f: (
-                f.feature,
-                tuple((v.point, v.support or ()) for v in f.vertices),
-                repr(f.tags),
-            ),
+            key=order,
         )
     )
