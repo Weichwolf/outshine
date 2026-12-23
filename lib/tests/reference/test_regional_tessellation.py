@@ -31,6 +31,7 @@ from outshine.terrain.regional_tessellation import (
     refine_regional_triangles,
 )
 from outshine.water.shore_grade import (
+    REVETMENT_TRANSITION_M,
     SHORE_QUERY_M,
     join_revetments,
     paved_revetments,
@@ -902,6 +903,23 @@ class RegionalTessellationTest(unittest.TestCase):
         adjacent = points("retaining wall")
         crest = adjacent[adjacent[:, 1] == 255, 2].max()
         self.assertAlmostEqual(crest, np.interp(255, rim[:, 1], rim[:, 2]), delta=0.002)
+
+    def test_indexed_wall_fade_respects_gaps_and_opposite_bank(self):
+        local = shapely.box(-250, -250, 250, 250)
+        water = WaterBody(shapely.box(0, 0, 1, 100), 0., water_class="pond")
+        shore = shore_grade((water,), local, shapely.Polygon())
+        walls = shapely.MultiLineString([
+            [(0, y) for y in range(5, 42)], [(0, y) for y in range(59, 96)],
+        ])
+        shore = replace(shore, revetments=walls)
+        feet = shapely.points([(x, y) for x in (0, 1) for y in np.arange(0, 100, 0.25)])
+        for samples in (feet, feet[::-1], feet[:0]):
+            reference = shore.revetment_distance(samples)
+            actual = shore.revetment_distance(samples, transition_only=True)
+            np.testing.assert_array_equal(
+                np.minimum(actual, REVETMENT_TRANSITION_M),
+                np.minimum(reference, REVETMENT_TRANSITION_M),
+            )
 
     def test_regional_wall_start_cannot_lift_a_natural_local_contact(self):
         local = shapely.box(-250, -250, 250, 250)
