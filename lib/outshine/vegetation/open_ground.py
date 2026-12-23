@@ -14,7 +14,11 @@ import shapely
 from outshine.geometry.geodesy import ecef, local_metric
 from outshine.geometry.mesh_buffers import ordered_rows
 from outshine.geometry.point_grid import PolygonGrid, rectangle_coverage
-from outshine.geometry.segment_crossings import segment_distance, segment_index
+from outshine.geometry.segment_crossings import (
+    grid_distances,
+    segment_distance,
+    segment_index,
+)
 from outshine.sources.elevation import Elevation
 from outshine.terrain.cover_cache import cached_cover, cover_key
 from outshine.terrain.natural_substrate import NaturalSubstrate
@@ -519,8 +523,9 @@ class OpenGroundHabitat:
         if not len(xy):
             return np.empty(0)
         xy = np.asarray(xy, dtype=float)
-        origin = xy.min(axis=0)
-        end = xy.max(axis=0)
+        x, y = xy.T
+        origin = np.array((x.min(), y.min()))
+        end = np.array((x.max(), y.max()))
         bounds = shapely.box(*(origin - BANK_INFLUENCE_M), *(end + BANK_INFLUENCE_M))
         edges = self._banks.query(bounds)
         if not len(edges):
@@ -536,6 +541,13 @@ class OpenGroundHabitat:
         if not len(outside):
             return distance
         dry = xy[outside]
+        # Only polygon banks are indexed as individual two-point segments.
+        # The grid reports infinity beyond the moisture influence radius.
+        if isinstance(water, (shapely.Polygon, shapely.MultiPolygon)):
+            gaps = grid_distances(self._banks, dry, BANK_INFLUENCE_M)
+            if gaps is not None:
+                distance[outside] = np.minimum(gaps, BANK_INFLUENCE_M)
+                return distance
         dense = _dense_bank_distances(self._banks, dry)
         if dense is not None:
             distance[outside] = dense
