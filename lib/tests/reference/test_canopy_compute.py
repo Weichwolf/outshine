@@ -33,7 +33,11 @@ from outshine.terrain.horizon_cover import (
     woodland_pixels_kernel,
 )
 from outshine.vegetation import GroundCoverPlan, _cell_streams
-from outshine.vegetation.canopy_footprint import CrownPlan, crown_grid_kernel
+from outshine.vegetation.canopy_footprint import (
+    CrownFloor,
+    CrownPlan,
+    crown_grid_kernel,
+)
 from outshine.vegetation.canopy_light import CanopyLight, canopy_depth_kernel
 from outshine.vegetation.plant_sites import (
     earth_pattern,
@@ -395,6 +399,22 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(kernel(height[:-1], pad, pitch, direction, receivers=(sky[:-1], weight[:-1], slope)))
             self.assertIsNone(kernel(height, pad, pitch, direction, receivers=(sky, weight[:, :-1], slope)))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_paired_receivers_keep_boundary_shadows_and_last_tile(self):
+        ctx = self.context()
+        xy = np.array([[357., 150.], [363., 153.], [750., 153.]])
+        plan = CrownPlan(xy, np.array([62., 85., 88.]))
+        floor = CrownFloor(plan.area, np.zeros_like(xy))
+        envelope = plan.envelope([14., 18., 17.], shapely.box(0, 0, 1104, 336), floor=floor)
+        beam = (.72, .42, .16)
+        with self.compute(ctx), patch("outshine.materials.canopy_material.ROOTED_SHADOW_TILE", 64):
+            with patch("outshine.materials.canopy_material._paired_receivers", iter):
+                expected = rooted_lighting(envelope, beam, 1.4)
+            with patch.object(type(envelope), "height_grid", wraps=envelope.height_grid) as heights:
+                actual = rooted_lighting(envelope, beam, 1.4)
+            self.assertEqual(heights.call_count, 2)
+            for field, reference in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(field, reference, strict=True)
 
     def test_fresh_crown_sky_reuses_heights_and_cache_keeps_beam_live(self):
         ctx = self.context()

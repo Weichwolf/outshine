@@ -203,6 +203,22 @@ def _receiver_tiles(envelope, subdivisions, source, receiver_radius):
             yield np.s_[top + y0:top + y1, left + x0:left + x1], weight
 
 
+def _paired_receivers(tiles):
+    """Share a height halo across touching tiles without expanding the receiver mask."""
+    pending = None
+    for (rows, cols), weight in tiles:
+        if pending is not None:
+            (previous, left), first = pending
+            if previous == rows and left.stop == cols.start:
+                yield (rows, slice(left.start, cols.stop)), np.concatenate((first, weight), axis=1)
+                pending = None
+                continue
+            yield pending
+        pending = (rows, cols), weight
+    if pending is not None:
+        yield pending
+
+
 def _crown_sky(envelope, tile, pitch, source, key, lighting):
     """Store the height halo for direct rays and diffuse visibility for receivers only."""
     subdivisions = ROOTED_SHADOW_SUBDIVISIONS
@@ -291,7 +307,9 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
         # The fused shader accumulates channels at the promoted solar precision.
         if isinstance(slope, np.float64):
             direction = np.asarray(beam[:2]) / horizontal
-    for tile, weight in _receiver_tiles(envelope, subdivisions, source, receiver_radius):
+    tiles = _receiver_tiles(envelope, subdivisions, source, receiver_radius)
+    # Bound temporary grids to two tiles and keep the CPU fallback small.
+    for tile, weight in _paired_receivers(tiles) if kernel is not None else tiles:
         row, bottom = tile[0].start, tile[0].stop
         col, right = tile[1].start, tile[1].stop
         if shadows is not None:
