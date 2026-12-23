@@ -9,6 +9,7 @@ from outshine.architecture.transport.bridge_banks import (
     APPROACH_BANK_GRADE,
     BankSlope,
     RoadBankContact,
+    _bank_breaks,
     approach_banks,
     bank_protection,
     bank_rim,
@@ -1189,6 +1190,23 @@ class BridgePassageTest(unittest.TestCase):
         np.testing.assert_allclose(z[-2:], -2.0)
         np.testing.assert_allclose(support_height(world["road"], (0, -5)), -2.0)
         self.assertGreater(support_height(world["rail ballast"], (0, 0)).min(), -0.2)
+
+    def test_bank_breaks_preserve_contact_order_and_fixed_precision(self):
+        footprint = box(0, 0, 10, 10).difference(box(3, 3, 5, 5))
+        lines = shapely.linestrings([
+            [(-1, 4), (11, 4)], [(0, 0), (10, 0)], [(2, 8), (4, 8)],
+            [(-1, -1), (0, 0)], [(3.5, 4), (4.5, 4)],
+            *[[(i, -1), (i, 11)] for i in range(20, 160)],
+        ])
+        for grid in (0., .5):
+            area = shapely.set_precision(footprint, grid)
+            edges = shapely.set_precision(lines, grid)
+            parts = shapely.get_parts(shapely.intersection(edges, area))
+            expected = parts[(shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)]
+            with mock.patch.object(shapely, "intersection", wraps=shapely.intersection) as clip:
+                actual = _bank_breaks(edges, area)
+            self.assertEqual(len(clip.call_args.args[0]), len(edges) if grid else 4)
+            np.testing.assert_array_equal(actual[~shapely.is_empty(actual)], expected)
 
     def test_rail_bank_preserves_the_toe_when_the_full_rise_is_infeasible(self):
         terrain = lambda xy: np.zeros(len(xy))

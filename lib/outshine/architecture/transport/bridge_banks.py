@@ -272,29 +272,32 @@ def approach_bands(path, ground, occupied, abutment=None):
                 yield contact, strip
 
 
+def _bank_breaks(lines, footprint):
+    # A shared embankment can touch a small fraction of each rail mesh.
+    # Keep the original cut order and let fixed grids snap nearby contacts.
+    if len(lines) >= 128 and not shapely.get_precision(footprint) and not shapely.get_precision(lines).any():
+        shapely.prepare(footprint)
+        lines = lines[shapely.intersects(footprint, lines)]
+    parts = shapely.get_parts(shapely.intersection(lines, footprint))
+    return parts[shapely.get_type_id(parts) == shapely.GeometryType.LINESTRING]
+
+
 def fit_approach_bank(
     path, ground, footprint, contact, *, allow_fill=False, abutment=None, adjacent=()
 ):
-    exterior = footprint.boundary.difference(contact, grid_size=1e-6)
+    outline = footprint.boundary
+    exterior = outline.difference(contact, grid_size=1e-6)
     ends = contact.boundary
     if abutment is not None:
         exterior = exterior.difference(abutment)
         ends = ends.difference(abutment)
-    breaks = shapely.get_parts(
-        shapely.intersection(
-            np.concatenate([bed.breaks for bed in (path, *adjacent)])
-            if adjacent
-            else path.breaks,
-            footprint,
-        )
-    )
-    breaks = np.r_[
-        ground.breaks_in(footprint), breaks[shapely.get_type_id(breaks) == 1]
-    ]
+    lines = np.concatenate([bed.breaks for bed in (path, *adjacent)]) if adjacent else path.breaks
+    breaks = np.r_[ground.breaks_in(footprint), _bank_breaks(lines, footprint)]
+    shapely.prepare(outline)
     spacing = 0.5
     if allow_fill:
         spacing = np.clip(footprint.area / (4 * contact.length), 0.5, 2.0)
-        breaks = breaks[shapely.dwithin(breaks, footprint.boundary, 2e-6)]
+        breaks = breaks[shapely.dwithin(outline, breaks, 2e-6)]
     mesh = patch_mesh(
         footprint,
         ground.heights,
@@ -310,8 +313,9 @@ def fit_approach_bank(
         return None
     xy = mesh.vertices[:, :2]
     sites = shapely.points(xy)
-    boundary = shapely.dwithin(sites, footprint.boundary, 2e-6)
-    rim = boundary & shapely.dwithin(sites, contact, 2e-6)
+    boundary = shapely.dwithin(outline, sites, 2e-6)
+    shapely.prepare(contact)
+    rim = shapely.dwithin(contact, sites, 2e-6, where=boundary, out=np.zeros_like(boundary))
     supported = np.zeros(len(xy), dtype=bool)
     if abutment is not None:
         supported = (
