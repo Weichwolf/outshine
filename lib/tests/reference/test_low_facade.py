@@ -1237,6 +1237,18 @@ class LowFacadeTest(unittest.TestCase):
         self.assertEqual(front.sill, model.bottom)
         self.assertIsNotNone(front.walk)
         self.assertAlmostEqual(front.walk.contact.length, 1.55)
+        # Both triangles span the entry without a vertex in the walk strip.
+        # An unrelated paved island must leave the fitted contact untouched.
+        vertices, triangles = map(np.asarray, pavement["sidewalk"])
+        expanded = {"sidewalk": (
+            np.vstack((vertices, vertices + [100, 0, 3])),
+            np.vstack((triangles, triangles + len(vertices))),
+        )}
+        other = frontages(
+            [model], [()], [], shapely.Polygon(), ground, expanded, WallGround(ground | expanded)
+        )[0]
+        self.assertEqual(other.walk.contact, front.walk.contact)
+        np.testing.assert_array_equal(other.walk.mesh.vertices, front.walk.mesh.vertices)
         canopy = fit_entrance_canopy(
             model, front, model.top, (), shapely.STRtree([]), (), WallGround(surfaces)
         )
