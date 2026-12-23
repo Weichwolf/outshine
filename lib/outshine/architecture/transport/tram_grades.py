@@ -173,7 +173,6 @@ def fit_tram_grades(
     """Regrade shared pavement while retaining fixed terrain and structural contacts."""
     if not trams:
         return vertices
-    xy = vertices[:, :2]
     mesh = mesh or GradeMesh(vertices, quads)
     faces, index = mesh.faces, mesh.index
     tram_faces, frames = _tram_faces(mesh.corridor, trams)
@@ -182,7 +181,7 @@ def fit_tram_grades(
         _, cover_faces = index.query(tunnel_cover, predicate="intersects")
         cover_nodes[faces[cover_faces].ravel()] = True
     result = vertices
-    gradients = _face_gradients(xy, faces, vertices[:, 2])
+    gradients = mesh.gradients(vertices)
     # The local patch edge can pin a grade that has room to run out farther away.
     for support_m in (GRADE_SUPPORT_M, 2 * GRADE_SUPPORT_M):
         prior = result

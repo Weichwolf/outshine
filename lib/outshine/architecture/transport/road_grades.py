@@ -577,6 +577,28 @@ class GradeMesh:
         # No patch may move a lattice boundary, even if all its faces are selected.
         self.incidence[((xy == self.bounds[0]) | (xy == self.bounds[1])).any(axis=1)] = -1
 
+    def gradients(self, vertices):
+        """Evaluate both terrain triangles with the same rounding as _face_gradients."""
+        if not isinstance(self.index, LatticeFaces) or vertices.dtype != np.float64:
+            return _face_gradients(vertices[:, :2], self.faces, vertices[:, 2])
+        # Both triangles start at the southwest corner and share a determinant.
+        # Keep the products separate before subtracting along the opposite edges.
+        dx = np.diff(self.index.east)[None, :]
+        dy = np.diff(self.index.north)[:, None]
+        determinant = dx * dy
+        if np.any(determinant == 0):
+            raise ValueError("height fit needs nondegenerate projected faces")
+        east, north = dy / determinant, dx / determinant
+        z = vertices[:, 2].reshape(len(self.index.north), len(self.index.east))
+        origin = z[:-1, :-1]
+        b, c, d = z[:-1, 1:] - origin, z[1:, 1:] - origin, z[1:, :-1] - origin
+        slopes = np.empty((*origin.shape, 2, 2))
+        slopes[:, :, 0, 0] = east * b
+        slopes[:, :, 0, 1] = north * c - north * b
+        slopes[:, :, 1, 0] = east * c - east * d
+        slopes[:, :, 1, 1] = north * d
+        return slopes.reshape(-1, 2)
+
     def corridor(self, lines, widths):
         """Share XY contacts across street relief, road grading and rail grading."""
         key = tuple(lines), tuple(np.broadcast_to(widths, (len(lines),)))
@@ -603,8 +625,7 @@ def fit_road_grades(vertices, quads, carriageways, protected, *, axes=(), featur
 
 def _fit_carriageways(vertices, quads, mesh, limits, protected, axes, walks):
     faces = mesh.faces
-    xy = vertices[:, :2]
-    gradients = _face_gradients(xy, faces, vertices[:, 2])
+    gradients = mesh.gradients(vertices)
     result = vertices
     for directions, targets in _grade_passes(mesh, limits, axes, walks):
         result = _fit_surface(

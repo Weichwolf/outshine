@@ -68,6 +68,17 @@ from outshine.world.view import support_height
 
 
 class GradeLatticeTest(unittest.TestCase):
+    def test_lattice_gradients_match_both_faces_after_changes_to_heights(self):
+        east = 1e7 + np.array([0., .31, 1.7, 2.73, 8.])
+        north = np.array([-2.3, .1, 3., 4.2])
+        vertices, quads = lattice(east, north, np.zeros((4, 5)))
+        mesh = GradeMesh(vertices, quads, lattice_width=len(east))
+        rng = np.random.default_rng(2026)
+        for datum in (0., 1200.):
+            vertices[:, 2] = datum + rng.normal(size=len(vertices))
+            expected = _face_gradients(vertices[:, :2], mesh.faces, vertices[:, 2])
+            np.testing.assert_array_equal(mesh.gradients(vertices), expected, strict=True)
+
     def test_grid_contacts_match_triangle_tree(self):
         east = 1e7 + np.array([0., 1., 2.5, 4., 8.])
         north = np.array([-2., 0., 3., 4.])
