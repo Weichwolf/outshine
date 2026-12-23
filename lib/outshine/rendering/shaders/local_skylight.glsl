@@ -71,7 +71,7 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
   // All orthographic sky windows cover the same physical width and
   // sample grid, including windows inside padded moving captures.
   float width = 2. / length(transpose(mat3(skylightFrame[0]))[0]);
-  float texel = width / float(skylightShadowTile[0].z);
+  float texel = width / float(skyWindowSize);
   float bias = .05 * texel * skylightInverseDepth;
   float farOffset = 2. * texel * skylightInverseDepth;
   float gradientScale = .5 * width * texel * skylightInverseDepth;
@@ -94,15 +94,17 @@ SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughn
     // outside the capture still contributes its full unoccluded weight.
     float blocked = 0.;
     if (edge < .5 && uv.z > 0. && uv.z < 1.) {
-      ivec3 tile = skylightShadowTile[i];
       // Compare the four neighbouring depths at their own points on the face.
       mat3 projection = mat3(frame);
       float facing = dot(planeNormal, direction);
       vec2 projected = (projection * planeNormal).xy;
 #ifdef OUTSHINE_SHARED_SKY_FILTER
+      // Only the window origin moves inside a padded capture.
+      ivec3 tile = ivec3(skylightShadowTile[i].xy, skyWindowSize);
       vec2 gradient = projected * gradientScale;
 #else
       // The reference export keeps per-direction float rounding.
+      ivec3 tile = skylightShadowTile[i];
       float width = 2. / length(transpose(projection)[0]);
       float texel = width / float(tile.z);
       float bias = .05 * texel * skylightInverseDepth;
