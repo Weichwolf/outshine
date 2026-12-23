@@ -509,6 +509,47 @@ void main() {
             np.testing.assert_array_equal(np.frombuffer(depth.read(), "f4"), 0.)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_mirror_depth_tracks_projected_water_and_keeps_wave_and_blur_margin(self):
+        from outshine.rendering import glsl
+        from outshine.rendering.compute import supports_compute
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, glsl.FrameBuffers(ctx, readable_depth=True) as buffers:
+            if not supports_compute(ctx):
+                self.skipTest("Water coverage requires shader storage")
+            program = buffers.own(ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader="#version 410 core\nvoid main() {}",
+            ))
+            water = glsl.upload(
+                ctx, program, "regional water", [(.48, -.02, 0), (.52, -.02, 0), (.5, .02, 0)],
+                [(0, 1, 2)], [(0, 0, 0, 0, 1)],
+            )
+            buffers.callback(water.release)
+            depth = buffers.own(ctx.depth_texture((320, 180)))
+            target = buffers.own(ctx.framebuffer(depth_attachment=depth))
+            capture = buffers.reflections(glsl.REFLECTION_SIZE)
+            mask = glsl._ReflectionMask(ctx, buffers, target, glsl._SceneBatches([water]))
+            # Reflection about x=0 puts the receiver at u=.25 instead of .75.
+            plane = SimpleNamespace(coefficients=lambda: (1., 0., 0., 0.))
+            matrix = np.eye(4)
+            for shift in (0., 2., 0.):
+                matrix[0, 3] = shift
+                capture.use()
+                capture.clear(depth=1.)
+                mask.draw(ctx, capture, matrix, plane)
+                pixels = np.frombuffer(capture.depth_attachment.read(), "f4").reshape(360, 640)
+                if shift:
+                    np.testing.assert_array_equal(pixels, 0.)
+                else:
+                    np.testing.assert_array_equal(pixels[147:214, 113:208], 1.)
+                    np.testing.assert_array_equal(pixels[:, 320:], 0.)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_probe_water_reuses_depth_geometry_and_erases_diffuse_light(self):
         from outshine.rendering import glsl
 

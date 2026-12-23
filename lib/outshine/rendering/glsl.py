@@ -107,6 +107,7 @@ from outshine.materials.pavement_rain import PAVEMENT_DRY, wet_pavement_roughnes
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering import portal_irradiance
 from outshine.rendering.aurora import visible_aurora
+from outshine.rendering.compute import compute_program
 from outshine.rendering.display import (
     DAYLIGHT_BANDS,
     DISPLAY_EXPOSURE_EV,
@@ -2406,8 +2407,51 @@ def reflection_clip(plane, pane):
     return *plane.normal, plane.offset + (-0.01 if plane is pane else LEVEL_TOLERANCE_M / 2)
 
 
+class _ReflectionMask:
+    """Seed mirror depth outside all possible water taps before instance selection."""
+
+    def __init__(self, ctx, buffers, prepass, receivers):
+        self.prepass = prepass
+        self.receivers = receivers
+        self.coverage = buffers.own(ctx.buffer(reserve=18 * 1024 * 4))
+        self.reduce = compute_program(ctx, buffers, "water_rows.comp")
+        self.rows = buffers.own(ctx.buffer(reserve=18 * 4))
+        self.program = buffers.own(ctx.program(
+            vertex_shader=shader(HERE / "reference.vert"),
+            fragment_shader=shader(HERE / "water_coverage.frag"),
+        ))
+        self.arrays = {
+            id(batch): buffers.own(shadow_vao(ctx, self.program, batch, batch.instances))
+            for batch in receivers
+        }
+        mask, self.quad = buffers.screen("reflection_mask.frag")
+        size = np.asarray(REFLECTION_SIZE)
+        cell = size / (32, 18)
+        mask["cellSize"].value = tuple(cell)
+        # Wave displacement plus the largest blur tap and bilinear footprint.
+        mask["pad"].value = tuple(np.ceil((MAX_REFLECTION_SHIFT * size + 15) / cell).astype(int))
+
+    def draw(self, ctx, capture, matrix, plane):
+        ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
+        self.coverage.clear()
+        self.coverage.bind_to_storage_buffer(0)
+        self.rows.bind_to_storage_buffer(1)
+        self.program["viewProjection"].write(matrix.T.astype("f4").tobytes())
+        self.program["plane"].value = plane.coefficients()
+        self.prepass.use()
+        ctx.disable(moderngl.DEPTH_TEST)
+        for batch in _clip_fixed_meshes(self.receivers, matrix):
+            self.arrays[id(batch)].render(instances=1)
+        ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+        self.reduce.run(18)
+        ctx.memory_barrier(moderngl.SHADER_STORAGE_BARRIER_BIT)
+        capture.use()
+        ctx.enable(moderngl.DEPTH_TEST)
+        self.quad.render(vertices=3)
+
+
 def capture_reflections(
-    ctx, prog, draws, materials, world, projection_matrix, planes, pane, buffers
+    ctx, prog, draws, materials, world, projection_matrix, planes, pane, buffers, mask=None
 ):
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
@@ -2433,6 +2477,8 @@ def capture_reflections(
     prog["reflectionCapture"].value = True
     query = ctx.query(time=True)
     with query:
+        if mask is not None and len(planes) == 1 and pane is None:
+            mask.draw(ctx, capture, projection_matrix, planes[0])
         for slot, plane in enumerate(planes):
             ctx.viewport = (0, slot * height, width, height)
             mirror = plane.mirror()
@@ -3868,6 +3914,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     water_receivers = None
+    reflection_mask = None
     if prepass is not None:
         materials.prepare_depth(ctx, colour_draws, buffers)
         # Diffuse probes use water only for depth and mirrors omit it.
@@ -3876,6 +3923,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             receivers = [batch for batch in colour_draws if batch.name in WATER_MATERIALS]
             if receivers and all(batch.fixed_box is not None for batch in receivers):
                 water_receivers = _SceneBatches(receivers)
+                if materials.indirect is not None:
+                    reflection_mask = _ReflectionMask(ctx, buffers, prepass, water_receivers)
     # Only low-resolution diffuse captures use reduced tree meshes.
     # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
@@ -4007,7 +4056,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if not water_visible and pane is None:
             planes = ()
         reflection, reflection_time = capture_reflections(
-            ctx, prog, colour_draws, materials, world, m, planes, pane, buffers
+            ctx, prog, colour_draws, materials, world, m, planes, pane, buffers,
+            reflection_mask if known_views else None,
         )
         if reflection is not None:
             reflection.use(REFLECTION_TEXTURE_UNIT)
