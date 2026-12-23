@@ -279,6 +279,27 @@ class SegmentComputeTest(unittest.TestCase):
             self.assertIsNone(polygon_clearance(xy, parts, owners + 1, inner, outer))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_clearance_along_a_long_diagonal_and_beyond_its_endpoints(self):
+        ctx = self.context()
+        origin = np.array([8e6, -7e6])
+        tangent = np.array([.6, .8])
+        outward = np.array([.8, -.6])
+        end = origin + 500000 * tangent
+        # Include a repeated endpoint. Its distance is a point distance.
+        wall = shapely.Polygon([origin, end, end, end - 8 * outward, origin - 8 * outward])
+        inner, outer = .588, .60000001
+        gaps = np.array([inner - 2e-6, inner, .595, outer, outer + 2e-6])
+        points = np.vstack([
+            origin + 250000 * tangent + gaps[:, None] * outward,
+            origin - gaps[:, None] * tangent,
+            end + gaps[:, None] * tangent,
+        ])
+        xy = np.tile(points, (300, 1))
+        with self.compute(ctx):
+            actual = polygon_clearance(xy, np.array([wall]), np.zeros(len(xy), dtype=int), inner, outer)
+        np.testing.assert_array_equal(actual, np.tile([1, -1, -1, -1, 0], 900))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_surface_bands_preserve_holes_priority_and_strict_contacts(self):
         ctx = self.context()
         ring = shapely.box(-5, -5, 5, 5).difference(shapely.box(-2, -2, 2, 2))
