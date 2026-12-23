@@ -228,6 +228,11 @@ class SegmentComputeTest(unittest.TestCase):
             self.assertIsNone(kernel(samples, xy[:64], 5.))
             self.assertIsNone(kernel(samples, xy, 1000.))
             samples[:5000] = 0
+            outside = np.full_like(xy, -6.)
+            outside[-1] = samples[-1]
+            np.testing.assert_array_equal(
+                kernel(samples, outside, 5.), cKDTree(samples).query(outside, distance_upper_bound=5.)[0],
+            )
             self.assertIsNone(kernel(samples, xy, 5.))
         self.assertIsNone(point_distance_kernel.get())
         self.assertEqual(ctx.error, "GL_NO_ERROR")
@@ -567,6 +572,25 @@ class SegmentComputeTest(unittest.TestCase):
                 rows, hits = search(np.array([[-1., 2., 5., 2.]]))
                 np.testing.assert_array_equal(rows, np.zeros(4))
                 np.testing.assert_array_equal(np.sort(hits), np.arange(4))
+
+    def test_outside_queries_skip_crowded_border_cells_but_keep_tangencies(self):
+        # A dense group at the western edge exceeds the per-query traversal
+        # limit. A distant cut must not be clamped into that group.
+        segments = np.tile([0., 0., 0., 0.], (32769, 1))
+        segments[-1] = [10., 10., 10., 10.1]
+        cuts = np.array([[-2., 0., -1., 0.], [10., 10.05, 11., 10.05]])
+        with self.compute(self.context()):
+            with segment_grid.get()(segments) as search:
+                rows, hits = search(cuts)
+                np.testing.assert_array_equal(rows, [1])
+                np.testing.assert_array_equal(hits, [len(segments) - 1])
+            points = np.array([[-1., 0.], [10.25, 10.]])
+            with segment_grid.get()(segments, sample_count=len(points)) as search:
+                np.testing.assert_array_equal(search(points, reach=.25), [-1, len(segments) - 1])
+            faces = np.zeros((512, 3, 2))
+            faces[-1] = [[9., 9.], [11., 9.], [10., 11.]]
+            with segment_grid.get()(faces, parent_count=len(points)) as search:
+                np.testing.assert_array_equal(search(points), [-1, len(faces) - 1])
 
     def test_long_queries_cover_each_cell_once_and_reject_parallel_misses(self):
         x = np.arange(1024, dtype=float) + .5

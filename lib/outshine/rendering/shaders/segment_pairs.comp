@@ -9,7 +9,7 @@ layout(std430, binding=4) writeonly buffer Matches { uvec2 matches[]; };
 layout(std430, binding=5) buffer Counter { uint count; uint overflow; uint blocks; int owners[]; };
 layout(std430, binding=6) readonly buffer Corners { uvec2 corners[]; };
 layout(std430, binding=7) readonly buffer Indices { uint indices[]; };
-uniform dvec2 origin, scale;
+uniform dvec2 origin, upper, scale;
 uniform double reach, snapScale;
 uniform int side, laneShift;
 uniform bool build, contacts, faces, allFaces, indexed, parents;
@@ -81,6 +81,10 @@ dvec2 corner(uint i) {
 // and uncertain edge signs to the ordered CPU query.
 void locate(uint row) {
     dvec2 point = queries[row];
+    if (any(lessThan(point, origin)) || any(greaterThan(point, upper))) {
+        owners[row] = -1;
+        return;
+    }
     ivec2 tile = cell(point);
     uint next = head[tile.y * side + tile.x];
     int owner = -1;
@@ -157,6 +161,12 @@ void main() {
     } else if (faces) {
         third = corner(first + 2u);
         box = dvec4(min(box.xy, third), max(box.zw, third));
+    }
+    // Clamping an exterior query into a dense border cell can exhaust
+    // the traversal budget for the entire batch. Keep closed contacts.
+    if (!build && !selfPairs && (any(lessThan(box.zw, origin)) || any(greaterThan(box.xy, upper)))) {
+        if (distances) owners[row] = -1;
+        return;
     }
     ivec2 lo = cell(box.xy), hi = cell(box.zw);
     // Pathological clusters or tile-spanning boxes fall back to the CPU.

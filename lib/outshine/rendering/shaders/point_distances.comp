@@ -6,7 +6,7 @@ layout(std430, binding=1) buffer Grid { uint head[]; };
 layout(std430, binding=2) buffer Links { uint links[]; };
 layout(std430, binding=3) readonly buffer Queries { dvec2 queries[]; };
 layout(std430, binding=4) writeonly buffer Results { double squared[]; };
-uniform dvec2 origin, scale;
+uniform dvec2 origin, upper, scale;
 uniform int side;
 uniform double reach;
 uniform bool build;
@@ -25,6 +25,10 @@ void main() {
     }
     if (row >= queries.length()) return;
     dvec2 q = queries[row];
+    if (any(lessThan(q + reach, origin)) || any(greaterThan(q - reach, upper))) {
+        squared[row] = reach * reach;
+        return;
+    }
     ivec2 lo = cell(q - reach), hi = cell(q + reach);
     precise double best = reach * reach;
     int budget = 4096;

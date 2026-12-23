@@ -158,10 +158,12 @@ def _build(ctx, shader, bind, segments, parent_count, sample_count):
     side = max(1, int((1.0 if sample_count else 0.5) * np.sqrt(len(segments))))
     x, y = segments.reshape(-1, 2).T
     origin = np.array([x.min(), y.min()])
-    span = np.array([x.max(), y.max()]) - origin
+    upper = np.array([x.max(), y.max()])
+    span = upper - origin
     parents = parent_count > 0
     shader["reach"].value = 0.0
     shader["origin"].value = tuple(origin)
+    shader["upper"].value = tuple(upper)
     shader["scale"].value = tuple(side / np.maximum(span, 1e-6))
     shader["side"].value = side
     # Spread long segment envelopes over eight lanes during insertion.
@@ -268,11 +270,13 @@ def _point_distances(ctx, shader, points, xy, reach):
     side = int(np.sqrt(len(points)) / 3)
     x, y = points.T
     origin = np.array([x.min(), y.min()])
-    span = np.array([x.max(), y.max()]) - origin
+    upper = np.array([x.max(), y.max()])
+    span = upper - origin
     scale = side / np.maximum(span, 1e-6)
     if not np.isfinite(span).all() or not np.isfinite(xy).all() or np.any(scale * reach > 16):
         return None
     shader["origin"].value = tuple(origin)
+    shader["upper"].value = tuple(upper)
     shader["scale"].value = tuple(scale)
     shader["side"].value = side
     # Expand only the cell search. Match the tree's strict squared cutoff below.
