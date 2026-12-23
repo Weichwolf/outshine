@@ -306,6 +306,22 @@ class WoodlandSitesTest(unittest.TestCase):
         expected = ~np.logical_or.reduce([shapely.intersects_xy(g, *xy.T) for g in offsets])
         np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
 
+    def test_later_water_excludes_a_roadside_stem_before_constructing_its_strip(self):
+        woods = shapely.box(-100, -100, 100, 100)
+        road = shapely.LineString([(0, 0), (20, 0)])
+        features = [
+            ("transportation", road, {"class": "primary", "width": 12}),
+            *[("water", shapely.box(50, 50, 51, 51), {})] * 511,
+        ]
+        xy = np.array([[1., 6.5], [10., 10.]])
+        with patch("outshine.vegetation.woodland_placement.route_strips", wraps=route_strips) as strips:
+            np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), [False, True])
+            strips.assert_called_once()
+            strips.reset_mock()
+            features.append(("water", shapely.box(0, 6, 2, 7), {}))
+            np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), [False, True])
+            strips.assert_not_called()
+
     def test_stem_query_keeps_a_chain_of_joins_and_skips_a_remote_strip(self):
         woods = shapely.box(-100, -100, 100, 100)
         axes = shapely.MultiLineString([
