@@ -119,6 +119,10 @@ def _pack_levels(ctx, atlas, levels, rects, wrapped, unit):
         scope = ctx.scope(framebuffer=frame, enable_only=0)
         resources.callback(scope.release)
         resources.enter_context(scope)
+        # A host write to the fallback texel can stage the entire float atlas.
+        # Clear it and its one-texel border on the same target as the mip copies.
+        x, y, _, _ = rects[0]
+        frame.clear(0, 0, 0, 0, viewport=(x - 1, y - 1, 3, 3))
         program["sourceMap"].value = unit
         program["normalized"].write(np.arange(256, dtype="f4") / 255)
         for (texture, level, _), (x, y, w, h) in zip(levels[1:], rects[1:], strict=True):
@@ -151,8 +155,6 @@ def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     atlas = ctx.texture((width, height), 4, dtype="f4")
     atlas.repeat_x = atlas.repeat_y = False
     atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
-    x, y, _, _ = rects[0]
-    atlas.write(np.zeros((3, 3, 4), dtype="f4"), viewport=(x - 1, y - 1, 3, 3))
     _pack_levels(ctx, atlas, levels, rects, wrapped, unit)
 
     directory = np.zeros((len(SurfaceMap) * (MAX_LEVELS + 1), 4), dtype="i4")
