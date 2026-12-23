@@ -183,6 +183,11 @@ void main() {
         else atomicOr(overflow, 1u);
         return;
     }
+    double tol = 0.0LF;
+    if (distances) {
+        dvec2 span = max(abs(origin), abs(queries[row])) + double(side) / scale;
+        tol = 1.4210854715202004e-14LF * max(1.0LF, max(span.x, span.y));
+    }
     int budget = 32768 >> laneShift;
     for (int slot = lane; slot < cells; slot += lanes) {
         int x = lo.x + slot % width, y = lo.y + slot / width;
@@ -229,6 +234,11 @@ void main() {
                     best = gap;
                     winner = item.x;
                     closest = endpoint;
+                    // Keep the original grid traversal and duplicate ownership.
+                    // Only edges within the ambiguity band can still matter.
+                    double radius = best + 2.0LF * tol;
+                    box.xy = max(box.xy, queries[row] - radius);
+                    box.zw = min(box.zw, queries[row] + radius);
                 } else second = min(second, gap);
                 continue;
             }
@@ -257,8 +267,6 @@ void main() {
     }
     if (distances) {
         // Resolve ambiguous minima with the original nearest search.
-        dvec2 span = max(abs(origin), abs(queries[row])) + double(side) / scale;
-        double tol = 1.4210854715202004e-14LF * max(1.0LF, max(span.x, span.y));
         owners[row] = second - best <= tol ? -2 : int(winner);
     }
 }
