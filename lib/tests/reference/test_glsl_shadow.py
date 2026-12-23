@@ -1110,6 +1110,25 @@ void main() {
             np.testing.assert_array_equal(rows[:, 1], side)
             stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
             np.testing.assert_array_equal(stream[rows[side == 1, 4]], np.tile(places[1], (8, 1)))
+
+            # A scattered patch has one identity placement. Its fixed box
+            # can leave the view entirely between two partial draws.
+            ferns = glsl.upload(ctx, program, "woodland ferns", points, faces, places[:1], world_detail=True)
+            stack.callback(ferns.release)
+            self.assertIsNotNone(ferns.fixed_box)
+            selector = glsl.ViewInstances(ctx, stack, [ferns], vao, {id(ferns): (points, faces)})
+            for shift in (0., 30., -8., 0.):
+                matrix[0, 3] = shift
+                visible = list(glsl.view_batches(ctx, program, [ferns], matrix, indirect=selector))
+                if shift == 30.:
+                    self.assertFalse(visible)
+                    continue
+                self.assertEqual(visible, [ferns])
+                selector.finish()
+                ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
+                rows = np.frombuffer(selector.commands.read(), "u4").reshape(-1, 5)
+                np.testing.assert_array_equal(rows[:, 1], 8 * side + shift == 0)
+                np.testing.assert_array_equal(rows[:, 2], np.arange(17) * PART_CORNERS)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_instance_occlusion_keeps_depth_ties_holes_and_near_plane_intersections(self):
