@@ -1734,7 +1734,7 @@ def cover_pair(ctx, prog, cover, prefix):
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
-def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_size=None):
+def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_size=None, mask=None):
     """Keep instances touching this view, borrowing the original mesh and material buffers."""
     # Test the exact matrix sent to GL. Use only the four side planes to
     # avoid cancellation between the depth and W rows at the far clip.
@@ -1751,7 +1751,9 @@ def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_s
     pending = indirect is not None
     for batch in _clip_fixed_meshes(draws, projection, probe_size=probe_size):
         if pending and id(batch) in indirect.jobs:
-            indirect.select(support, planes[:, 3], slack[3], slope, projection, depth)
+            indirect.select(
+                support, planes[:, 3], slack[3], slope, projection, depth, probe=probe_size is not None, mask=mask,
+            )
             pending = False
         spheres = batch.spheres
         if spheres is None or (indirect is not None and id(batch) in indirect.jobs):
@@ -2034,14 +2036,14 @@ class SurfaceMaterials:
             (depth_array or batch.vao).render(instances=len(batch.placements))
 
     def draw_view(
-        self, ctx, draws, matrix, *, capture=False, prepass=None, probe=False, measure=nullcontext,
+        self, ctx, draws, matrix, *, capture=False, prepass=None, probe=False, mask=None, measure=nullcontext,
     ):
         indirect = self.indirect
         target = ctx.fbo
         depth = (prepass or target).depth_attachment if indirect is not None else None
         visible = view_batches(
             ctx, self.prog, draws, matrix, indirect=indirect, depth=depth,
-            probe_size=target.size if probe else None,
+            probe_size=target.size if probe else None, mask=mask,
         )
         if self.camera_depth is not None and (probe or prepass is not None):
             self.camera_depth["viewProjection"].write(matrix.T.astype("f4").tobytes())
@@ -2430,7 +2432,8 @@ class _ReflectionMask:
         cell = size / (32, 18)
         mask["cellSize"].value = tuple(cell)
         # Wave displacement plus the largest blur tap and bilinear footprint.
-        mask["pad"].value = tuple(np.ceil((MAX_REFLECTION_SHIFT * size + 15) / cell).astype(int))
+        self.pad = tuple(np.ceil((MAX_REFLECTION_SHIFT * size + 15) / cell).astype(int))
+        mask["pad"].value = self.pad
 
     def draw(self, ctx, capture, matrix, plane):
         ctx.memory_barrier(moderngl.BUFFER_UPDATE_BARRIER_BIT)
@@ -2478,7 +2481,9 @@ def capture_reflections(
     prog["reflectionCapture"].value = True
     query = ctx.query(time=True)
     with query:
-        if mask is not None and len(planes) == 1 and pane is None:
+        if len(planes) != 1 or pane is not None:
+            mask = None
+        if mask is not None:
             mask.draw(ctx, capture, projection_matrix, planes[0])
         for slot, plane in enumerate(planes):
             ctx.viewport = (0, slot * height, width, height)
@@ -2492,7 +2497,7 @@ def capture_reflections(
                 prog["eyeKm"].value = EARTH_RADIUS_KM + altitude * 0.001
                 set_visibility_layers(prog, world, altitude)
             prog["reflectionClip"].value = reflection_clip(plane, pane)
-            glazing = materials.draw_view(ctx, draws, matrix, capture=True)
+            glazing = materials.draw_view(ctx, draws, matrix, capture=True, mask=mask)
             draw_glazing(ctx, capture, prog, glazing, pane=materials.pane)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
@@ -3883,12 +3888,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for batch in chain(draws, skylight_foliage.values())
     )
 
+    light_meshes = skylight_foliage | probe_plants
     if rotating:
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        candidates = chain(draws, skylight_foliage.values(), probe_plants.values())
-        selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts)
+        candidates = chain(draws, light_meshes.values())
+        selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts, substitutes=light_meshes)
         view_parts.clear()
         if selector.jobs:
             materials.indirect = selector
@@ -3939,7 +3945,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     # Only low-resolution diffuse captures use reduced plant meshes.
     # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
-    light_meshes = skylight_foliage | probe_plants
     if rotating and light_meshes:
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 

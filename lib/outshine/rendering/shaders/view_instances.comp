@@ -12,6 +12,9 @@ layout(std430,binding=0) readonly buffer Sites { float sites[]; };
 layout(std430,binding=1) readonly buffer Ranges { Span spans[]; };
 layout(std430,binding=2) writeonly buffer Instances { float instances[]; };
 layout(std430,binding=3) writeonly buffer Commands { Draw draws[]; };
+layout(std430,binding=4) readonly buffer Coverage { uint rows[18]; };
+uniform ivec2 reflectionPad;
+uniform uint firstGroup;
 uniform mat4 support;
 uniform vec4 offsets;
 uniform vec2 slack;
@@ -60,6 +63,17 @@ bool hidden(vec3 centre, vec2 x, vec2 y, float z, float guard) {
     float depth = log2(1. + nearW) / log2(240001.) - 1.e-5;
     vec2 pixel = 1. / vec2(textureSize(opaqueDepth, 0));
     if (texelFetch(opaqueDepth, (first + last - 1) / 2, 0).r >= depth) return false;
+    if (reflectionPad.x >= 0) {
+        // Invert the dilation in reflection_mask.frag over the whole
+        // projected box. Untouched cells have depth zero everywhere.
+        vec2 cell = vec2(depthViewport.zw) / vec2(32,18);
+        ivec2 a = max(ivec2(0), ivec2((vec2(first) + .5) / cell) - reflectionPad);
+        ivec2 b = min(ivec2(31,17), ivec2((vec2(last) - .5) / cell) + reflectionPad);
+        uint columns = (0xffffffffu << a.x) & (0xffffffffu >> (31-b.x));
+        uint bits = 0u;
+        for (int row = a.y; row <= b.y; ++row) bits |= rows[row];
+        if ((bits & columns) == 0u && depth > 0.) return true;
+    }
     for (int y = first.y; y < last.y; y += 2)
         for (int x = first.x; x < last.x; x += 2)
             if (any(greaterThanEqual(textureGather(opaqueDepth, vec2(x + 1, y + 1) * pixel), vec4(depth)))) return false;
@@ -69,7 +83,7 @@ bool hidden(vec3 centre, vec2 x, vec2 y, float z, float guard) {
 shared uint hits[4];
 
 void main() {
-    uint group = gl_WorkGroupID.x;
+    uint group = firstGroup + gl_WorkGroupID.x;
     uint lane = gl_LocalInvocationID.x;
     Span span = spans[group];
     if (lane < 4u) hits[lane] = 0u;

@@ -54,7 +54,7 @@ def _part_bounds(mesh, placements):
 class ViewInstances:
     """One ordered multi-draw per template and one shared stream per view."""
 
-    def __init__(self, ctx, resources, draws, vao, meshes=None):
+    def __init__(self, ctx, resources, draws, vao, meshes=None, *, substitutes=None):
         self.ctx = ctx
         self.jobs = {}
         self.storage_bytes = 0
@@ -97,9 +97,12 @@ class ViewInstances:
         self.program = compute_program(ctx, resources, "view_instances.comp")
         self.program["opaqueDepth"].value = DEPTH_UNIT
         self.stream = own(ctx.buffer(reserve=20 * size))
-        # Keep spans in input order to preserve depth ties across draw commands.
         sites = np.empty((size, 13), dtype="f4")
-        groups = []
+        # Keep command addresses and placement order stable. Only reorder
+        # work groups, with common geometry between the two exclusive sets.
+        substitutes = substitutes or {}
+        probe_ids = {id(batch) for batch in substitutes.values()}
+        camera, common, probes = [], [], []
         start = 0
         commands = 0
         for batch, pieces in selected:
@@ -115,6 +118,12 @@ class ViewInstances:
             sites[start:end, 11:13] = axes[:, 1, :2]
             extent = np.abs(sites[start:end]).max()
             first = commands
+            if id(batch) in substitutes:
+                groups = camera
+            elif id(batch) in probe_ids:
+                groups = probes
+            else:
+                groups = common
             for offset in range(start, end, GROUP_SIZE):
                 lanes = min(GROUP_SIZE, end - offset)
                 groups.append((
@@ -125,12 +134,19 @@ class ViewInstances:
             resources.callback(array.release)
             self.jobs[id(batch)] = array, first, commands - first
             start = end
-        self.groups = len(groups)
+        groups = camera + common + probes
+        self.camera_range = (0, len(camera) + len(common))
+        self.probe_range = (len(camera), len(common) + len(probes))
         self.sites = own(ctx.buffer(sites))
         self.ranges = own(ctx.buffer(np.array(groups, dtype="u4,u4,u4,f4,u4,u4,u4,u4")))
         self.commands = own(ctx.buffer(reserve=20 * commands))
 
-    def select(self, support, offsets, intercept, slope, projection, depth):
+    def select(self, support, offsets, intercept, slope, projection, depth, *, probe=False, mask=None):
+        first, self.groups = self.probe_range if probe else self.camera_range
+        self.program["firstGroup"].value = first
+        self.program["reflectionPad"].value = mask.pad if mask is not None else (-1, -1)
+        if mask is not None:
+            mask.rows.bind_to_storage_buffer(4)
         self.program["useDepth"].value = depth is not None
         if depth is not None:
             depth.use(DEPTH_UNIT)
