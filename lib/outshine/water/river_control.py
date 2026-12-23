@@ -1,12 +1,14 @@
 """Separately meshed reaches, pinned survey grades and solid gate faces."""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import shapely
 from shapely.ops import split
 
 from outshine.geometry.geodesy import local_metric
+from outshine.geometry.segment_crossings import segment_clearance, segment_index
 from outshine.water.geodetic import curvature_radii
 
 
@@ -52,9 +54,31 @@ class RiverProfile:
         distance = (chain - chain[0]) * axis.length / (chain[-1] - chain[0])
         return cls(origin, metres, axis, distance, heights - heights[0])
 
+    @cached_property
+    def _reaches(self):
+        index, _ = segment_index((self.axis,))
+        lengths = shapely.length(index.geometries)
+        starts = np.r_[0., np.cumsum(lengths[:-1])]
+        return index, starts
+
     def offset(self, lonlat):
-        points = shapely.points(local_metric(*lonlat.T, self.origin, self.metres))
-        along = shapely.line_locate_point(self.axis, points)
+        xy = local_metric(*lonlat.T, self.origin, self.metres)
+        points = shapely.points(xy)
+        if len(xy) >= 128 and shapely.get_num_coordinates(self.axis) >= 32:
+            index, starts = self._reaches
+            # Resolve ties in downstream order, as on the complete axis.
+            # The search radius only limits work. Distant points still use
+            # the full profile, including both endpoints.
+            nearest = segment_clearance(index, owners=np.arange(len(index)))
+            _, edges = nearest(xy, 128., points=points)
+            nearby = edges >= 0
+            ids = edges[nearby]
+            along = np.empty(len(xy))
+            along[nearby] = starts[ids] + shapely.line_locate_point(index.geometries[ids], points[nearby])
+            if not nearby.all():
+                along[~nearby] = shapely.line_locate_point(self.axis, points[~nearby])
+        else:
+            along = shapely.line_locate_point(self.axis, points)
         return np.interp(along, self.stations_m, self.drops_m)
 
 
