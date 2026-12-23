@@ -309,8 +309,7 @@ class ShoreGrade:
         dry = extent.difference(wet, grid_size=1e-6)
         return shapely.intersection(contours, dry, grid_size=1e-6).tolist()
 
-    def _segment_grid(self, pad, spacing, resolution):
-        """Mark all cells touched by expanded shoreline segment bounds."""
+    def _segment_cells(self, pad, spacing, resolution):
         index, _ = self.coast_segments
         bounds = shapely.bounds(index.geometries)
         lower, upper = bounds[:, :2] - pad, bounds[:, 2:] + pad
@@ -318,6 +317,11 @@ class ShoreGrade:
         pitch = np.maximum(spacing, (upper.max(axis=0) - origin) / resolution)
         left, bottom = np.floor((lower - origin) / pitch).astype(int).T
         right, top = np.floor((upper - origin) / pitch).astype(int).T + 1
+        return origin, pitch, left, bottom, right, top
+
+    def _segment_grid(self, pad, spacing, resolution):
+        """Mark all cells touched by expanded shoreline segment bounds."""
+        origin, pitch, left, bottom, right, top = self._segment_cells(pad, spacing, resolution)
         # Difference array keeps long diagonal segments bounded in cost.
         delta = np.zeros((right.max() + 1, top.max() + 1), dtype=int)
         for x, y, sign in ((left, bottom, 1), (left, top, -1), (right, bottom, -1), (right, top, 1)):
@@ -343,11 +347,14 @@ class ShoreGrade:
         return self._grid_rows(xy, self._bank_grid)
 
     @staticmethod
-    def _grid_rows(xy, grid):
-        origin, pitch, cells = grid
+    def _grid_indices(xy, origin, pitch, cells):
         # The last row and column are empty sentinels beyond the shore.
         x, y = np.floor((xy - origin) / pitch).astype(int).T
-        return np.flatnonzero(cells[x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)])
+        return x.clip(-1, len(cells) - 1), y.clip(-1, cells.shape[1] - 1)
+
+    @classmethod
+    def _grid_rows(cls, xy, grid):
+        return np.flatnonzero(grid[2][cls._grid_indices(xy, *grid)])
 
     @cached_property
     def _bank_query(self):
@@ -499,10 +506,60 @@ class ShoreGrade:
             return ground
         return np.column_stack((ground[:, :2], self.heights(source, ground)))
 
+    @cached_property
+    def _contact_bins(self):
+        """Index every segment that could touch a midpoint in each cell."""
+        origin, pitch, left, bottom, right, top = self._segment_cells(2 * CONTACT_TOLERANCE_M, 1., 256)
+        height = top - bottom
+        counts = (right - left) * height
+        # Long diagonal bounds can fill the entire grid. Keep the existing
+        # tree for these and for queries with many overlapping segments.
+        if counts.sum() > 1 << 17:
+            return None
+        segments = np.repeat(np.arange(len(left)), counts)
+        offset = np.arange(len(segments)) - (counts.cumsum() - counts)[segments]
+        x, y = np.divmod(offset, height[segments])
+        shape = right.max() + 1, top.max() + 1
+        keys = (left[segments] + x) * shape[1] + bottom[segments] + y
+        order = segments[keys.argsort(kind="stable")]
+        sizes = np.bincount(keys, minlength=shape[0] * shape[1]).reshape(shape)
+        ends = sizes.cumsum().reshape(shape)
+        index, _ = self.coast_segments
+        lines = shapely.get_coordinates(index.geometries).reshape(-1, 4)
+        return origin, pitch, sizes, ends, order, lines
+
+    def _contact_pairs(self, xy):
+        if self._contact_bins is None:
+            return None
+        origin, pitch, sizes, ends, order, lines = self._contact_bins
+        x, y = self._grid_indices(xy, origin, pitch, sizes)
+        counts = sizes[x, y]
+        if counts.sum() > min(8 * len(xy), 1 << 18):
+            return None
+        rows = np.flatnonzero(counts)
+        counts = counts[rows]
+        hits = np.repeat(rows, counts)
+        offsets = ends[x[rows], y[rows]] - counts.cumsum()
+        segments = order[np.arange(len(hits)) + np.repeat(offsets, counts)]
+        gap = segment_distance(*xy[hits].T, *lines[segments].T)
+        keep = gap <= CONTACT_TOLERANCE_M
+        # Let GEOS decide contacts close to the threshold in local metres.
+        margin = 64 * np.finfo(float).eps * max(1., np.abs(lines).max())
+        ties = np.flatnonzero(abs(gap - CONTACT_TOLERANCE_M) <= margin)
+        if len(ties):
+            index, _ = self.coast_segments
+            keep[ties] = shapely.dwithin(
+                shapely.points(xy[hits[ties]]), index.geometries[segments[ties]], CONTACT_TOLERANCE_M
+            )
+        return hits[keep], segments[keep]
+
     def _bank_segments(self, xy):
         index, _ = self.coast_segments
         selected = None
         if len(index) and len(xy) >= 1024:
+            pairs = self._contact_pairs(xy)
+            if pairs is not None:
+                return pairs
             selected = self._grid_rows(xy, self._contact_grid)
             xy = xy[selected]
         hits, segments = index.query(
