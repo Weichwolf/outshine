@@ -3006,7 +3006,6 @@ def diffuse_transfer(
         program["forward"].value = tuple(forward)
         buffer = buffers.bounce(slot, inputs[0].size)
         buffer.use()
-        buffer.clear(alpha=0.0)
         program["right"].value = tuple(np.asarray(right) * magnification)
         program["up"].value = tuple(np.asarray(up) * magnification)
         program["surroundScale"].value = scale / magnification
