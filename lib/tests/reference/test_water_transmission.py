@@ -27,6 +27,7 @@ from outshine.rendering.water_transmission import (
     _plant_mesh,
     _project_aperture,
     _refined_bed,
+    _travel_patch,
     aperture_faces,
     aperture_geometry,
     capture_meshes,
@@ -1069,6 +1070,41 @@ void main() {
         self.assertFalse(fallback.resident)
         np.testing.assert_array_equal(fallback.clip[fallback.faces], first.clip[first.faces])
 
+    def test_bed_travel_stops_before_the_first_omitted_parent(self):
+        ranges = np.array([12., 6., 4., 12., 17., 11.])
+        # Equal distances at the budget boundary must stay together.
+        rows, margin = _travel_patch(ranges, 8., 4)
+        np.testing.assert_array_equal(ranges[rows], [6., 4., 11.])
+        self.assertEqual(margin, 4.)
+        for distance in (0., 2., 3.99):
+            self.assertTrue(np.all(ranges[~rows] - distance >= 8.))
+        rows, margin = _travel_patch(ranges, 8., len(ranges))
+        np.testing.assert_array_equal(ranges[rows], ranges)
+        self.assertEqual(margin, np.inf)
+
+    def test_resident_bed_respects_shared_budget_and_rechecks_travel_on_return(self):
+        # Eight local parents, then one at each of 1, 3 and 5 m beyond
+        # the optical cutoff including the nine metre neighbour allowance.
+        centres = np.array([*range(1, 9), 20., 22., 24.])
+        points = np.tile([[-.3, -.1, -1.], [.3, -.1, -1.], [0., .2, -1.]], (len(centres), 1))
+        points[:, 1] += np.repeat(centres, 3)
+        bed = points, np.arange(len(points)).reshape(-1, 3)
+        aquatic = SimpleNamespace(bed_material=lambda _: (BED_MATERIAL, None))
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        for budget, limit in ((9, 3.), (10, 5.)):
+            prepared = TransmissionGeometry()
+            prepared.remaining = 64 * budget
+            body = object()
+            resident = prepared.bed(
+                world, body, bed, 0., np.array([0., 0., 1.]), 10., None, None, None, project_on_gpu=True,
+            )
+            self.assertIsInstance(resident, BedPatch)
+            self.assertEqual(len(resident.source[1]), budget)
+            self.assertGreaterEqual(prepared.remaining, 0)
+            self.assertIs(prepared.patch(body, world.eye + [0., limit - .01, 0.]), resident)
+            self.assertIsNone(prepared.patch(body, world.eye + [0., limit, 0.]))
+            self.assertIs(prepared.patch(body, world.eye), resident)
+
     def test_textured_patch_traces_steps_on_gpu_and_preserves_empty_views(self):
         from outshine.rendering import glsl
 
@@ -1117,7 +1153,8 @@ void main() {
                 world.look = direction(heading, -30)
                 expected = capture(None)
                 actual = capture(session)
-                self.assertEqual(draw_patch.call_count, int(heading != 180 and east < 2))
+                # The entire source fits, including the step beyond two metres.
+                self.assertEqual(draw_patch.call_count, int(heading != 180))
                 self.assertEqual(len(session.patches), 1)
                 if heading == 180:
                     self.assertIsNone(expected)
