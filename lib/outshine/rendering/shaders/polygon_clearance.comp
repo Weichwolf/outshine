@@ -14,18 +14,27 @@ void main() {
     dvec2 p = points[row];
     ivec2 span = ranges[row];
     bool inside = false;
-    double closest = limits.y + 1.0lf;
+    bool nearEdge = false;
     for (int i = span.x; i < span.y; ++i) {
         int j = starts[i];
         dvec2 a = vertices[j], b = vertices[j + 1];
         dvec2 d = b - a, v = p - a;
         double length2 = dot(d, d);
-        double t = length2 > 0.0lf ? clamp(dot(v, d) / length2, 0.0lf, 1.0lf) : 0.0lf;
-        dvec2 delta = v - t * d;
-        closest = min(closest, dot(delta, delta));
-        if (closest < limits.x) break;
+        double along = dot(v, d);
+        double determinant = d.x * v.y - d.y * v.x;
+        // For an interior projection compare squared area with the squared
+        // clearance times edge length squared. Endpoints need no scaling.
+        bool interior = along > 0.0lf && along < length2;
+        dvec2 endpointDelta = along <= 0.0lf ? v : p - b;
+        double dist = interior ? determinant * determinant : dot(endpointDelta, endpointDelta);
+        double scale = interior ? length2 : 1.0lf;
+        if (dist < limits.x * scale) {
+            results[row] = 1;
+            return;
+        }
+        nearEdge = nearEdge || dist <= limits.y * scale;
         if ((a.y > p.y) != (b.y > p.y) && ((d.x * v.y > d.y * v.x) == (d.y > 0.0lf)))
             inside = !inside;
     }
-    results[row] = inside || closest < limits.x ? 1 : (closest > limits.y ? 0 : -1);
+    results[row] = inside ? 1 : (nearEdge ? -1 : 0);
 }
