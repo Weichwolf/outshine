@@ -1130,6 +1130,56 @@ void main() {
                     moved, body, bed, 0., None, 10., None, None, None, project_on_gpu=True,
                 ), expected)
 
+    def test_shallow_gpu_bed_keeps_normal_neighbours_and_checks_level_on_travel(self):
+        # The middle face is below the fade but shares the sloped edge.
+        vertices = np.array([
+            [0., 1., -2.], [1., 1., -3.2], [0., 2., -3.2], [1., 2., -4.],
+            [1., 3., -5.], [2., 3., -5.], [0., 60., -1.], [1., 60., -1.], [0., 61., -1.],
+        ])
+        faces = np.array([[0, 1, 2], [1, 3, 2], [3, 5, 4], [6, 7, 8]])
+        bed = vertices, faces
+        sun = np.array([0., 0., 1.])
+        body = object()
+        aquatic = SimpleNamespace(bed_material=lambda _: (BED_MATERIAL, None))
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        prepared = TransmissionGeometry()
+        prepared.remaining = 3 * 64
+        resident = prepared.bed(world, body, bed, 0., sun, 10., 1., None, None, project_on_gpu=True)
+        np.testing.assert_array_equal(resident.source[1], faces[[0, 1, 3]])
+        self.assertEqual(prepared.remaining, 0)
+        full = BedPatch.prepare(BED_MATERIAL, vertices, faces, sun)
+        np.testing.assert_allclose(resident.cosine[resident.children[:, 0]], full.cosine[full.children[:, 0]])
+        world.eye = np.array([0., 59., 1.])
+        self.assertIs(prepared.patch(body, world.eye, -.001), resident)
+        self.assertIsNone(prepared.patch(body, world.eye, -2.))
+        self.assertIsNone(prepared.bed(world, body, bed, -2., sun, 10., 1., None, None, project_on_gpu=True))
+        # An oversized local mesh can still fit after removing fully faded faces.
+        world.eye = np.array([0., 0., 1.])
+        for budget, expected in ((2, None), (3, BedPatch)):
+            prepared = TransmissionGeometry()
+            prepared.remaining = budget * 64
+            result = prepared.bed(world, body, bed, 0., sun, 80., 1., None, None, project_on_gpu=True)
+            self.assertIs(type(result) if result is not None else None, expected)
+            self.assertGreaterEqual(prepared.remaining, 0)
+
+    def test_configured_optics_keep_deep_parents_when_the_complete_bed_fits(self):
+        triangle = np.array([[0., 0., -5.], [1., 0., -5.], [0., 1., -5.]])
+        vertices = np.vstack([triangle + [0., y, 0.] for y in (1., 4., 60.)])
+        vertices[:3, 2] = -1.
+        bed = vertices, np.arange(9).reshape(-1, 3)
+        body = object()
+        aquatic = SimpleNamespace(bed_material=lambda _: (BED_MATERIAL, None))
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        for budget in (2, 3):
+            prepared = TransmissionGeometry()
+            prepared.remaining = budget * 64
+            resident = prepared.bed(
+                world, body, bed, 0., np.array([0., 0., 1.]), 10., None, None, None, project_on_gpu=True,
+            )
+            np.testing.assert_array_equal(resident.source[1], bed[1][:budget])
+            self.assertEqual(prepared.remaining, 0)
+            self.assertIs(prepared.patch(body, world.eye + [0., 59., 0.]), resident if budget == 3 else None)
+
     def test_textured_patch_traces_steps_on_gpu_and_preserves_empty_views(self):
         from outshine.rendering import glsl
 
