@@ -3125,6 +3125,7 @@ def prepare_room_daylight(ctx, fields, world, camera, right, up, sunlight, shado
 def diffuse_transfer(
     ctx, target, fields, forward, right, up, scale=1.0, *,
     floor_probe=None, rear=(), rear_weight=1.0, room_light=None, buffers=None, interleave=False,
+    measure=nullcontext,
 ):
     """Gather two visible diffuse bounces before snow and transparent glazing."""
     if buffers is None:
@@ -3132,6 +3133,7 @@ def diffuse_transfer(
             return diffuse_transfer(
                 ctx, target, fields, forward, right, up, scale, floor_probe=floor_probe,
                 rear=rear, rear_weight=rear_weight, room_light=room_light, buffers=temporary, interleave=interleave,
+                measure=measure,
             )
     def gather(slot, inputs, wide, magnification, supplement=None):
         second = slot == "transfer"
@@ -3184,13 +3186,16 @@ def diffuse_transfer(
         resources.callback(ctx.enable, moderngl.DEPTH_TEST)
         centre = fields[:3]
         wide = fields[3:] or centre
-        hits = buffers.diffuse_hits(*centre[:2]) if interleave and centre[1].dtype == "f1" else None
-        outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
-        first = gather("first", centre, wide, 1.0, room_light)
-        transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
-
-        # Reuse the first bounce buffer for the intermediate wavelet scale.
-        resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up, buffers=buffers, hits=hits)
+        with measure("diffuse_prepare"):
+            hits = buffers.diffuse_hits(*centre[:2]) if interleave and centre[1].dtype == "f1" else None
+            outer = gather("outer", wide, wide, scale) if scale > 1.0 else None
+        with measure("diffuse_first"):
+            first = gather("first", centre, wide, 1.0, room_light)
+        with measure("diffuse_second"):
+            transfer = gather("transfer", (first, *centre[1:]), (outer or first, wide[1]), 1.0)
+        with measure("diffuse_resolve"):
+            # Reuse the first bounce buffer for the intermediate wavelet scale.
+            resolve_diffuse(ctx, target, centre, transfer, first, forward, right, up, buffers=buffers, hits=hits)
 
 
 def resolve_diffuse(ctx, target, centre, transfer, scratch, forward, right, up, *, buffers=None, hits=None):
@@ -3248,6 +3253,37 @@ def draw_snow(ctx, world, matrix, radiance, seed):
     for resource in (geometry, triangles, vertices, program):
         resource.release()
     return len(faces)
+
+
+class _FrameTimers:
+    """Reuse elapsed queries after the frame drains, reporting only active passes."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.queries = {}
+        self.active = {}
+
+    def begin(self):
+        self.active.clear()
+        return self.measure
+
+    def measure(self, name):
+        if name not in self.queries:
+            self.queries[name] = self.ctx.query(time=True)
+        self.active[name] = self.queries[name]
+        return self.queries[name]
+
+    def results(self):
+        gpu_ms = {f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in self.active.items()}
+        # GL elapsed queries cannot nest. Keep the aggregate for existing benchmarks.
+        for prefix, name in (("probe_", "probes"), ("diffuse_", "diffuse")):
+            passes = [value for key, value in gpu_ms.items() if key.startswith(prefix)]
+            if passes:
+                gpu_ms[f"{name}_gpu_ms"] = sum(passes)
+        gpu_ms["opaque_gpu_ms"] = sum(
+            gpu_ms.get(key, 0.) for key in ("probes_gpu_ms", "camera_depth_gpu_ms", "camera_colour_gpu_ms")
+        )
+        return gpu_ms
 
 
 @contextmanager
@@ -3988,6 +4024,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating and light_meshes:
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
+    timers = _FrameTimers(ctx)
     prepare_turn = rotating
     rear_probe = None
 
@@ -4000,16 +4037,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         before = len(textures)
         materials.writes = 0
         materials.binds = 0
-        queries = {}
-
-        @contextmanager
-        def measure(name):
-            if rotating:
-                queries[name] = ctx.query(time=True)
-                with queries[name]:
-                    yield
-            else:
-                yield
+        measure = timers.begin() if rotating else nullcontext
 
         if offset_east_north_m is not None:
             if not rotating:
@@ -4154,22 +4182,27 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         reuse_rear = False
         floor_probe = None
         if capture_wide:
-            with measure("probes"):
+            with measure("probe_wide"):
                 extent = tuple(side // 4 for side in target.size)
                 surroundings = buffers.surroundings("wide", extent, wide, partial(draw_opaque, wide_probe=True))
-                if rear_view is not None:
-                    capture_rear = partial(buffers.surroundings, "rear", extent, rear_view, draw_opaque)
-                    if rotating and not portal_weight and not world.spotlights:
-                        if not reuse_sky or direct_tiles.updated:
-                            previous_rear = None
-                        rear_probe = _RearProbe.acquire(previous_rear, world, rear_view, origin_eye, capture_rear)
-                        reuse_rear = rear_probe is previous_rear
-                        rear = rear_probe.fields
-                    else:
-                        rear = capture_rear()
-                floor_probe = capture_portal(
-                    buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
-                )
+            if rear_view is not None:
+                def capture_rear():
+                    with measure("probe_rear"):
+                        return buffers.surroundings("rear", extent, rear_view, draw_opaque)
+
+                if rotating and not portal_weight and not world.spotlights:
+                    if not reuse_sky or direct_tiles.updated:
+                        previous_rear = None
+                    rear_probe = _RearProbe.acquire(previous_rear, world, rear_view, origin_eye, capture_rear)
+                    reuse_rear = rear_probe is previous_rear
+                    rear = rear_probe.fields
+                else:
+                    rear = capture_rear()
+            if portal_weight:
+                with measure("probe_portal"):
+                    floor_probe = capture_portal(
+                        buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
+                    )
         fields = attachments
         if fields:
             empty.clear(alpha=0.0)
@@ -4183,14 +4216,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             # Restore full skylight sampling for the next mirror capture.
             prog["skylightStride"].value = 1
         if fields:
-            with measure("diffuse"):
-                fields += surroundings
-                diffuse_transfer(
-                    ctx, target, fields, world.look, right, up, scale,
-                    floor_probe=floor_probe, rear=rear, rear_weight=rear_weight, buffers=buffers,
-                    interleave=rotating,
-                    room_light=prepare_room_daylight(ctx, fields, world, m, right, up, observer_sun, prog),
-                )
+            fields += surroundings
+            room_light = prepare_room_daylight(ctx, fields, world, m, right, up, observer_sun, prog)
+            diffuse_transfer(
+                ctx, target, fields, world.look, right, up, scale,
+                floor_probe=floor_probe, rear=rear, rear_weight=rear_weight, buffers=buffers,
+                interleave=rotating, room_light=room_light, measure=measure,
+            )
             (refraction or bed_map).use(TRANSMISSION_TEXTURE_UNIT)
             for unit in BOUNCE_UNITS:
                 defaults[0].use(unit)
@@ -4221,12 +4253,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if rotating:
             ctx.finish()
         finished = perf_counter()
-        gpu_ms = {f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in queries.items()}
-        if rotating:
-            # GL elapsed queries cannot nest. Keep the aggregate for existing benchmarks.
-            gpu_ms["opaque_gpu_ms"] = sum(
-                gpu_ms.get(key, 0.) for key in ("probes_gpu_ms", "camera_depth_gpu_ms", "camera_colour_gpu_ms")
-            )
+        gpu_ms = timers.results() if rotating else {}
         metrics = {
             "eye_m": world.eye.tolist(),
             "support": world.support,

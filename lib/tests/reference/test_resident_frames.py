@@ -8,6 +8,34 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_frame_timers_reuse_queries_but_exclude_skipped_passes(self):
+        from outshine.rendering.glsl import _FrameTimers
+
+        ctx = Mock()
+        ctx.query.side_effect = lambda **kwargs: SimpleNamespace(elapsed=0)
+        timers = _FrameTimers(ctx)
+        measure = timers.begin()
+        wide = measure("probe_wide")
+        wide.elapsed = 4_000_000
+        measure("probe_rear").elapsed = 3_000_000
+        measure("camera_depth").elapsed = 1_000_000
+        measure("camera_colour").elapsed = 9_000_000
+        measure("diffuse_first").elapsed = 2_000_000
+        measure("diffuse_second").elapsed = 1_000_000
+        first = timers.results()
+        self.assertEqual(first["probes_gpu_ms"], 7)
+        self.assertEqual(first["opaque_gpu_ms"], 17)
+        self.assertEqual(first["diffuse_gpu_ms"], 3)
+
+        measure = timers.begin()
+        self.assertIs(measure("probe_wide"), wide)
+        wide.elapsed = 5_000_000
+        second = timers.results()
+        self.assertEqual(second["probes_gpu_ms"], 5)
+        self.assertNotIn("probe_rear_gpu_ms", second)
+        self.assertNotIn("diffuse_gpu_ms", second)
+        self.assertEqual(ctx.query.call_count, 6)
+
     def test_diffuse_probes_keep_camera_emission_normal_and_wide_albedo(self):
         from outshine.rendering import glsl
 
