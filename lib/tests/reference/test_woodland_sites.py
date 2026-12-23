@@ -384,6 +384,22 @@ class WoodlandSitesTest(unittest.TestCase):
         expected = shapely.STRtree(shapely.points(xy)).query(offsets, predicate="intersects")[1]
         np.testing.assert_array_equal(np.sort(_pavement_hits(pavement, xy)), np.sort(expected))
 
+    def test_stem_setback_resolves_single_chord_at_shallow_turn(self):
+        # Just below the transition from one chord to two, a radial
+        # distance of .998 times the setback can already clear the join.
+        angle = 1.49 * np.pi / 32
+        path = shapely.LineString([(-20, 0), (0, 0), (20 * np.cos(angle), 20 * np.sin(angle))])
+        features = [("transportation", path, {"class": "path", "width": 1, "brunnel": "bridge"})]
+        clear = woodland_stem_filter(shapely.box(-50, -50, 50, 50), features)
+        normal = np.array([np.sin(angle / 2), -np.cos(angle / 2)])
+        xy = normal * 1.4 * np.array([.996, .9971, .998, 1.001])[:, None]
+        expected = ~shapely.intersects_xy(path.buffer(1.4, quad_segs=16), *xy.T)
+        np.testing.assert_array_equal(expected, [False, False, True, True])
+        np.testing.assert_array_equal(clear(xy), expected)
+        with patch("outshine.vegetation.woodland_placement.shapely.buffer") as offset:
+            np.testing.assert_array_equal(clear(xy[[0, 3]]), [False, True])
+            offset.assert_not_called()
+
     def test_dense_stems_keep_round_chords_and_flat_pavement_ends(self):
         woods = shapely.box(-100, -100, 100, 100)
         hairpin = shapely.LineString([(-40, 0), (0, 0), (-38, 1), (-12, 5)])
