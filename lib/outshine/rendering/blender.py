@@ -1503,7 +1503,14 @@ def wet_pavement_material(name, response):
     roughness = shader.inputs["Roughness"]
     blend = tree.nodes.new("ShaderNodeMix")
     blend.data_type = "FLOAT"
-    blend.inputs[0].default_value = coverage
+    if deposit := tree.nodes.get(WALK_DEPOSIT_NODE):
+        soil = deposit.outputs[0]
+        gain = math_node(tree, "MULTIPLY_ADD", soil, 1 - albedo, albedo)
+        tree.links.new(gain, multiply.inputs["Scale"])
+        wet = math_node(tree, "MULTIPLY_ADD", soil, -coverage, coverage)
+        tree.links.new(wet, blend.inputs[0])
+    else:
+        blend.inputs[0].default_value = coverage
     if roughness.is_linked:
         tree.links.new(roughness.links[0].from_socket, blend.inputs[2])
     else:

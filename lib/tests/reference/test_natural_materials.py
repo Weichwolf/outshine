@@ -2460,6 +2460,25 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(roughness[pores].mean(), roughness[paste].mean())
         self.assertLess(abs(height).max(), 0.003)
 
+    def test_exposed_walk_aggregate_keeps_coherent_faces_after_filtering(self):
+        detail = SURFACE_DETAIL["sidewalk"]
+        tone, roughness, relief, _ = ground_detail(detail).transpose(2, 0, 1)
+        chips = (relief - 0.5) * detail_scale(detail)[2] > 0.0008
+        # Adjacent high samples share a mineral face more often than two
+        # arbitrary samples. Check both directions including the tile seam.
+        for axis in (0, 1):
+            neighbours = chips & np.roll(chips, 1, axis)
+            difference = np.abs(tone - np.roll(tone, 1, axis))
+            self.assertGreater(neighbours.mean(), 0.4 * chips.mean())
+            self.assertLess(difference[neighbours].mean(), tone[chips].std() / 8)
+        # Two-by-two filtering still separates polished faces from paste.
+        def filtered(channel):
+            return channel.reshape(len(channel) // 2, 2, -1, 2).mean(axis=(1, 3))
+
+        coverage = filtered(chips)
+        finish = filtered(roughness)
+        self.assertLess(finish[coverage >= 0.75].mean(), finish[coverage == 0].mean() - 0.06)
+
     def test_concrete_role_controls_finish_with_the_same_texture(self):
         sill, wall = "window sill", "retaining wall"
         detail = SURFACE_DETAIL[sill]

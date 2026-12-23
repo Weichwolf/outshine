@@ -1471,21 +1471,21 @@ def _bake_detail(name):
         height = -0.0010 * pits + 0.00030 * grain
         macro = 0.5 + 0.21 * np.tanh(0.74 * patches + 0.50 * noise(rng, 29))
     elif name == "sidewalk concrete":
-        paste = np.tanh(0.51 * patches + 0.49 * noise(rng, (31, 19)))
-        # Abrasion removes cement paste in patches. Dark and light grains
-        # stand proud of the matrix, while open pores retain darker fines.
-        exposure = np.clip(0.57 - 0.23 * paste + 0.21 * noise(rng, 5), 0, 1)
-        mineral = 0.74 * grain + 0.46 * noise(rng, 2.6) + 0.16 * fine
-        chips = exposure * np.clip((np.abs(mineral) - 0.66) * 1.65, 0, 1)
-        pores = np.clip(-fine - 1.17, 0, 1.2) * (1 - chips)
-        tint = 0.96 + 0.14 * paste + np.where(mineral > 0, 0.45, -0.48) * chips
-        tint += 0.036 * fine - 0.32 * pores
+        # Abrasion reveals individual aggregate faces in the cement paste.
+        # Use the same exposure for reflectance, polish and relief.
+        paste = np.tanh(0.62 * patches + 0.45 * noise(rng, (31, 19)))
+        exposure = np.clip(0.64 - 0.32 * paste + 0.25 * noise(rng, 5), 0, 1)
+        chips, mineral, rise, _, _, _ = angular_chips(rng, 96, rounded=True)
+        exposed = chips * exposure
+        pores = np.clip(-fine - 1.22 + 0.24 * grain, 0, 1.3) * (1 - exposed)
+        matrix = 0.96 + 0.15 * paste + 0.055 * grain + 0.045 * fine
+        tint = matrix + exposed * (0.27 + 1.23 * mineral - matrix) - 0.38 * pores
         roughness = (
             MINERAL_FINISHES[name].reference_roughness
-            + 0.036 * paste + 0.07 * pores - 0.095 * chips
+            + 0.044 * paste + 0.10 * pores - 0.13 * exposed
         )
-        height = 0.00145 * chips - 0.0012 * pores + 0.00023 * fine
-        macro = 0.48 + 0.25 * np.tanh(0.77 * noise(rng, 27) + 0.23 * patches)
+        height = (0.00065 + 0.00105 * rise) * exposed - 0.0015 * pores + 0.00021 * fine
+        macro = 0.5 + 0.32 * np.tanh(0.69 * noise(rng, 27) + 0.42 * patches + 0.22 * grain)
     elif name == "rail ballast":
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == SCREE_DETAIL:

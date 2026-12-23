@@ -661,6 +661,7 @@ void main(){
     n = waveNormal(n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
   }
   float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
+  float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -823,7 +824,11 @@ void main(){
         }
         float weight = pow(smoothstep(0.,1.,blendWeight),falloff);
         // Low cover needs soil and must remain inside the fitted verge.
-        if (walkDustFalloff.w > 0.) shoulder = min(shoulder, weight);
+        if (walkDustFalloff.w > 0.) {
+          shoulder = min(shoulder, weight);
+          // Deposited soil hides the wet pavement along with its dry finish.
+          moisture = 1. - weight;
+        }
         vec3 regional = regionalField * overlayRegionalVariation;
         vec3 albedo = overlayColour * overlay.r * (overlayResponse.x + overlayResponse.y * broad) *
                       mix(vec3(1.),overlayTint,overlay.a) * (1. + regional.x) *
@@ -943,7 +948,6 @@ void main(){
     if (hasSwashFilm)
       swash = weights.a * (1. - (hasSwashFoam ? weights.g : 0.));
   }
-  float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
   material.rgb *= mix(1.,surfaceMoisture.x,moisture);
   material.a = mix(material.a,surfaceMoisture.z,surfaceMoisture.y*moisture);
   if (snowCover > 0.) {
