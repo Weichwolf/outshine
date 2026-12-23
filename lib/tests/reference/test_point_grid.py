@@ -35,6 +35,17 @@ class PointGridTest(unittest.TestCase):
         np.testing.assert_array_equal(np.sort(rows * len(xy) + hits), np.flatnonzero(expected))
         self.assertEqual(PointGrid(xy[:0], target_cells=65536).side, 0)
 
+    def test_large_grid_keeps_input_order_in_repeated_cells_and_empty_columns(self):
+        xy = np.random.default_rng(3).integers(-20, 21, size=(65537, 2)).astype(float)
+        grid = PointGrid(xy[::-1])
+        i, j = grid.cell(xy[::-1])
+        keys = i * grid.side + j
+        np.testing.assert_array_equal(grid.order, keys.argsort(kind="stable"))
+        np.testing.assert_array_equal(np.diff(grid.offsets), np.bincount(keys, minlength=grid.side**2))
+        rows, hits = grid.pairs(np.array([[-20., -20.]]), np.array([[20., 20.]]))
+        np.testing.assert_array_equal(rows, 0)
+        np.testing.assert_array_equal(hits, grid.order)
+
     def test_strided_points_keep_cell_order_and_exact_window_contacts(self):
         xyz = np.zeros((4096, 3))
         xyz[:, 0] = np.arange(len(xyz)) % 65 - 32
