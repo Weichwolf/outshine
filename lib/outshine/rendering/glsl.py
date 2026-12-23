@@ -834,9 +834,9 @@ def skylight_capture(volume, eye, anchor):
 
 
 def sky_layout(padded):
-    """Fit all 32 padded captures in the unused 4096 by 3328 atlas corner."""
+    """Pack 32 captures beside the local and near sunlight tiles."""
     if padded:
-        return 7, 5, SKYLIGHT_TILE + 64
+        return 7, 5, SKYLIGHT_TILE * 5 // 4
     return *SKYLIGHT_ATLAS_TILES, SKYLIGHT_TILE
 
 
@@ -1171,7 +1171,8 @@ def shadow_atlas_layout(*, resident=False):
     side = REGIONAL_SHADOW_RESOLUTION
     local = LOCAL_SHADOW_RESOLUTION
     near = NEAR_SHADOW_RESOLUTION
-    sky_width, sky_height = (n * SKYLIGHT_TILE for n in SKYLIGHT_ATLAS_TILES)
+    columns, rows, tile = sky_layout(resident)
+    sky_width, sky_height = columns * tile, rows * tile
 
     def padded(size, span, offset, count=SHADOW_CELLS):
         if not resident:

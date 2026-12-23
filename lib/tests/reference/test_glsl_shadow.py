@@ -1362,7 +1362,8 @@ void main() {
                     np.testing.assert_allclose(tile[:2] + matrix[:2, 3] * (side / 2), offset)
                     np.testing.assert_array_equal(matrix[2], maps.projections[i][2])
             initial = maps.projections.copy()
-            other = anchor + [40 * span[0] / side, 0, 0]
+            self.assertEqual(maps.move_window(anchor + [56 * span[0] / side, 0, 0]), ())
+            other = anchor + [80 * span[0] / side, 0, 0]
             changed = maps.move_window(other)
             self.assertGreater(len(changed), 0)
             self.assertLess(len(changed), len(initial))
@@ -1528,6 +1529,10 @@ void main() {
         for resident in (False, True):
             (width, height), sky_y, tiles = glsl.shadow_atlas_layout(resident=resident)
             columns, rows, side = glsl.sky_layout(resident)
+            if resident:
+                # The sunlight tiles alone determine the resident allocation.
+                self.assertEqual(width, tiles["regionalShadowTile"][2] + tiles["midShadowTile"][2])
+                self.assertEqual(height, tiles["midShadowTile"][2] + tiles["nearShadowTile"][2])
             self.assertGreaterEqual(columns * rows, np.prod(glsl.SKYLIGHT_ATLAS_TILES))
             sky_w, sky_h = columns * side, rows * side
             bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
