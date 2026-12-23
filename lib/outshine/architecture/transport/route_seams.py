@@ -140,8 +140,12 @@ def match_seams(fragments, *, directed=False):
     buffered_segments = defaultdict(lambda: ([], []))
     boundary = {}
     for path, fragment in enumerate(fragments):
+        # Tile width is a power of two. Interior ends cannot match a seam.
+        mask = (WORLD_CELLS >> fragment.tile[0]) - 1
         for index in (0, -1):
             vertex = fragment.vertices[index]
+            if vertex.point[0] & mask and vertex.point[1] & mask:
+                continue
             for seam, side, peer in _tile_sides(fragment.tile, vertex.point):
                 inward = fragment.vertices[1 if index == 0 else -2].point
                 if inward[seam[0]] == vertex.point[seam[0]]:

@@ -32,7 +32,7 @@ from .route_records import (
     RoutePath,
 )
 from .route_seams import match_seams
-from .route_tiles import WORLD_CELLS, ordered_fragments
+from .route_tiles import WORLD_CELLS, RouteTile, ordered_fragments
 
 ROADS = {
     "motorway",
@@ -280,12 +280,21 @@ def route_graph(tiles, *, bounds=None):
     attributes_for = cache(_attributes)
     paths = []
     for index, fragment in enumerate(fragments):
+        # A tile retains its fragments for this snapshot. Only matched ends
+        # depend on the neighbouring tiles selected by the current window.
+        tile = tiles[fragment.tile]
+        reuse = isinstance(tile, RouteTile) and (index, 0) not in seams and (index, -1) not in seams
+        if reuse and (path := tile.unmatched_paths.get(id(fragment))) is not None:
+            paths.append(path)
+            continue
         attributes = attributes_for(fragment.tags)
         nodes = tuple(
             _node(fragments, index, vertex, attributes.domain, seams)
             for vertex in range(len(fragment.vertices))
         )
         paths.append(RoutePath((fragment.tile, fragment.feature), attributes, nodes))
+        if reuse:
+            tile.unmatched_paths[id(fragment)] = paths[-1]
     frontiers = tuple(
         RouteFrontier(paths[path].source, paths[path].nodes[index], peers)
         for (path, index), peers in sorted(unresolved.items())

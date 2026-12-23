@@ -88,6 +88,7 @@ class RouteGraphTest(unittest.TestCase):
             decode.assert_called_once()
         self.assertEqual(context, route_graph({WEST: data}))
         self.assertEqual(len(context.paths), 2)
+        self.assertIs(context.paths[0], local.paths[0])
 
     def test_exterior_runs_keep_both_cuts_and_an_outside_to_outside_crossing(self):
         points = [(3, 3), (-2, 3), (-3, 18), (20, 18), (20, 8), (-2, 8), (3, 12)]
@@ -126,6 +127,20 @@ class RouteGraphTest(unittest.TestCase):
         for a, b in zip(first, ordered_fragments(tiles, bounds), strict=True):
             self.assertIs(a, b)
         self.assertEqual(route_graph({west: tiles[west]}), route_graph({west: raw[west]}))
+
+    def test_cached_cut_is_replaced_only_while_peer_is_present(self):
+        west = layer(way(41, [(4032, 1075), (4119, 1000)], RAIL), extent=4096)
+        east = layer(way(42, [(-31, 1045), (23, 1000)], RAIL), extent=4096)
+        tile = RouteTile(WEST, west)
+        alone = route_graph({WEST: tile})
+        self.assertIsNotNone(alone.paths[0].nodes[-1].cut)
+        joined = route_graph({WEST: tile, EAST: RouteTile(EAST, east)})
+        self.assertEqual(joined, route_graph({WEST: west, EAST: east}))
+        self.assertEqual(joined.seam_pairs, ((0, 1),))
+        self.assertIsNot(joined.paths[0], alone.paths[0])
+        again = route_graph({WEST: tile})
+        self.assertIs(again.paths[0], alone.paths[0])
+        self.assertEqual(again, route_graph({WEST: west}))
 
     def test_oblique_rail_seam_keeps_a_common_anchor_across_way_ids(self):
         west = way(41, [(4032, 1075), (4119, 1000)], RAIL)
