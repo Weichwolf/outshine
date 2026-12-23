@@ -1,12 +1,15 @@
 import json
 import unittest
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from lib.experiments.render import measure_frames
 from lib.experiments.render.measure_frames import compare, derived_bytes
 
 
@@ -43,6 +46,41 @@ class FrameMeasurement(unittest.TestCase):
             self.assertEqual(derived_bytes(root), {"meshes": 5})
             (layer / "a").unlink()
             self.assertEqual(derived_bytes(root), {"meshes": 2})
+
+    def test_repeated_walks_keep_one_slow_frame_even_when_the_median_passes(self):
+        from outshine.sources.tiles import tile_cache_path
+
+        caches = []
+
+        def export(command, check):
+            reference, cache, output = command[-3:]
+            caches.append(cache)
+            output.write_bytes(reference.read_bytes())
+
+        times = [58., 25., 24., 60., 24., 26., 56., 23., 25.]
+        ticks = [t for elapsed in times for t in (0., elapsed)]
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as log:
+            root = Path(directory)
+            tile = tile_cache_path("vector", "tile", root)
+            tile.parent.mkdir()
+            tile.touch()
+            first, step = root / "first.png", root / "step.png"
+            first.write_bytes(frame().getvalue())
+            step.write_bytes(frame(heading=1).getvalue())
+            with (
+                patch.object(measure_frames, "BUILD", root),
+                patch.object(measure_frames, "OUTPUT", root),
+                patch.object(measure_frames.subprocess, "run", export),
+                patch.object(measure_frames, "perf_counter", side_effect=ticks),
+            ):
+                self.assertFalse(measure_frames.measure(first, step, root, runs=3))
+        self.assertEqual(len(set(caches)), 3)
+        self.assertEqual(caches, [root for root in caches[::3] for _ in range(3)])
+        report = json.loads(log.getvalue().splitlines()[-1])
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["min_median_max_s"], {
+            "fresh": [56., 58., 60.], "step": [23., 24., 25.], "return": [24., 25., 26.],
+        })
 
     def test_each_frame_must_finish_strictly_before_limit(self):
         self.assertTrue(compare(frame(), frame(), 59.999)["under_limit"])
