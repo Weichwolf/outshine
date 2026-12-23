@@ -8,6 +8,7 @@ import shapely
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.cut_nodes import (
     CutRings,
+    _contacts,
     _crossings,
     _grid_edges,
     _pixels,
@@ -18,6 +19,26 @@ from outshine.geometry.cut_nodes import (
 
 
 class CutNodesTest(unittest.TestCase):
+    def test_snap_verification_preserves_pair_order_and_half_open_corners(self):
+        a = np.array([[-2., -2.], [-2., 1.], [-2., -1.], [-2., .500001]])
+        b = np.array([[2., 2.], [1., -2.], [1., 2.], [2., .500001]])
+        order = np.array([2, 1, 0, 3])
+        rows = np.zeros(4, dtype=int)
+
+        def query(indices):
+            if indices.ndim == 1:
+                # No intervening cuts at the two corner contacts.
+                return rows[:0], rows[:0]
+            return rows, order
+
+        def search(*args, **kwargs):
+            return rows, order, order != 0
+
+        for backend in (None, search, lambda *args, **kwargs: None):
+            edges, points = _contacts(query, a, b, np.zeros((1, 2)), rows + 1, rows + 2, 1., backend)
+            np.testing.assert_array_equal(edges, [1, 0])
+            np.testing.assert_array_equal(points, [0, 0])
+
     def test_negative_half_grid_and_shallow_crossings_keep_robust_intersection(self):
         # Two half-grid ties, a very shallow crossing and a regular pair.
         a = np.array([[-2., 0.], [-1.5, -1.], [1., 0.], [1.5, -1.],

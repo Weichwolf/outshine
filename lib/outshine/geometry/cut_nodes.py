@@ -173,17 +173,35 @@ def _resolve_corners(query, a, b, edges, pixels, scale):
     ]
 
 
-def _contacts(query, a, b, pixels, start, end, scale):
+def _contacts(query, a, b, pixels, start, end, scale, search):
+    if search is not None:
+        pairs = search(pixels, start, end, snap_scale=scale)
+        if pairs is not None:
+            point, edge, pending = pairs
+            if not pending.any():
+                return edge, point
+            checked = _contact_hits(query, a, b, pixels, edge[pending], point[pending], scale)
+            if checked is None:
+                return None
+            keep = ~pending
+            keep[pending] = checked
+            return edge[keep], point[keep]
+
     # Round the query envelope outward. Test each original segment against
     # the square in grid coordinates before routing it through the centre.
     # The index tests only envelopes, so two opposite corners suffice.
     boxes = np.column_stack((pixels - 0.50001, pixels + 0.50001)) / scale
-    pairs = query(boxes, start, end)
+    pairs = query(boxes)
     if pairs is None:
         return None
     point, edge = pairs
     interior = (point != start[edge]) & (point != end[edge])
     edge, point = edge[interior], point[interior]
+    hit = _contact_hits(query, a, b, pixels, edge, point, scale)
+    return None if hit is None else (edge[hit], point[hit])
+
+
+def _contact_hits(query, a, b, pixels, edge, point, scale):
     px, py = pixels[:, 0][point], pixels[:, 1][point]
     x, y = a[:, 0][edge] * scale - px, a[:, 1][edge] * scale - py
     u, v = b[:, 0][edge] * scale - px, b[:, 1][edge] * scale - py
@@ -204,7 +222,7 @@ def _contacts(query, a, b, pixels, start, end, scale):
         if resolved is None:
             return None
         hit[ties] = resolved
-    return edge[hit], point[hit]
+    return hit
 
 
 def _split_order(edge, along):
@@ -374,9 +392,9 @@ def cut_nodes(rings, edges, grid):
     def tree():
         return shapely.STRtree(shapely.linestrings(np.stack((a, b), axis=1)))
 
-    def query(rows, *ends):
-        if search is not None and len(rows):
-            pairs = search(segments[rows] if rows.ndim == 1 else rows, *ends)
+    def query(rows):
+        if search is not None and rows.ndim == 1 and len(rows):
+            pairs = search(segments[rows])
             if pairs is not None:
                 return pairs
         index = tree()
@@ -389,7 +407,7 @@ def cut_nodes(rings, edges, grid):
             return None
         pixels, vertex, nodes = _pixels(xy, crossings, scale)
         start, end = vertex[rows], vertex[rows + 1]
-        hits = _contacts(query, a, b, pixels, start, end, scale)
+        hits = _contacts(query, a, b, pixels, start, end, scale, search)
         if hits is None:
             return None
         return _paths(pixels / scale, nodes, owner[rows], start, end, b - a, *hits)
