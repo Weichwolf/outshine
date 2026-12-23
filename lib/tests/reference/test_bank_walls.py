@@ -20,6 +20,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.water.shore_grade import (
+    CONTACT_TOLERANCE_M,
     SHORE_REACH_M,
     ShoreGrade,
     _revetment_segments,
@@ -37,6 +38,32 @@ class BankWallTests(TestCase):
     def setUp(self):
         self.source = SimpleNamespace(lon=0., lat=0., metres=metres_at(0.), datum=0.)
         self.water = shapely.box(-40, -40, 0, 40)
+
+    def test_binned_midpoints_match_all_contacts_at_tolerance_and_bends(self):
+        contacts = (
+            shapely.LineString([(-4, 0), (0, 0), (0, 0), (2, 2)]),
+            shapely.LineString([(-2, 0), (0, 0)]),
+        )
+        shore = ShoreGrade((), contacts, None)
+        limit = CONTACT_TOLERANCE_M
+        xy = np.tile([
+            [-1., limit], [-1., np.nextafter(limit, np.inf)], [-1., np.nextafter(limit, 0.)],
+            [0., 0.], [1., 1.], [1., -1.], [-100., 0.], [100., 0.],
+        ], (150, 1))
+        rows, segments = shore._contact_pairs(xy)
+        index, _ = shore.coast_segments
+        expected = index.query(shapely.points(xy), predicate="dwithin", distance=limit)
+        np.testing.assert_array_equal(
+            np.sort(rows * len(index) + segments), np.sort(expected[0] * len(index) + expected[1])
+        )
+
+    def test_dense_and_long_bank_bounds_fall_back_without_losing_shared_contacts(self):
+        xy = np.zeros((1024, 2))
+        for count, length in ((12, 1.), (3, 1000.)):
+            shore = ShoreGrade((), (shapely.LineString([(0, 0), (length, length)]),) * count, None)
+            self.assertIsNone(shore._contact_pairs(xy))
+            rows, segments = shore._bank_segments(xy)
+            np.testing.assert_array_equal(np.sort(rows * count + segments), np.arange(count * len(xy)))
 
     def test_bank_edges_keep_shared_rims_across_segments_in_patch_order(self):
         contacts = (
