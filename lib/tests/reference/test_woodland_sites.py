@@ -279,6 +279,18 @@ class WoodlandSitesTest(unittest.TestCase):
             strips.assert_not_called()
         np.testing.assert_array_equal(keep, [False, True, False, True])
 
+    def test_short_final_bend_keeps_stem_beyond_flat_cap(self):
+        woods = shapely.box(-50, -50, 50, 50)
+        road = shapely.LineString([(-12.1, 4), (9, 1.5), (13, 9.6)])
+        features = [("transportation", road, {"class": "path", "width": 20.3})]
+        # The stem projects onto the long segment. Its nominal lateral
+        # margin extends beyond the end of the short, wide approach.
+        xy = np.array([[9.3, 12.2], [9.3, 12.]])
+        pavement = route_strips(road, 20.3).buffer(.6, quad_segs=2)
+        expected = ~shapely.intersects_xy(pavement, *xy.T)
+        np.testing.assert_array_equal(expected, [True, False])
+        np.testing.assert_array_equal(woodland_stem_filter(woods, features)(xy), expected)
+
     def test_closed_walk_with_overlapping_returns_keeps_offset_geometry(self):
         woods = shapely.box(-100, -100, 100, 100)
         walk = shapely.LineString([
