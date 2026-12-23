@@ -347,6 +347,10 @@ Single-image exports skip this preparation.
 Single-image GLSL exports print `host_stages` in the render log. Each interval
 reports elapsed seconds and CPU seconds on the calling thread. The intervals
 run from context setup through image metadata, with no extra GPU waits.
+The `surface_meshes` interval ends when the complete draw queue and crown
+sites are ready. `surface_upload` covers packing and submitting those meshes,
+releasing consumed arrays as it goes. Sum the two intervals to compare with
+older logs reporting `surface_meshes_and_upload`.
 Asynchronous work can finish in a later interval. Use the enclosing process
 timer in `measure_frames` for the complete startup and export budget.
 After each timed export, `derived_bytes` reports total file sizes by cache
