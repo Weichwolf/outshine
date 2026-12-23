@@ -8,6 +8,25 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_rear_probe_limits_travel_and_requires_matching_view_and_support(self):
+        from outshine.rendering.glsl import _RearProbe
+
+        origin = np.array([0., 0., 1.6])
+        eye = origin + [.04, 0., 0.]
+        projection = np.eye(4)
+        probe = _RearProbe(eye, projection, "path", ())
+        step = eye + [.06, .02, .01]
+        moved = projection.copy()
+        moved[:3, 3] = -step
+        # The flag is serialized in frame metrics.
+        self.assertIs(probe.matches(step, moved, "path", origin), True)
+        self.assertTrue(probe.matches(eye, projection, "path", origin))
+        self.assertFalse(probe.matches(origin, projection, "path", origin))
+        self.assertFalse(probe.matches(step, moved, "bridge", origin))
+        self.assertFalse(probe.matches(step + [0., 0., .05], moved, "path", origin))
+        moved[0, 0] *= -1
+        self.assertFalse(probe.matches(step, moved, "path", origin))
+
     def test_cover_upload_preserves_strided_views_and_shares_contiguous_storage(self):
         from outshine.rendering.glsl import cover_texture
 

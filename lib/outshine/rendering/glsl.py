@@ -2813,6 +2813,25 @@ def reverse_projection(matrix, eye):
     return rear
 
 
+@dataclass(frozen=True, slots=True)
+class _RearProbe:
+    """One previous frame of light returning from behind the camera."""
+
+    eye: np.ndarray
+    projection: np.ndarray
+    support: str | None
+    fields: tuple
+
+    def matches(self, eye, projection, support, origin):
+        if support != self.support or not np.array_equal(projection[:, :3], self.projection[:, :3]):
+            return False
+        # Keep the starting view reproducible on return. At the resident
+        # probe's 270 rows, 8 cm spans one central texel at 5.4 m.
+        return np.array_equal(eye, self.eye) or (
+            not np.array_equal(eye, origin) and float(np.linalg.norm(eye - self.eye)) <= .08
+        )
+
+
 def _view_depth(ctx, size, readable):
     if not readable:
         return ctx.depth_renderbuffer(size)
@@ -3811,9 +3830,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
     prepare_turn = rotating
+    rear_probe = None
 
     def draw_frame(look, *, offset_east_north_m=None):
-        nonlocal sky_maps, prepare_turn
+        nonlocal sky_maps, prepare_turn, rear_probe
+        # Consume history even when the new frame has no rear pass. Only
+        # a fresh capture can seed the following frame.
+        previous_rear, rear_probe = rear_probe, None
         start = perf_counter()
         cpu_start = thread_time()
         before = len(textures)
@@ -3954,13 +3977,24 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             )
 
         surroundings = rear = ()
+        reuse_rear = False
         floor_probe = None
         if capture_wide:
             with measure("probes"):
                 extent = tuple(side // 4 for side in target.size)
                 surroundings = buffers.surroundings("wide", extent, wide, draw_opaque)
                 if rear_view is not None:
-                    rear = buffers.surroundings("rear", extent, rear_view, draw_opaque)
+                    eligible = rotating and not portal_weight and not world.spotlights
+                    reuse_rear = (
+                        eligible and previous_rear is not None and reuse_sky and not direct_tiles.updated
+                        and previous_rear.matches(world.eye, rear_view, world.support, origin_eye)
+                    )
+                    if reuse_rear:
+                        rear = previous_rear.fields
+                    else:
+                        rear = buffers.surroundings("rear", extent, rear_view, draw_opaque)
+                        if eligible:
+                            rear_probe = _RearProbe(world.eye.copy(), rear_view, world.support, rear)
                 floor_probe = capture_portal(
                     buffers, world, right * scale, up * scale, surroundings, draw_opaque, portal_weight
                 )
@@ -4041,6 +4075,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "batches": len(draws),
             "skylight_visibility": volume is not None,
             "skylight_reused": reuse_sky,
+            "rear_probe_reused": reuse_rear,
             "place": place["id"],
             "weather": world.weather,
             **({"snowflake_quads": snowflakes} if snowflakes else {}),
