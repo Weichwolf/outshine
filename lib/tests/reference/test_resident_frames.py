@@ -93,9 +93,10 @@ class ResidentFramesTest(unittest.TestCase):
         coarse = glsl.upload(ctx, None, "foliage", vertices, [(0, 1, 2)], [(0, 0, 0, 0, 1)])
         bark = glsl.upload(ctx, None, "oak bark", vertices, [(0, 1, 2)], sites)
         stem = glsl.upload(ctx, None, "oak bark", vertices, [(0, 1, 2)] * 2, sites)
+        faces = np.array([[0, 1, 2]])
         families = {
-            (0, "foliage"): [(128, coarse, vertices), (16, fine, vertices / 2)],
-            (0, "oak bark"): [(16, stem, vertices), (128, bark, vertices)],
+            (0, "foliage"): [(128, coarse, vertices, faces), (16, fine, vertices / 2, faces)],
+            (0, "oak bark"): [(16, stem, vertices, faces), (128, bark, vertices, faces)],
         }
         with ExitStack() as resources:
             probes = glsl._probe_tree_meshes(ctx, None, resources, families)
@@ -114,6 +115,30 @@ class ResidentFramesTest(unittest.TestCase):
         probe.vao.release.assert_called_once()
         coarse.points.release.assert_not_called()
         fine.instances.release.assert_not_called()
+
+    def test_probe_stem_shares_one_short_index_buffer_across_placements(self):
+        from outshine.rendering import glsl
+        from outshine.vegetation.axis_surface import axis_mesh
+
+        ctx = Mock()
+        ctx.buffer.side_effect = lambda data: Mock(size=data.nbytes)
+        ctx.vertex_array.side_effect = lambda *args: Mock()
+        sites = [(0., 0., 0., 0., 1.), (2., 0., 0., 0., 1.)]
+        stem = axis_mesh(10., .1, .15, .01, 24, 12)
+        v, f = stem["vertices"], stem["faces"]
+        batches = [glsl.upload(ctx, None, "oak bark", v, f, sites) for _ in range(2)]
+        family = [(step, batch, v, f) for step, batch in zip((16, 128), batches, strict=True)]
+        with ExitStack() as resources:
+            probes = glsl._probe_tree_meshes(ctx, None, resources, {0: family})
+            first, second = (probes[id(batch)] for batch in batches)
+            self.assertIs(first.indices, second.indices)
+            self.assertLess(first.indices.size, batches[1].indices.size)
+            self.assertIs(second.bounds, batches[1].bounds)
+            self.assertIs(first.points, batches[1].points)
+            self.assertIs(first.instances, batches[0].instances)
+        first.indices.release.assert_called_once()
+        for batch in batches:
+            batch.indices.release.assert_not_called()
 
     def test_walk_benchmark_reaches_endpoint_then_returns_without_drift(self):
         from experiments.render import measure_turn

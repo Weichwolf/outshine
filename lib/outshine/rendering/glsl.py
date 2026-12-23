@@ -237,6 +237,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.vegetation.woodland_stem import probe_stem_faces
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.coastal_surf import FOAM_UNDERSIDE
 from outshine.water.optics import (
@@ -1000,17 +1001,26 @@ def _probe_tree_meshes(ctx, prog, resources, families):
     """Borrow coarser resident foliage and scaffold buffers at the same placements."""
     probes = {}
     for family in families.values():
-        _, coarse, vertices = max(family, key=lambda item: item[0])
-        for _, batch, _ in family:
-            if batch.indices.size <= coarse.indices.size:
+        _, coarse, vertices, faces = max(family, key=lambda item: item[0])
+        indices = coarse.indices
+        if coarse.name.endswith(" bark"):
+            reduced = probe_stem_faces(vertices, faces)
+            if len(reduced) < len(faces):
+                indices = ctx.buffer(np.ascontiguousarray(reduced, dtype="i4"))
+                resources.callback(indices.release)
+        for _, batch, _, _ in family:
+            if batch.indices.size <= indices.size:
                 continue
-            vao = surface_vao(ctx, prog, coarse.points, coarse.indices, batch.instances, coarse.attributes)
+            vao = surface_vao(ctx, prog, coarse.points, indices, batch.instances, coarse.attributes)
             resources.callback(vao.release)
+            if batch is coarse:
+                probes[id(batch)] = replace(batch, vao=vao, indices=indices)
+                continue
             bounds = world_caster_bounds(np.asarray(vertices, dtype="f4"), batch.placements)
             centres, axes = bounds
             spheres = np.column_stack((centres, np.linalg.norm(axes, axis=(1, 2))))
             probes[id(batch)] = replace(
-                coarse, vao=vao, placements=batch.placements, instances=batch.instances,
+                coarse, vao=vao, indices=indices, placements=batch.placements, instances=batch.instances,
                 bounds=bounds, spheres=spheres, fixed_box=None, sky_bounds=None,
             )
     return probes
@@ -3457,20 +3467,23 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
             if batch is not None and family is not None and (name == "foliage" or name.endswith(" bark")):
-                probe_families.setdefault((family, name), []).append((group, batch, vertices))
+                stem = faces if name.endswith(" bark") else None
+                probe_families.setdefault((family, name), []).append((group, batch, vertices, stem))
     templates.clear()
-    probe_trees = _probe_tree_meshes(ctx, prog, resources, probe_families)
-    probe_families.clear()
     crown_sites = world.rendered_crown_sites
     for _, meshes, plants in chain(
         crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
         world.aquatic.aquatic_plants(), world.paramo_tufts,
     ):
         blends = getattr(meshes, "surface_blends", {})
-        draws.extend(
-            upload(ctx, prog, n, v, f, plants, ground_blend=blends.get(n))
-            for n, (v, f) in meshes.items()
-        )
+        for name, (vertices, faces) in meshes.items():
+            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
+            draws.append(batch)
+            if rotating and batch is not None and name.endswith(" bark"):
+                # Regional stems retain their own crown and scaffold.
+                probe_families[object(), name] = [(0, batch, vertices, faces)]
+    probe_trees = _probe_tree_meshes(ctx, prog, resources, probe_families)
+    probe_families.clear()
     finish_stage("woody_and_aquatic_plants_and_upload")
     pending = {id(draws[i]): patch for i, patch in deferred_floor.items()}
     deferred_floor.clear()
@@ -3802,7 +3815,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for texture in (atlas, brdf, source, water_environment):
             texture.release()
 
-    mesh_bytes = sum(
+    original_indices = {id(batch.indices) for batch in draws} if probe_trees else set()
+    probe_indices = {
+        id(batch.indices): batch.indices.size for batch in probe_trees.values()
+        if id(batch.indices) not in original_indices
+    }
+    mesh_bytes = sum(probe_indices.values()) + sum(
         batch.instances.size + sum(buffer.size for buffer in batch.vertex_buffers)
         + (0 if batch.borrowed_geometry else batch.points.size + batch.indices.size)
         for batch in chain(draws, skylight_foliage.values())
@@ -3858,7 +3876,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             receivers = [batch for batch in colour_draws if batch.name in WATER_MATERIALS]
             if receivers and all(batch.fixed_box is not None for batch in receivers):
                 water_receivers = _SceneBatches(receivers)
-    # Only low-resolution diffuse captures borrow coarser tree meshes.
+    # Only low-resolution diffuse captures use reduced tree meshes.
     # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
     light_meshes = skylight_foliage | probe_trees
