@@ -6,6 +6,8 @@ layout(std430, binding = 0) readonly buffer Points { dvec2 xy[]; };
 layout(std430, binding = 1) readonly buffer Offsets { int begin[]; };
 layout(std430, binding = 2) writeonly buffer Result { int corners[]; };
 
+const int MAX_CORNERS = 16;
+
 double det(dvec2 a, dvec2 b) { return a.x * b.y - a.y * b.x; }
 
 void main() {
@@ -14,11 +16,11 @@ void main() {
     int base = begin[id], n = begin[id + 1] - base - 1;
     int outputStart = 3 * (base - 3 * id);
     corners[outputStart] = -1;
-    if (n < 5 || n > 12) return;
+    if (n < 5 || n > MAX_CORNERS) return;
     // Read double coordinates directly. Dynamically indexed local dvec2
     // arrays lost precision on near-collinear bends on the reference GPU.
-    int link[12];
-    ivec3 faces[10];
+    int link[MAX_CORNERS];
+    ivec3 faces[MAX_CORNERS - 2];
     dvec2 low = xy[base], high = low;
     for (int i = 0; i < n; ++i) {
         low = min(low, xy[base + i]);
