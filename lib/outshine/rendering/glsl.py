@@ -127,8 +127,8 @@ from outshine.rendering.pane_reflection import (
     MIN_SCREEN_FRACTION,
     PANE_TRAVEL_M,
     PaneBank,
+    PaneIndex,
     pane_candidate,
-    significant_panes,
 )
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
@@ -3481,6 +3481,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     origin_eye = world.eye
     origin_support = world.support
     receiver_index = ReflectionReceivers(world) if rotating else None
+    pane_indices = [PaneIndex.prepare(v, f) for v, f in panes if len(f)] if rotating else ()
     banks = []
     bank_eye = None
 
@@ -3492,8 +3493,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if bounded and (bank_eye is None or np.linalg.norm(world.eye - bank_eye) > PANE_TRAVEL_M):
             bank_eye = world.eye.copy()
             banks = [
-                PaneBank.prepare(v, selected, bank_eye) for v, f in panes
-                if len(f) and len(selected := significant_panes(v, f, bank_eye, world.focal))
+                PaneBank.prepare(index.vertices, selected, bank_eye) for index in pane_indices
+                if len(selected := index.significant(bank_eye, world.focal))
             ]
         candidates = (
             (bank.candidate(world.eye, m) for bank in banks)
