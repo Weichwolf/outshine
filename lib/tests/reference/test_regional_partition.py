@@ -12,12 +12,58 @@ from outshine.geometry.mesh_buffers import SurfaceDraw
 from outshine.terrain import surface_partition as regional
 from outshine.terrain.building_obstacles import _collapsed_vertices, repair_blocks
 from outshine.terrain.forest_roadside import WalkMargin, subdivide_open_shoulder
-from outshine.terrain.ground_surface import _route_mask, clip_route_areas
+from outshine.terrain.ground_surface import (
+    _partition_edges,
+    _route_mask,
+    clip_route_areas,
+)
 from outshine.terrain.native_tracks import NativeTracks, native_track_surfaces
 from outshine.water.shore_grade import SHORE_REACH_M, ShoreProtection, shore_grade
 
 
 class RegionalPartitionTest(TestCase):
+    def test_regional_edges_keep_crossings_for_the_common_terrain_cut(self):
+        # Enough cut cells to exercise the packed terrain rings too.
+        x, y = np.meshgrid(np.arange(81) / 40, np.arange(41) / 40)
+        self.vertices = np.column_stack((x.ravel(), y.ravel(), (x + y).ravel()))
+        corners = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        self.quads = corners[:, None] + [0, 1, 82, 81]
+        self.labels = np.zeros(len(corners), dtype=int)
+        self.areas = {
+            7: shapely.box(.25, 0, 1.25, 1).difference(shapely.box(.4, .3, .6, .7)),
+            5: shapely.box(.75, 0, 1.75, .5),
+        }
+        line = shapely.LineString([(0, .5), (2, .5)])
+        breaks = [line, shapely.reverse(line)]
+        with patch.object(shapely, "union_all", side_effect=AssertionError):
+            edges = _partition_edges(self.areas, breaks, True)
+        self.assertEqual(len(edges.geoms), 5)
+
+        def coverage(parts):
+            groups = {}
+            for label, points, faces in parts:
+                panels = points[faces]
+                np.testing.assert_allclose(panels[..., 2], panels[..., :2].sum(axis=2))
+                groups.setdefault(label, []).extend(shapely.polygons(panels[..., :2]))
+            result = {label: shapely.union_all(group) for label, group in groups.items()}
+            self.assertAlmostEqual(sum(shapely.area(group).sum() for group in groups.values()), 2)
+            return result
+
+        expected = coverage(self.draw(breaks=breaks))
+        for adaptive in (False, True):
+            parts = self.draw(regional=True, breaks=breaks, adaptive=adaptive)
+            actual = coverage(parts)
+            self.assertEqual(actual.keys(), expected.keys())
+            for label, area in expected.items():
+                self.assertTrue(actual[label].equals(area))
+            self.check_parts(self.draw(regional=True, breaks=breaks, adaptive=adaptive), parts)
+
+    def test_mixed_and_fixed_precision_edges_keep_the_original_overlay(self):
+        line = shapely.LineString([(0, .4), (2, .4)])
+        for extra in (shapely.Point(1, 1), shapely.set_precision(line, .1)):
+            expected = _partition_edges(self.areas, [extra], False)
+            self.assertEqual(_partition_edges(self.areas, [extra], True).wkb, expected.wkb)
+
     def test_adaptive_cuts_survive_refinement_and_renumbering_away_from_edges(self):
         self.draw(adaptive=True)
         # Split the uncut quad, shift all old vertex IDs and change one

@@ -270,6 +270,7 @@ def relief_reservation(shapes, samples, *, margin, fade, cache):
 
 def partition_tile(
     vertices, cells, base, names, footprints, *, breaks=(), cover_base=None, cache=None, adaptive=False,
+    regional=False,
 ):
     if cells.shape[1] == 4:
         cells = terrain_triangles(cells)
@@ -291,10 +292,11 @@ def partition_tile(
 
         yield from partition_triangles(
             vertices, cells, base, names, footprints, breaks=breaks, cover_base=cover_base,
-            cut_cache=reuse_cuts if cache is not None else None,
+            regional=regional, cut_cache=reuse_cuts if cache is not None else None,
         )
         return
-    key = _identity((vertices, cells, base), footprints, breaks, cover_base, "partition-v2")
+    recipe = "regional-partition-v3" if regional else "partition-v2"
+    key = _identity((vertices, cells, base), footprints, breaks, cover_base, recipe)
     parts = read_surface(cache, key, shared_vertices=vertices)
     if parts is None:
         parts = list(
@@ -305,7 +307,7 @@ def partition_tile(
                 {i: i for i in names} if isinstance(names, dict) else range(len(names)),
                 footprints,
                 breaks=breaks,
-                cover_base=cover_base,
+                cover_base=cover_base, regional=regional,
             )
         )
         store_surface(cache, key, parts, shared_vertices=vertices)

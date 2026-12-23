@@ -1164,7 +1164,7 @@ def tile_surface(
             labels.astype(int, copy=False),
             dict(enumerate(names)) | {i: i for i in (*tile_water, *graded)} | salt_route,
             footprints,
-            breaks=breaks, cache=cache, adaptive=adaptive,
+            breaks=breaks, cache=cache, adaptive=adaptive, regional=True,
         )
         for name, vertices, triangles in parts:
             if name in graded:
