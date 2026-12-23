@@ -458,17 +458,68 @@ def _refract_groups(groups, eye, level):
             yield replace(group, entries=part)
 
 
+_PLANT_MARGIN = 0.55
+
+
+def _plant_mask(entries, basis):
+    x, y, forward = (entries @ basis.T).T
+    return np.maximum(abs(x), abs(y)) < forward + _PLANT_MARGIN
+
+
+def _moving_plant_mask(anchors, eye, level, basis):
+    """Solve only rays whose refraction can change the aperture test."""
+    air = eye[2] - level
+    delta = anchors[:, :2] - eye[:2]
+    x, y, forward = basis[:, :2] @ delta.T
+    u, v, w = -air * basis[:, 2]
+    w += _PLANT_MARGIN
+    gap = forward + w - np.maximum(abs(x + u), abs(y + v))
+
+    # The horizontal entry is f * delta. From the Snell equation,
+    # 1 <= 1/f <= 1 + depth / (air * n). Dividing each clip inequality
+    # by f changes only its constant term (w +/- u or w +/- v).
+    depth = np.maximum(0., level - anchors[:, 2])
+    guard = depth * ((abs(w) + max(abs(u), abs(v))) / (air * WATER_IOR))
+    guard += 1e-6  # Keep rounding ties on the original projection.
+    keep = gap > guard
+    uncertain = np.flatnonzero(abs(gap) <= guard)
+    if len(uncertain):
+        entries = flat_aperture(eye, level, anchors[uncertain])[0] - eye
+        keep[uncertain] = _plant_mask(entries, basis)
+    return keep
+
+
 class TransmissionPlants:
     """Session-local plant templates and placements, independent of heading."""
 
     def __init__(self):
         self.groups = {}
         self.stations = {}
+        self.moving = {}
+        self.previous = {}
+
+    def visible(self, world, body, bed, level, sun_inside, basis):
+        key = id(body)
+        if key in self.moving:
+            # On a turn at the new station, trace once for all further headings.
+            previous = self.previous.get(key)
+            self.previous[key] = world.eye.copy()
+            if not np.array_equal(previous, world.eye) and not np.array_equal(self.stations[key], world.eye):
+                anchors, stops = self.moving[key]
+                keep = _moving_plant_mask(anchors, world.eye, level, basis)
+                return zip(self.groups[key], np.split(keep, stops), strict=True)
+        groups = self.for_body(world, body, bed, level, sun_inside)
+        return ((group, _plant_mask(group.entries, basis)) for group in groups)
 
     def for_body(self, world, body, bed, level, sun_inside):
         key = id(body)
         if key not in self.groups:
             self.groups[key] = tuple(_plant_groups(world, body, bed, level, sun_inside))
+            groups = self.groups[key]
+            sizes = [len(group.instances) for group in groups]
+            if sum(sizes) >= 512 and all(group.instances.dtype == np.float64 for group in groups):
+                anchors = np.concatenate([group.instances[:, :3] for group in groups])
+                self.moving[key] = anchors, np.cumsum(sizes)[:-1]
         elif not np.array_equal(self.stations[key], world.eye):
             # The fitted plants stay in place. Refract their anchors at
             # the new eye without repeating habitat or template assembly.
@@ -716,18 +767,12 @@ def capture_meshes(
             continue
         yield name, vertices, faces, None, None
 
-    groups = (
-        _plant_groups(world, body, bed, level, sun_inside) if plants is None
-        else plants.for_body(world, body, bed, level, sun_inside)
-    )
-    for group in groups:
-        x, y, forward = (group.entries @ clip_matrix.T).T
-        margin = 0.55
-        keep = (
-            (forward > -margin)
-            & (np.abs(x) < forward + margin)
-            & (np.abs(y) < forward + margin)
-        )
+    if plants is None:
+        groups = _plant_groups(world, body, bed, level, sun_inside)
+        visible_groups = ((group, _plant_mask(group.entries, clip_matrix)) for group in groups)
+    else:
+        visible_groups = plants.visible(world, body, bed, level, sun_inside, clip_matrix)
+    for group, keep in visible_groups:
         if keep.any():
             visible = group.instances[keep]
             anchors, yaw, scale = visible[:, :3], visible[:, 3], visible[:, 4]
