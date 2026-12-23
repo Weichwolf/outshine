@@ -18,6 +18,7 @@ from outshine.sources.elevation import Elevation
 from outshine.sources.tile_rings import TileRings, tile_rings
 from outshine.sources.tiles import decode_vector
 from outshine.sources.vector_geometry import tile_shapes
+from outshine.terrain.regional_tessellation import TerrainProjection
 from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.water_surface import WaterBody
 from outshine.world import regional
@@ -148,7 +149,7 @@ class RegionalCacheTest(unittest.TestCase):
         np.testing.assert_array_equal(first[2], faces, strict=True)
         np.testing.assert_array_equal(second[2], faces[:, ::-1], strict=True)
 
-    def draw(self, *, focal=720, approaches=(), crossings=()):
+    def draw(self, *, focal=720, approaches=(), crossings=(), projection=None):
         with (
             patch.object(
                 regional,
@@ -168,7 +169,27 @@ class RegionalCacheTest(unittest.TestCase):
                 approaches,
                 crossings=crossings,
                 water_plan=(self.water,),
+                natural_terrain_relief=projection is not None,
+                terrain_projection=projection,
             )[0]
+
+    def test_cut_cache_tracks_actual_view_splits_and_missing_mesh_keys(self):
+        self.source.partition_cache = self.cache / "cuts"
+        eye = np.array([30., 190., 15.])
+        away = TerrainProjection.from_view(eye, np.array([0., -1., 0.]), 720.)
+        toward = TerrainProjection.from_view(eye, np.array([0., 1., 0.]), 720.)
+        with patch("outshine.terrain.surface_partition.store_surface", wraps=store_surface) as save:
+            baseline = self.draw(projection=away)
+            save.assert_not_called()
+            with patch.object(regional, "partition_tile", side_effect=AssertionError):
+                self.draw(projection=away)
+            split = self.draw(projection=toward)
+            self.assertGreater(sum(len(f) for _, _, f in split), sum(len(f) for _, _, f in baseline))
+            self.assertTrue(save.called)
+            self.dem.detail = object()
+            save.reset_mock()
+            self.draw(projection=away)
+            self.assertTrue(save.called)
 
     @unittest.skipUnless(importlib.util.find_spec("mapbox_vector_tile"), "places extra required")
     def test_packed_wings_preserve_courts_projection_raster_and_cache(self):

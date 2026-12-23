@@ -66,6 +66,17 @@ def render(reference, cache, output):
     )
 
 
+def derived_bytes(cache):
+    """Count retained products after each export, excluding the linked source layers."""
+    totals = {}
+    root = cache / "derived"
+    for path in root.rglob("*"):
+        if path.is_file():
+            layer = path.relative_to(root).parts[0]
+            totals[layer] = totals.get(layer, 0) + path.stat().st_size
+    return totals
+
+
 def measure(first, step, cache):
     from outshine.sources.tiles import tile_cache_path
 
@@ -92,7 +103,7 @@ def measure(first, step, cache):
             started = perf_counter()
             subprocess.run([sys.executable, __file__, "--render", reference, root, output], check=True)
             result = compare(reference, output, perf_counter() - started)
-            print(json.dumps({"phase": phase, **result}), flush=True)
+            print(json.dumps({"phase": phase, **result, "derived_bytes": derived_bytes(root)}), flush=True)
             passed &= result["under_limit"] and result["local"] and result["matched_inputs"] and result["changed_pixels"] == 0
     return passed
 

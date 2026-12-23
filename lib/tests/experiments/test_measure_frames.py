@@ -1,11 +1,13 @@
 import json
 import unittest
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
-from lib.experiments.render.measure_frames import compare
+from lib.experiments.render.measure_frames import compare, derived_bytes
 
 
 def frame(*, revision="a", local=True, change=False, size=(1280, 720), heading=0, seed=1, street_sky=False):
@@ -29,6 +31,19 @@ def frame(*, revision="a", local=True, change=False, size=(1280, 720), heading=0
 
 
 class FrameMeasurement(unittest.TestCase):
+    def test_cache_size_counts_retained_products_by_layer_without_sources(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "source").write_bytes(b"input")
+            self.assertEqual(derived_bytes(root), {})
+            layer = root / "derived" / "meshes"
+            (layer / "nested").mkdir(parents=True)
+            (layer / "a").write_bytes(b"123")
+            (layer / "nested" / "b").write_bytes(b"45")
+            self.assertEqual(derived_bytes(root), {"meshes": 5})
+            (layer / "a").unlink()
+            self.assertEqual(derived_bytes(root), {"meshes": 2})
+
     def test_each_frame_must_finish_strictly_before_limit(self):
         self.assertTrue(compare(frame(), frame(), 59.999)["under_limit"])
         self.assertFalse(compare(frame(), frame(), 60.)["under_limit"])
