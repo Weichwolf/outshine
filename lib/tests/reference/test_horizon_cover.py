@@ -1269,6 +1269,9 @@ class HorizonCoverTest(unittest.TestCase):
         xy = np.random.default_rng(31).uniform(-30, 30, size=(4096, 2))
         expected = np.minimum(shapely.distance(line, shapely.points(xy)), BANK_INFLUENCE_M)
         np.testing.assert_array_equal(_dense_bank_distances(shapely.STRtree([line]), xy), expected)
+        habitat = OpenGroundHabitat(None, None, shapely.Polygon(), 7, 4, inland_water=line)
+        with patch("outshine.vegetation.open_ground.grid_distances", side_effect=AssertionError):
+            np.testing.assert_array_equal(habitat._bank_distance(xy), expected)
 
     def test_dense_bank_search_keeps_competing_edges_islands_and_range_limit(self):
         lake = shapely.box(-120, -120, 120, 120) - shapely.box(-46, -46, 46, 46)

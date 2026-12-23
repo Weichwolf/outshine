@@ -38,6 +38,7 @@ from outshine.rendering.image import gl_context
 from outshine.terrain import wall_ground
 from outshine.terrain.ground_surface import surface_labels
 from outshine.terrain.surface_relief import coarse_face_coverage
+from outshine.vegetation.open_ground import BANK_INFLUENCE_M, OpenGroundHabitat
 from outshine.vegetation.woodland_placement import woodland_stem_filter
 from outshine.water.shore_grade import SHORE_REACH_M, ShoreProtection
 
@@ -411,6 +412,20 @@ class SegmentComputeTest(unittest.TestCase):
             actual = query(xy, 1.)
         for result, reference in zip(actual, expected, strict=True):
             np.testing.assert_array_equal(result, reference)
+
+    def test_open_ground_grid_keeps_filled_water_islands_and_moisture_limit(self):
+        ctx = self.context()
+        water = shapely.box(-80, -80, 80, 80) - shapely.box(-40, -40, 40, 40)
+        habitat = OpenGroundHabitat(None, None, water, 7, 4)
+        xy = np.mgrid[-120:121, -120:121].reshape(2, -1).T.astype(float)
+        xy[0] = [np.nextafter(80. + BANK_INFLUENCE_M, 80.), 0.]
+        wet = shapely.intersects_xy(water, *xy.T)
+        expected = np.minimum(shapely.distance(water, shapely.points(xy)), BANK_INFLUENCE_M)
+        with self.compute(ctx), patch(
+            "outshine.vegetation.open_ground._dense_bank_distances", side_effect=AssertionError,
+        ):
+            np.testing.assert_array_equal(habitat._bank_distance(xy, wet=wet), expected)
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_shore_clearance_preserves_holes_and_buried_edges(self):
         ctx = self.context()
