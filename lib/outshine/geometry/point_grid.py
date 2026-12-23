@@ -2,6 +2,7 @@
 
 import numpy as np
 import shapely
+from scipy.sparse import csc_array
 
 
 class PointGrid:
@@ -21,10 +22,21 @@ class PointGrid:
             self.scale = self.side / np.maximum(span, 1e-6)
             i, j = self._cells(x, y)
             keys = i * self.side + j
-            self.order = keys.argsort(kind="stable")
-            self.offsets = np.empty(self.side**2 + 1, dtype=np.intp)
-            self.offsets[0] = 0
-            np.bincount(keys, minlength=self.side**2).cumsum(out=self.offsets[1:])
+            if 32768 <= len(keys) < 1 << 31:
+                # One cell per point. Converting columns to rows counts
+                # points per cell and preserves input order in linear time.
+                # The grid has at most 2**20 cells.
+                columns = np.arange(len(keys) + 1, dtype=np.int32)
+                cells = csc_array(
+                    (np.ones(len(keys), dtype=bool), keys.astype(np.int32), columns),
+                    shape=(self.side**2, len(keys)),
+                ).tocsr()
+                self.order, self.offsets = cells.indices, cells.indptr
+            else:
+                self.order = keys.argsort(kind="stable")
+                self.offsets = np.empty(self.side**2 + 1, dtype=np.intp)
+                self.offsets[0] = 0
+                np.bincount(keys, minlength=self.side**2).cumsum(out=self.offsets[1:])
 
     @property
     def tree(self):

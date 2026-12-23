@@ -449,6 +449,10 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                 # empty supplement gives the same samples in raster order.
                 raster = render(lambda: None)
                 ordered = masks()
+                # Simulate stale light and ray masks at every pixel before a turn.
+                buffers.targets["record"].color_attachments[1].write(np.full_like(ordered, 0xffffffff))
+                transfer = buffers.targets["transfer"].color_attachments[0]
+                transfer.write(np.ones_like(outgoing))
                 grouped = render()
                 np.testing.assert_allclose(grouped, expected, atol=1.e-6, rtol=1.e-5)
                 np.testing.assert_array_equal(grouped, raster)
@@ -459,6 +463,10 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                 ]
                 active = outgoing[..., 3] > 0
                 np.testing.assert_array_equal(slots[active], ordered[active])
+                np.testing.assert_array_equal(slots[~active], 0)
+                np.testing.assert_array_equal(ordered[~active], 0)
+                light_after = np.frombuffer(transfer.read(), "f4").reshape(outgoing.shape)
+                np.testing.assert_array_equal(light_after[~active], 0)
                 packed = buffers.targets["hits"].color_attachments[0]
                 hits = np.frombuffer(packed.read(), "u4").reshape(size[1], size[0], 2)
                 np.testing.assert_array_equal(hits[..., 0].view("f4"), outgoing[..., 3])

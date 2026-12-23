@@ -1648,7 +1648,7 @@ def render_skylight(ctx, prog, draws, world, radiance, maps, *, depth, groups=No
 def detail_texture(ctx, textures, detail):
     if detail not in textures:
         pixels = ground_detail(detail)
-        texture = ctx.texture(pixels.shape[:2], 4, pixels.tobytes(), dtype="f4")
+        texture = ctx.texture(pixels.shape[:2], 4, np.ascontiguousarray(pixels), dtype="f4")
         texture.build_mipmaps()
         textures[detail] = texture
     return textures[detail]
@@ -1656,7 +1656,7 @@ def detail_texture(ctx, textures, detail):
 
 def cover_texture(ctx, cover):
     dtype = "f4" if cover.pixels.dtype == np.float32 else "f1"
-    texture = ctx.texture(cover.pixels.shape[1::-1], 4, cover.pixels.tobytes(), dtype=dtype)
+    texture = ctx.texture(cover.pixels.shape[1::-1], 4, np.ascontiguousarray(cover.pixels), dtype=dtype)
     texture.repeat_x = texture.repeat_y = False
     texture.build_mipmaps()
     return texture, cover.transform
@@ -3005,8 +3005,6 @@ def diffuse_transfer(
             buffers.record_steps(inputs[0]).color_attachments[1].use(BOUNCE_STEPS_UNIT)
         program["forward"].value = tuple(forward)
         buffer = buffers.bounce(slot, inputs[0].size)
-        buffer.use()
-        buffer.clear(alpha=0.0)
         program["right"].value = tuple(np.asarray(right) * magnification)
         program["up"].value = tuple(np.asarray(up) * magnification)
         program["surroundScale"].value = scale / magnification
@@ -3015,6 +3013,8 @@ def diffuse_transfer(
             texture.use(unit)
         if interleave and slot == "first":
             buffers.record_steps(buffer.color_attachments[0]).use()
+        else:
+            buffer.use()
         quad.render(vertices=3)
         if supplement is not None:
             buffer.use()
@@ -3331,13 +3331,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     bed = world.water_bed
     transmission = bed.packed if bed is not None else np.zeros((1, 1, 4))
     bed_map = ctx.texture(
-        transmission.shape[1::-1], 4, transmission.astype("f2").tobytes(), dtype="f2"
+        transmission.shape[1::-1], 4, np.ascontiguousarray(transmission, dtype="f2"), dtype="f2"
     )
     bed_map.repeat_x = bed_map.repeat_y = False
     surf = world.coastal_surf
     surf_pixels = surf.pixels if surf is not None else np.zeros((1, 1, 3))
     surf_map = ctx.texture(
-        surf_pixels.shape[1::-1], 3, surf_pixels.astype("f2").tobytes(), dtype="f2"
+        surf_pixels.shape[1::-1], 3, np.ascontiguousarray(surf_pixels, dtype="f2"), dtype="f2"
     )
     surf_map.repeat_x = surf_map.repeat_y = False
     if surf is not None:
@@ -3475,7 +3475,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             *cover_texture(ctx, vegetation), vegetation.materials,
         )
         roughness = vegetation.roughness
-        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
+        texture = ctx.texture(roughness.shape[::-1], 1, np.ascontiguousarray(roughness))
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
         terrain_maps[DISTANT_VEGETATION_ROUGHNESS] = (texture,)
@@ -3495,7 +3495,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     roughness = habitat.roughness if habitat is not None else None
     prog["hasHabitatRoughness"].value = roughness is not None
     if roughness is not None:
-        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
+        texture = ctx.texture(roughness.shape[::-1], 1, np.ascontiguousarray(roughness))
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
         terrain_maps[HABITAT_ROUGHNESS] = (texture,)
@@ -3519,7 +3519,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 ):
                     sward_shadow_maps[role], _ = cover_texture(ctx, field)
                 pixels = sward_shadow_tile(beam)
-                tile = ctx.texture(pixels.shape[1::-1], 4, pixels.tobytes(), dtype="f4")
+                tile = ctx.texture(pixels.shape[1::-1], 4, np.ascontiguousarray(pixels), dtype="f4")
                 tile.build_mipmaps()
                 sward_shadow_maps[SurfaceMap.SWARD_SHADOW_TILE] = tile
                 prog["hasSwardShadows"].value = True
@@ -3539,7 +3539,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if understory := world.understory_cover:
         terrain_maps[UNDERSTORY_COVER] = (*cover_texture(ctx, understory), understory.materials)
         roughness = understory.roughness
-        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
+        texture = ctx.texture(roughness.shape[::-1], 1, np.ascontiguousarray(roughness))
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
         terrain_maps[UNDERSTORY_ROUGHNESS] = (texture,)
@@ -3556,7 +3556,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if role == SurfaceMap.HORIZON_WOODLAND and reserved is not None:
             cover_maps[role] = ReservedMipChain((reserved, reserved))
         elif cover is not None and (profile := cover.woodland_profile) is not None:
-            texture = ctx.texture(profile.shape[1::-1], 4, profile.tobytes())
+            texture = ctx.texture(profile.shape[1::-1], 4, np.ascontiguousarray(profile))
             texture.build_mipmaps()
             cover_maps[role] = texture
     has_canopy_light = any(
@@ -3571,24 +3571,24 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         packed_height = ground_detail(CANOPY_DETAIL)[..., 2]
         forest_beam = moon.direction if shadow_moon else beam
         light = canopy_lighting_tile(packed_height, forest_beam)
-        texture = ctx.texture(light.shape[1::-1], 4, light.tobytes(), dtype="f4")
+        texture = ctx.texture(light.shape[1::-1], 4, np.ascontiguousarray(light), dtype="f4")
         texture.build_mipmaps()
         detail_maps[SurfaceMap.CANOPY_LIGHT] = texture
         transfer = canopy_transfer_texture(forest_beam[2], side_ratio=horizon_cover.crown_side_ratio)
         cover_maps[SurfaceMap.CANOPY_TRANSFER] = ctx.texture(
-            transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
+            transfer.shape[1::-1], 4, np.ascontiguousarray(transfer), dtype="f4"
         )
         if envelope is not None:
             rooted, floor = rooted_lighting(
                 envelope, forest_beam, horizon_cover.crown_side_ratio, source=world.source,
                 receiver_radius=regional_window.lighting_radius_m if regional_window else None,
             )
-            texture = ctx.texture(rooted.shape[1::-1], 4, rooted.tobytes(), dtype="f4")
+            texture = ctx.texture(rooted.shape[1::-1], 4, np.ascontiguousarray(rooted), dtype="f4")
             texture.build_mipmaps()
             cover_maps[SurfaceMap.ROOTED_CANOPY_LIGHT] = texture
             prog["rootedCanopyTransform"].value = envelope.transform
             if floor is not None:
-                texture = ctx.texture(floor.shape[1::-1], 4, floor.tobytes(), dtype="f4")
+                texture = ctx.texture(floor.shape[1::-1], 4, np.ascontiguousarray(floor), dtype="f4")
                 texture.build_mipmaps()
                 cover_maps[SurfaceMap.ROOTED_FLOOR_LIGHT] = texture
                 prog["hasRootedFloorLight"].value = True

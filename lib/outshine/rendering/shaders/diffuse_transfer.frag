@@ -174,7 +174,12 @@ void main() {
   ivec2 sourcePixel = accumulate ? firstBounceSlot(pixel) : pixel;
   vec4 incident = texelFetch(outgoing, sourcePixel, 0);
   float depth = incident.a;
-  if (depth <= 0.) discard;
+  // Every gather replaces its full target, including newly uncovered sky.
+  if (depth <= 0.) {
+    colour = vec4(0.);
+    recordedSteps = uvec2(0);
+    return;
+  }
   vec3 n = normalize(texelFetch(normals, pixel, 0).xyz * 2. - 1.);
   vec3 point = depth * ray(uv);
   vec3 view = -normalize(point);

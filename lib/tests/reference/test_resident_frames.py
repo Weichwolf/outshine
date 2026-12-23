@@ -8,6 +8,27 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_cover_upload_preserves_strided_views_and_shares_contiguous_storage(self):
+        from outshine.rendering.glsl import cover_texture
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, ExitStack() as resources:
+            upload = Mock(wraps=ctx.texture)
+            for dtype in (np.uint8, np.float32):
+                field = np.arange(5 * 9 * 4, dtype=dtype).reshape(5, 9, 4)
+                field.flags.writeable = False
+                for pixels in (field, field[::-1, 1::2]):
+                    cover = SimpleNamespace(pixels=pixels, transform=(0, 0, 1, 1))
+                    texture, _ = cover_texture(SimpleNamespace(texture=upload), cover)
+                    resources.callback(texture.release)
+                    self.assertEqual(texture.size, pixels.shape[1::-1])
+                    self.assertEqual(texture.read(), pixels.tobytes())
+                    if pixels.flags.c_contiguous:
+                        self.assertTrue(np.shares_memory(upload.call_args.args[2], pixels))
+
     def test_shared_tree_geometry_keeps_separate_placements_and_attributes(self):
         from outshine.rendering.glsl import upload
 
