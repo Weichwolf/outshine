@@ -17,6 +17,7 @@ from outshine.materials.canopy_material import (
     _sun_visibility,
     crown_sky_kernel,
     rooted_crown_horizon,
+    rooted_lighting,
 )
 from outshine.materials.meadow_material import (
     _raster,
@@ -387,9 +388,40 @@ class CanopyComputeTest(unittest.TestCase):
                 packed = np.stack(channels, axis=-1).reshape(rows // 2, 2, cols // 2, 2, 4)
                 actual = kernel(height, pad, pitch, direction, receivers=(sky, weight, slope))
                 np.testing.assert_array_equal(actual, packed.mean(axis=(1, 3)).astype(np.float32))
+                diffuse, light = kernel(height, pad, pitch, direction, receivers=(None, weight, slope))
+                np.testing.assert_array_equal(diffuse, sky, strict=True)
+                np.testing.assert_array_equal(light, actual, strict=True)
             np.testing.assert_array_equal(kernel(height, pad, pitch), sky)
             self.assertIsNone(kernel(height[:-1], pad, pitch, direction, receivers=(sky[:-1], weight[:-1], slope)))
             self.assertIsNone(kernel(height, pad, pitch, direction, receivers=(sky, weight[:, :-1], slope)))
+        self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_fresh_crown_sky_reuses_heights_and_cache_keeps_beam_live(self):
+        ctx = self.context()
+        plan = CrownPlan(np.array([[3., 3.], [9., 15.]]), np.array([62., 85.]))
+        envelope = plan.envelope([14., 18.], shapely.box(-180., -180., 180., 180.))
+        east, west = (.72, .42, .16), (-.72, .42, .16)
+        with TemporaryDirectory() as directory, self.compute(ctx):
+            source = SimpleNamespace(lat=0., lon=0., cover_cache=Path(directory))
+            expected, _ = rooted_lighting(envelope, west, 1.4)
+            calls = []
+            kernel = crown_sky_kernel.get()
+
+            def trace(*args, **kwargs):
+                calls.append(kwargs["receivers"][0] is None)
+                return kernel(*args, **kwargs)
+
+            token = crown_sky_kernel.set(trace)
+            try:
+                initial, _ = rooted_lighting(envelope, east, 1.4, source=source)
+                with patch.object(type(envelope), "height_grid", side_effect=AssertionError):
+                    moved, _ = rooted_lighting(envelope, west, 1.4, source=source)
+            finally:
+                crown_sky_kernel.reset(token)
+            self.assertEqual(calls, [True, False])
+            np.testing.assert_array_equal(moved, expected, strict=True)
+            np.testing.assert_array_equal(moved[..., 1:], initial[..., 1:])
+            self.assertFalse(np.array_equal(moved[..., 0], initial[..., 0]))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_generated_projection_matches_quarter_sampling_and_partial_refresh(self):

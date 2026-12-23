@@ -10,7 +10,7 @@ struct RaySample {
 };
 layout(std430, binding=2) readonly buffer Rays { RaySample rays[]; };
 uniform ivec2 dims;
-uniform int pad, steps;
+uniform int pad, steps, lightOffset;
 uniform double inversePitch;
 uniform bool direct, resolveLight;
 uniform double solarSlope;
@@ -55,7 +55,7 @@ void main() {
             precise double directLight = sun * double(weight);
             sum += dvec4(directLight, diffuse[j] * weight, height, weight);
         }
-        int index = 4 * (p.y * (dims.x / 2) + p.x);
+        int index = lightOffset + 4 * (p.y * (dims.x / 2) + p.x);
         for (int k = 0; k < 4; ++k) sky[index + k] = float(sum[k] * 0.25lf);
         return;
     }
