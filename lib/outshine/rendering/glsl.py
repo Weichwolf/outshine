@@ -238,6 +238,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.vegetation.woodland_herbs import probe_herb_faces
 from outshine.vegetation.woodland_stem import probe_stem_faces
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.coastal_surf import FOAM_UNDERSIDE
@@ -3490,8 +3491,18 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
     finish_stage("surface_meshes_and_upload")
+    probe_plants = {}
     for name, vertices, faces, placements in world.understory_batches():
-        draws.append(upload(ctx, prog, name, vertices, faces, placements, world_detail=True))
+        batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
+        draws.append(batch)
+        if rotating and batch is not None:
+            reduced = probe_herb_faces(name, vertices, faces)
+            if reduced is not faces:
+                indices = ctx.buffer(reduced)
+                resources.callback(indices.release)
+                vao = surface_vao(ctx, prog, batch.points, indices, batch.instances, batch.attributes)
+                resources.callback(vao.release)
+                probe_plants[id(batch)] = replace(batch, vao=vao, indices=indices)
     finish_stage("understory_and_upload")
     view_parts = {}
     skylight_foliage = {}
@@ -3528,7 +3539,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if rotating and batch is not None and name.endswith(" bark"):
                 # Regional stems retain their own crown and scaffold.
                 probe_families[object(), name] = [(0, batch, vertices, faces)]
-    probe_trees = _probe_tree_meshes(ctx, prog, resources, probe_families)
+    probe_plants.update(_probe_tree_meshes(ctx, prog, resources, probe_families))
     probe_families.clear()
     finish_stage("woody_and_aquatic_plants_and_upload")
     pending = {id(draws[i]): patch for i, patch in deferred_floor.items()}
@@ -3861,9 +3872,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for texture in (atlas, brdf, source, water_environment):
             texture.release()
 
-    original_indices = {id(batch.indices) for batch in draws} if probe_trees else set()
+    original_indices = {id(batch.indices) for batch in draws} if probe_plants else set()
     probe_indices = {
-        id(batch.indices): batch.indices.size for batch in probe_trees.values()
+        id(batch.indices): batch.indices.size for batch in probe_plants.values()
         if id(batch.indices) not in original_indices
     }
     mesh_bytes = sum(probe_indices.values()) + sum(
@@ -3876,7 +3887,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_view(batch, stream):
             return surface_vao(ctx, prog, batch.points, batch.indices, stream, batch.attributes)
 
-        candidates = chain(draws, skylight_foliage.values(), probe_trees.values())
+        candidates = chain(draws, skylight_foliage.values(), probe_plants.values())
         selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts)
         view_parts.clear()
         if selector.jobs:
@@ -3925,10 +3936,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 water_receivers = _SceneBatches(receivers)
                 if materials.indirect is not None:
                     reflection_mask = _ReflectionMask(ctx, buffers, prepass, water_receivers)
-    # Only low-resolution diffuse captures use reduced tree meshes.
+    # Only low-resolution diffuse captures use reduced plant meshes.
     # Camera, mirrors and direct shadows keep their own geometry.
     light_draws = colour_draws
-    light_meshes = skylight_foliage | probe_trees
+    light_meshes = skylight_foliage | probe_plants
     if rotating and light_meshes:
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 

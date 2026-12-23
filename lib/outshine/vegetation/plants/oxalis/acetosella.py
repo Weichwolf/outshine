@@ -21,7 +21,9 @@ MATERIALS = {
 }
 
 PETIOLE_LENGTH_M = (0.037, 0.107)
+STEM_SIDES = 3
 LEAFLET_LENGTH_M = (0.013, 0.020)
+PROBE_OUTLINE = (1, 2, 3, 4, 5, 6, 7, 8)
 
 
 @cache
@@ -38,7 +40,7 @@ def geometry():
             tilt = random.uniform(0.94, 1.48)
             turn = Rotation.from_euler("ZX", (heading, tilt))
             hub = root + turn.apply([0, length, 0])
-            stem = axis_mesh(length, 0.0, 0.00065, 0.00035, 2, 3)
+            stem = axis_mesh(length, 0.0, 0.00065, 0.00035, 2, STEM_SIDES)
             mesh.add(PETIOLE, turn.apply(stem["vertices"]) + root, stem["faces"])
             size = random.uniform(*LEAFLET_LENGTH_M)
             pitch = random.uniform(-0.26, 0.18)
