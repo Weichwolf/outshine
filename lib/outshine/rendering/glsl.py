@@ -1142,7 +1142,27 @@ def shadow_vao(ctx, program, batch, instances):
     return surface_vao(ctx, program, batch.points, batch.indices, instances, ())
 
 
+def spotlight_caster_mask(planes, centres, half_axes, spheres):
+    """Project oriented bounds only where a sphere crosses a light plane."""
+    normals = planes[:, :3].T
+    if spheres is None or len(centres) < 128:
+        radius = np.abs(half_axes @ normals).sum(axis=1)
+        return (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
+
+    # Orthogonal half axes fit inside the sphere. Leave rounding slack
+    # on both sides so grazing boxes get the exact six-plane test.
+    distance = normals.T @ centres.T + planes[:, 3, None]
+    reach = np.linalg.norm(normals, axis=0)[:, None] * (1.001 * spheres[:, 3])
+    keep = (distance >= 0).all(axis=0)
+    edge = np.flatnonzero(~keep & (distance + reach >= -1.01e-4).all(axis=0))
+    if len(edge):
+        radius = np.abs(half_axes[edge] @ normals).sum(axis=1)
+        keep[edge] = (centres[edge] @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
+    return keep
+
+
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
+    planes = clip_planes(projection) if perspective else None
     casters, filtered = [], []
     for batch in _clip_fixed_meshes(draws, projection, shadow=True):
         if not casts_opaque_shadow(batch):
@@ -1151,12 +1171,7 @@ def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
             casters.append((len(batch.placements), batch.vao))
             continue
         if perspective:
-            centres, half_axes = batch.bounds
-            # Project the bounds onto the six homogeneous clip planes.
-            planes = clip_planes(projection)
-            normals = planes[:, :3].T
-            radius = np.abs(half_axes @ normals).sum(axis=1)
-            keep = (centres @ normals + planes[:, 3] + radius >= -1e-4).all(axis=1)
+            keep = spotlight_caster_mask(planes, *batch.bounds, batch.spheres)
         else:
             keep = shadow_caster_mask(projection, *batch.bounds)
         _append_shadow_instances(ctx, prog, batch, keep, casters, filtered)
