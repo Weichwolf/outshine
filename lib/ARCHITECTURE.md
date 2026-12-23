@@ -349,6 +349,9 @@ reports elapsed seconds and CPU seconds on the calling thread. The intervals
 run from context setup through image metadata, with no extra GPU waits.
 Asynchronous work can finish in a later interval. Use the enclosing process
 timer in `measure_frames` for the complete startup and export budget.
+After each timed export, `derived_bytes` reports total file sizes by cache
+directory. The counts exclude source tiles and include retained entries
+from earlier frames.
 
 Keep every 1280 × 720 GLSL export under 60 seconds from process launch
 through PNG output as visual quality improves. Start with local source

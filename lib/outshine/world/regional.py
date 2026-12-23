@@ -1068,6 +1068,7 @@ def tile_surface(
             terrain, cells, labels = stitch_tile_edges(terrain, cells, labels, tile_edges)
         elif tessellate or use_seam:
             cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
+    refined = False
     if tessellate:
         gradients_at = RegularGridInterpolator((yy, xx), gradient) if has_hillslope_relief else None
 
@@ -1095,9 +1096,11 @@ def tile_surface(
             return allowed
 
         eligible = np.isin(labels, [REGIONAL_CODES[name] for name in REGIONAL_GROUND])
+        original_count = len(terrain)
         terrain, cells, labels = refine_regional_triangles(
             terrain, cells, labels, eligible, refined_height, terrain_projection, movable=movable,
         )
+        refined = len(terrain) > original_count
     if use_seam:
         terrain, cells, labels = seam.join(terrain, cells, labels, radius)
     if near_bank is not None and local_shore.revetments is not None:
@@ -1157,14 +1160,18 @@ def tile_surface(
                     if not detail:
                         cached.extend(_raster_buildings(height, ground, faces, outside))
                     return cached, tile
-        adaptive = tessellate and mesh_key is not None
+        # A finished tile already contains the fitted cuts. Keep a second
+        # cache of reusable cut runs only when view refinement split cells.
+        # Without a finished mesh key the partition is still the only cache.
+        adaptive = refined and mesh_key is not None
+        cut_cache = cache if mesh_key is None or adaptive else None
         parts = partition_tile(
             terrain,
             cells,
             labels.astype(int, copy=False),
             dict(enumerate(names)) | {i: i for i in (*tile_water, *graded)} | salt_route,
             footprints,
-            breaks=breaks, cache=cache, adaptive=adaptive, regional=True,
+            breaks=breaks, cache=cut_cache, adaptive=adaptive, regional=True,
         )
         for name, vertices, triangles in parts:
             if name in graded:
@@ -1215,7 +1222,7 @@ def tile_surface(
         fitting.flush()
         if banks:
             products.extend(partition_bank_cover(
-                banks, names, bank_cover, cache=cache, adaptive=adaptive,
+                banks, names, bank_cover, cache=cut_cache, adaptive=adaptive,
             ))
         if granite_relief:
             meshes = {
