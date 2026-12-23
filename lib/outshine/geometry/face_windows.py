@@ -25,6 +25,41 @@ def scan_window_faces(vertices, faces, bounds):
     )
 
 
+def face_window_filter(a, b):
+    """Return a conservative triangle mask for the union of closed XY boxes."""
+    # Mark every cell touched by a box with a 2D difference array.
+    # The subsequent prefix sums let long triangles query a whole box at once.
+    origin = np.minimum(a.min(axis=0), b.min(axis=0))
+    extent = np.maximum(a.max(axis=0), b.max(axis=0)) - origin
+    side = int(np.clip(4 * np.sqrt(len(a)), 32, 512))
+    scale = side / np.maximum(extent, 1e-6)
+
+    def cell(points):
+        return np.clip((points - origin) * scale + 1, 0, side + 2).astype(np.intp)
+
+    p, q = cell(a), cell(b)
+    left, bottom = np.minimum(p, q).T
+    right, top = np.maximum(p, q).T + 1
+    delta = np.zeros((side + 4, side + 4), dtype=np.int32)
+    for x, y, sign in ((left, bottom, 1), (left, top, -1), (right, bottom, -1), (right, top, 1)):
+        np.add.at(delta, (x, y), sign)
+    occupied = delta.cumsum(axis=0).cumsum(axis=1) > 0
+    sums = np.pad(occupied, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+
+    def touches(vertices, faces):
+        # Zero is an empty sentinel below the first occupied row or column.
+        x, y = cell(vertices[:, :2]).T
+        i, j, k = faces.T
+        west = np.minimum(np.minimum(x[i], x[j]), x[k])
+        east = np.maximum(np.maximum(x[i], x[j]), x[k]) + 1
+        south = np.minimum(np.minimum(y[i], y[j]), y[k])
+        north = np.maximum(np.maximum(y[i], y[j]), y[k]) + 1
+        count = sums[east, north] - sums[west, north] - sums[east, south] + sums[west, south]
+        return count > 0
+
+    return touches
+
+
 def box_faces(vertices, faces, low, high):
     """Keep triangles whose bounding boxes meet the closed XYZ window."""
     # Each bit marks a separating plane. Test shared vertices once.

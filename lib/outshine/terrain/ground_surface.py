@@ -27,7 +27,7 @@ from outshine.geometry import triangle_projection
 from outshine.geometry.cut_cells import crossing_cells
 from outshine.geometry.cut_nodes import CutRings, first_edges
 from outshine.geometry.cut_samples import CutSamples
-from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.face_windows import face_window_filter, scan_window_faces
 from outshine.geometry.mesh_buffers import face_polygons, grouped_rows
 from outshine.geometry.point_grid import PointGrid
 from outshine.geometry.polygons import simple_parts
@@ -1189,7 +1189,19 @@ def cut_terrain(vertices, faces, area):
     if area.is_empty or not len(faces):
         return vertices, faces
     nearby = scan_window_faces(vertices, faces, area.bounds)
+    # Distant entrances can share one excavation. Avoid constructing
+    # polygons for all terrain between the individual cuts.
+    if (
+        len(nearby) >= 4096 and len(vertices) <= 12 * len(nearby)
+        and faces.shape[1] == 3 and shapely.get_num_geometries(area) > 1
+    ):
+        bounds = shapely.bounds(shapely.get_parts(area))
+        if np.isfinite(bounds).all():
+            touches = face_window_filter(bounds[:, :2], bounds[:, 2:])
+            nearby = nearby[touches(vertices, faces[nearby])]
     cells = face_polygons(vertices[faces[nearby], :2])
+    if len(cells) >= 128:
+        shapely.prepare(area)
     touched = shapely.intersects(area, cells)
     if not touched.any():
         return vertices, faces
