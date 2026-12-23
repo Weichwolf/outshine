@@ -312,8 +312,11 @@ def grid_distances(index, xy, reach, *, owners=None, points=None, owner_only=Fal
     grid = segment_grid.get()
     if grid is None or reach is None or not 0 < reach < np.inf:
         return None
-    minimum = 1024 if owners is not None else 8192
-    if not (minimum <= len(xy) <= 1 << 22 and 1 <= len(index) <= 500000):
+    if not (1024 <= len(xy) <= 1 << 22 and 1 <= len(index) <= 500000):
+        return None
+    # Dense obstacle networks make even a few thousand clearance samples
+    # expensive on the CPU. Bound the grid upload relative to the query.
+    if owners is None and len(xy) < 8192 and not 1024 <= len(index) <= 8 * len(xy):
         return None
     samples = np.ascontiguousarray(xy, dtype=float)
     lines = shapely.get_coordinates(index.geometries)
@@ -388,14 +391,25 @@ def segment_clearance(index, *, owners=None):
             nearest = np.full(len(xy), -1, dtype=np.intp)
         # A second tree only pays for itself with enough sample positions.
         search = None
-        if reach is not None and 0 < reach < np.inf and len(xy) >= max(128, len(index) // 4):
+        bounded = reach is not None and 0 < reach < np.inf
+        # For sparse samples probe the existing segment tree with expanded
+        # point envelopes instead of building a second tree around every edge.
+        windows = bounded and owners is None and 128 <= len(xy) < len(index) <= 8 * len(xy)
+        if bounded and not windows and len(xy) >= max(128, len(index) // 4):
             search = band(reach)
         for first in range(0, len(xy), 8192):
             batch = xy[first:first + 8192]
             samples = shapely.points(batch) if points is None else points[first:first + len(batch)]
             # A cluster of overlapping envelopes should only switch its
             # own batch to nearest-neighbour traversal.
-            pairs = bounded_pairs(search, samples, 16 * len(samples)) if search is not None else None
+            if windows:
+                positions = np.asarray(batch[:, :2], dtype=float)
+                low = np.nextafter(positions - reach, -np.inf)
+                high = np.nextafter(positions + reach, np.inf)
+                boxes = shapely.linestrings(np.stack((low, high), axis=1))
+                pairs = bounded_pairs(index, boxes, 32 * len(samples))
+            else:
+                pairs = bounded_pairs(search, samples, 16 * len(samples)) if search is not None else None
             ties = None
             if pairs is not None:
                 hits, segments = pairs

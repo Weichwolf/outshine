@@ -332,11 +332,22 @@ class SegmentComputeTest(unittest.TestCase):
         index = shapely.STRtree(shapely.linestrings(lines))
         _, expected = index.query_nearest(shapely.points(samples), all_matches=False, return_distance=True)
         with self.compute(ctx):
-            for reach in (.5, 3.):
-                actual = grid_distances(index, samples, reach)
-                self.assertIsNotNone(actual)
-                np.testing.assert_array_equal(actual, np.where(expected <= reach, expected, np.inf))
+            for count in (1879, len(samples)):
+                for reach in (.5, 3.):
+                    actual = grid_distances(index, samples[:count], reach)
+                    self.assertIsNotNone(actual)
+                    gaps = expected[:count]
+                    np.testing.assert_array_equal(actual, np.where(gaps <= reach, gaps, np.inf))
         self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_short_clearance_batches_bound_grid_build_cost(self):
+        xy = np.zeros((1024, 2))
+        token = segment_grid.set(self.fail)
+        try:
+            for edges in (16, 8 * len(xy) + 1):
+                self.assertIsNone(grid_distances(range(edges), xy, 1.))
+        finally:
+            segment_grid.reset(token)
 
     def test_bank_grid_keeps_owner_priority_and_shared_endpoint_order(self):
         edges = shapely.linestrings([
