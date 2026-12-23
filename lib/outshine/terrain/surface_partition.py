@@ -136,7 +136,7 @@ def repaired_footprints(buildings, *, cache, windows=None):
         buildings = np.asarray(buildings, dtype=object)[rows]
     if cache is None or not len(buildings):
         return _repair_buildings(buildings, windows)
-    recipe = ("obstacles-v6", shapely.__version__, shapely.geos_version)
+    recipe = ("obstacles-v7", shapely.__version__, shapely.geos_version)
     if windows is not None:
         recipe += ("sparse", len(windows))
     repaired = cached_layout(

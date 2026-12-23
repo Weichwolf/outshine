@@ -60,9 +60,12 @@ def _adjacency(lines, groups, faces, owners):
 
 def repair_blocks(blocks, *, windows=None):
     """Batch the first two layers of linework repair on connected buildings."""
+    # A handful of large blocks can contain hundreds of shared wall
+    # segments. Amortize the adjacency pass over their combined linework.
+    coordinates = shapely.get_num_coordinates(blocks).sum()
     direct = (
-        len(blocks) < 16 or np.all(shapely.get_num_geometries(blocks) == 2)
-        or shapely.get_num_coordinates(blocks).sum() > 100_000
+        (len(blocks) < 16 and coordinates < 192) or coordinates > 100_000
+        or np.all(shapely.get_num_geometries(blocks) == 2)
     )
     # Keep the full batch's repair algorithm. Switching it after selection
     # can reorder ring vertices and change subsequent clearance buffers.
