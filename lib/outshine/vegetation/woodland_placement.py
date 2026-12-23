@@ -191,7 +191,7 @@ def _stable_axes(parts, coords, lines, radius):
     return stable
 
 
-def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
+def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep, pending):
     """Test the inner setback once and keep full geometry for boundary cases."""
     parts, parents = shapely.get_parts(axes, return_index=True)
     coords, lines = shapely.get_coordinates(parts, return_index=True)
@@ -253,10 +253,7 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
         # Preserve whole junctions but query only stems within pavement reach.
         candidate = near & wide[road] & keep[hit]
         if candidate.any():
-            exact = np.unique(line[segment[candidate]])
-            pavement = _nearby_pavement(parts, parents, widths, exact)
-            points = np.unique(hit[candidate])
-            keep[points[_pavement_hits(pavement, xy[points])]] = False
+            pending.append((parts, parents, widths, line[segment[candidate]], hit[candidate]))
         return
     if len(parts):
         yield shapely.buffer(parts, setbacks[parents], quad_segs=16)
@@ -267,6 +264,19 @@ def _linear_reservations(axes, widths, setbacks, wide, sites, xy, keep):
 
 def _stem_reservations(woodland, obstacles, sites, xy, keep):
     """Test round offsets separately and preserve the fitted pavement at junctions."""
+    # Later roads or water can already exclude a stem near a junction.
+    # Bound the retained batches and keep connected strips together.
+    pending = []
+
+    def resolve_pavement():
+        for parts, parents, widths, lines, hits in pending:
+            active = keep[hits]
+            if active.any():
+                pavement = _nearby_pavement(parts, parents, widths, np.unique(lines[active]))
+                points = np.unique(hits[active])
+                keep[points[_pavement_hits(pavement, xy[points])]] = False
+        pending.clear()
+
     shapely.prepare(woodland)
     for start in range(0, len(obstacles), 512):
         batch = obstacles[start:start + 512]
@@ -294,12 +304,15 @@ def _stem_reservations(woodland, obstacles, sites, xy, keep):
         wide = shapely.dwithin(woodland, axes, reach, where=wide, out=np.zeros_like(wide))
         if linear.any():
             yield from _linear_reservations(
-                axes[linear], widths[linear], setbacks[linear], wide[linear], sites, xy, keep,
+                axes[linear], widths[linear], setbacks[linear], wide[linear], sites, xy, keep, pending,
             )
         areas = wide & ~linear
         if areas.any():
             pavement = sites.nearby(axes[areas], ROOT_MARGIN_M, keep)
             yield shapely.buffer(shapely.make_valid(pavement), ROOT_MARGIN_M, quad_segs=2)
+        if len(pending) >= 8:
+            resolve_pavement()
+    resolve_pavement()
 
 
 def woodland_stem_filter(woodland, features, openings=None, *, cache=None):
