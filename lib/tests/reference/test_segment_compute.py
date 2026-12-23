@@ -633,7 +633,12 @@ class SegmentComputeTest(unittest.TestCase):
                 np.testing.assert_array_equal(hits, [len(segments) - 1])
             points = np.array([[-1., 0.], [10.25, 10.]])
             with segment_grid.get()(segments, sample_count=len(points)) as search:
+                # Exhaust the traversal budget, then reset it on the same grid.
+                crowded = np.zeros_like(points)
+                self.assertIsNone(search(crowded, reach=.25))
                 np.testing.assert_array_equal(search(points, reach=.25), [-1, len(segments) - 1])
+                # Leave overflow set in the scratch storage reused by the next build.
+                self.assertIsNone(search(crowded, reach=.25))
             faces = np.zeros((512, 3, 2))
             faces[-1] = [[9., 9.], [11., 9.], [10., 11.]]
             with segment_grid.get()(faces, parent_count=len(points)) as search:

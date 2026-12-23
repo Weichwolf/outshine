@@ -123,6 +123,12 @@ double distanceToEdge(dvec2 p, dvec2 a, dvec2 b, out dvec3 endpoint) {
 }
 
 void main() {
+    // The build-to-query barrier also publishes the reset on reused storage.
+    if (build && gl_GlobalInvocationID.x == 0u) {
+        count = 0u;
+        overflow = 0u;
+        blocks = 0u;
+    }
     // Long oblique cuts span many grid cells. Share their traversal
     // between adjacent invocations, one visit per cell.
     int lanes = 1 << laneShift;
