@@ -3498,11 +3498,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
     finish_stage("surface_meshes_and_upload")
+    view_parts = {}
     probe_plants = {}
     for name, vertices, faces, placements in world.understory_batches():
         batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
         draws.append(batch)
         if rotating and batch is not None:
+            # A scattered patch can span the whole view. Cull contiguous
+            # ranges while keeping the fitted vertex positions and draw order.
+            if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+                view_parts[id(batch)] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
             if reduced is not faces:
                 indices = ctx.buffer(reduced)
@@ -3511,7 +3516,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 resources.callback(vao.release)
                 probe_plants[id(batch)] = replace(batch, vao=vao, indices=indices)
     finish_stage("understory_and_upload")
-    view_parts = {}
     skylight_foliage = {}
     probe_families = {}
     templates = {}
