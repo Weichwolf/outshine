@@ -63,7 +63,18 @@ class SurfaceAtlasTest(unittest.TestCase):
                 maps[role] = texture
             maps[SurfaceMap.LUNAR_SKY] = maps[SurfaceMap.SOLAR_SKY]
             target.use()
-            with patch.object(type(texture), "read", side_effect=AssertionError("CPU readback")):
+            allocate = ctx.texture
+
+            def filled_atlas(size, channels, *, dtype):
+                # New texture storage may already contain zeros on some drivers.
+                data = np.ones((*size[::-1], channels), dtype=dtype)
+                return allocate(size, channels, data, dtype=dtype)
+
+            with (
+                patch.object(ctx, "texture", side_effect=filled_atlas),
+                patch.object(type(texture), "read", side_effect=AssertionError("CPU readback")),
+                patch.object(type(texture), "write", side_effect=AssertionError("CPU texture upload")),
+            ):
                 atlas, layout = upload_surface_atlas(
                     ctx, program, maps, 1, repeat=(SurfaceMap.SWARD_DETAIL,),
                 )
@@ -71,6 +82,8 @@ class SurfaceAtlasTest(unittest.TestCase):
                 self.assertEqual(ctx.viewport, (0, 0, 1, 1))
                 directory = np.frombuffer(layout.read(), dtype="i4").reshape(-1, 4)
                 pixels = np.frombuffer(atlas.read(), dtype="f4").reshape(atlas.height, atlas.width, 4)
+                x, y = directory[SurfaceMap.HORIZON * MAX_LEVELS, :2]
+                np.testing.assert_array_equal(pixels[y-1:y+2, x-1:x+2], 0)
                 for role, texture in maps.items():
                     for level, (w, h) in enumerate(mip_sizes(texture)):
                         x, y = directory[role * MAX_LEVELS + level, :2]
