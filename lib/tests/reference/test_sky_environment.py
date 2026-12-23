@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from outshine.rendering.sky_environment import (
@@ -342,7 +343,7 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
                 sun=SimpleNamespace(angular_radius_rad=0.00465), solar_irradiance_scale=1.0,
             ),
         )
-        with context as ctx:
+        with context as ctx, patch.object(context, "texture3d", side_effect=AssertionError):
             sky_target = ctx.simple_framebuffer((64, 256), components=4, dtype="f4")
             air_target = ctx.simple_framebuffer(sky_target.size, components=4, dtype="f4")
             atmosphere, sky, *_ = glsl.atmosphere(
@@ -486,7 +487,7 @@ void main() {
             ),
             clouds=cloud_profile("broken-cloud", 0, 0, (0, 0), 0, 2083),
         )
-        with context as ctx:
+        with context as ctx, patch.object(context, "texture3d", side_effect=AssertionError):
             target = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
             archive = glsl.sky_radiance_texture(
                 ctx, np.full((2, 4, 3), 0.125, dtype="f4")

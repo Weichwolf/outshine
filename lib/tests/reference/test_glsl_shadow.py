@@ -148,13 +148,9 @@ class GlslShadowTest(unittest.TestCase):
                 ("OUTSHINE_SPOTLIGHTS", "OUTSHINE_LOCAL_SKYLIGHT"),
             ):
                 with self.subTest(defines=defines):
-                    version = "#version 410 core"
-                    preamble = "".join(f"\n#define {name}" for name in defines)
                     program = ctx.program(
                         vertex_shader=vertex,
-                        fragment_shader=fragment.replace(
-                            version, version + preamble, 1
-                        ),
+                        fragment_shader=glsl.surface_fragment(ctx, defines),
                     )
                     active = {
                         name: program[name].array_length
