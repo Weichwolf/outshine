@@ -214,7 +214,14 @@ def plan_contextual_water_decks(
     groups = deck_groups(context, search, None, allow_wet=True)
     if not groups:
         return ()
-    water = shapely.union_all([body.footprint for body in bodies])
+    footprints = [body.footprint for body in bodies]
+    # Only water touching a track can create a span. Keep entire bodies
+    # and source order so adjacent reaches can still form a single crossing.
+    axes = [line for _, _, group, _, _ in groups for line in group]
+    hits = np.unique(shapely.STRtree(footprints).query(axes, predicate="intersects")[1])
+    if not len(hits):
+        return ()
+    water = shapely.union_all([footprints[i] for i in hits])
     if water.is_empty:
         return ()
     covered = shapely.union_all(
@@ -224,6 +231,7 @@ def plan_contextual_water_decks(
         [reserved, *(deck.superstructure for deck in visible_decks)]
     )
     decks = []
+    support_water = water if len(hits) == len(footprints) else None
     for _, _, group, _, _ in groups:
         workspace = _water_span_workspace(group, water, extent)
         if workspace.is_empty or all(
@@ -256,10 +264,13 @@ def plan_contextual_water_decks(
         )
         clipped = tuple(clipped_water(bodies, workspace))
         height = partial(terrain_height, vertices)
+        # Piers and bracing can extend beyond the track centreline.
+        if support_water is None:
+            support_water = shapely.union_all(footprints)
         for deck in plan_elevated_rail(
             features,
             workspace,
-            water,
+            support_water,
             [*buildings, *outer],
             occupied.union(unknown),
             vertices,
