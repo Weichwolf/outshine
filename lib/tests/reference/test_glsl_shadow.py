@@ -541,7 +541,14 @@ void main() {
                     if maps is None or not maps.matches(capture):
                         shadows.clear(depth=1)
                         maps = glsl.SkylightMaps(world, capture, 0, padded)
+                        if padded:
+                            maps.move_window(centre)
                         glsl.render_skylight(ctx, program, bindings, world, sky, maps, depth=depth)
+                    elif padded and (changed := maps.move_window(centre)):
+                        for i in changed:
+                            x, y, size_px = maps.tile(i)
+                            shadows.clear(depth=1, viewport=(x, y, size_px, size_px))
+                        glsl.render_skylight(ctx, program, bindings, world, sky, maps, depth=depth, tiles=changed)
                     maps.bind(program, centre, volume)
                     if not frames:
                         # The incident direction is opposite the depth axis.
@@ -580,14 +587,14 @@ void main() {
             return leaves, receiver
 
         centres = [np.array((east, 0., .13 * east)) for east in np.linspace(-1.8, 1.8, 25)]
-        frames = self._skylight_frames(mesh, centres, np.eye(4), (24, 24), 96)
+        frames = self._skylight_frames(mesh, centres, np.eye(4), (24, 24), 192)
         self.assertGreater(np.ptp(frames[0][:, 0]), .05)
         self.assertGreater(np.ptp(frames[0][:, 1]), .05)
         np.testing.assert_allclose(frames, np.broadcast_to(frames[0], np.shape(frames)), atol=2e-5)
 
         # Cross a capture boundary and retrace the same windows under leaves.
         path = [np.array([x, 0., 0.]) for x in (0., 2., 4., 6., 4., 2., 0.)]
-        moving = self._skylight_frames(mesh, path, np.eye(4), (24, 24), 96, padded=True)
+        moving = self._skylight_frames(mesh, path, np.eye(4), (24, 24), 192, padded=True)
         np.testing.assert_allclose(moving, np.broadcast_to(frames[0], np.shape(moving)), atol=2e-5)
 
     def test_skylight_resolves_close_overhang_without_self_shadow(self):
@@ -1354,8 +1361,21 @@ void main() {
                     offset = maps.sample_offset(i)
                     np.testing.assert_allclose(tile[:2] + matrix[:2, 3] * (side / 2), offset)
                     np.testing.assert_array_equal(matrix[2], maps.projections[i][2])
-            other = glsl.SkylightVolume(anchor + [24 * span[0] / side, 0, 0], span, base.fade)
-            self.assertGreater(glsl.sky_depth_volume(other, anchor).centre[0], anchor[0])
+            initial = maps.projections.copy()
+            other = anchor + [40 * span[0] / side, 0, 0]
+            changed = maps.move_window(other)
+            self.assertGreater(len(changed), 0)
+            self.assertLess(len(changed), len(initial))
+            self.assertEqual(changed, tuple(np.flatnonzero(np.any(initial != maps.projections, axis=(1, 2)))))
+            self.assertEqual(maps.move_window(other), ())
+            matrices, tiles = maps.windows(other)
+            for i, (matrix, tile) in enumerate(zip(matrices, tiles, strict=True)):
+                x, y, size = maps.tile(i)
+                shift = tile[:2] - [x, y]
+                self.assertTrue(np.all((0 <= shift) & (shift + side <= size)))
+                np.testing.assert_allclose(tile[:2] + matrix[:2, 3] * (side / 2), maps.sample_offset(i))
+            self.assertEqual(maps.move_window(anchor), changed)
+            np.testing.assert_array_equal(maps.projections, initial)
 
     def test_shadow_tiles_update_independently_and_reproduce_the_origin(self):
         from unittest.mock import MagicMock
