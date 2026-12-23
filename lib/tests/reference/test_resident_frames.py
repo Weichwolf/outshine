@@ -80,6 +80,24 @@ class ResidentFramesTest(unittest.TestCase):
         moved[0, 0] *= -1
         self.assertFalse(probe.matches(step, moved, "path", origin))
 
+    def test_rear_light_stays_anchored_across_short_steps_and_reversal(self):
+        from outshine.rendering.glsl import _RearProbe
+
+        origin = np.array([0., 0., 1.6])
+        world = SimpleNamespace(eye=origin.copy(), support="path")
+        capture = Mock(side_effect=[("start",), ("out",), ("return",)])
+        probe = None
+        for position, field in (
+            (0., "start"), (.025, "start"), (.05, "start"), (.075, "start"),
+            (.10, "out"), (.075, "out"), (.05, "out"), (.025, "out"), (0., "return"),
+        ):
+            world.eye[0] = position
+            projection = np.eye(4)
+            projection[0, 3] = -position
+            probe = _RearProbe.acquire(probe, world, projection, origin, capture)
+            self.assertEqual(probe.fields, (field,))
+        self.assertEqual(capture.call_count, 3)
+
     def test_cover_upload_preserves_strided_views_and_shares_contiguous_storage(self):
         from outshine.rendering.glsl import cover_texture
 
