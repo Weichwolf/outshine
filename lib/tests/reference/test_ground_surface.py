@@ -1362,6 +1362,18 @@ class GroundSurfaceTest(unittest.TestCase):
                 wanted = expected if reach is None else np.where(expected <= reach, expected, np.inf)
                 np.testing.assert_array_equal(distance(xy, reach), wanted)
 
+    def test_sparse_clearance_reuses_edge_index_at_exact_reach(self):
+        x = np.arange(1024, dtype=float) * 3
+        lines = shapely.linestrings(np.stack((np.c_[x, x * 0], np.c_[x + 1, x * 0]), axis=1))
+        index = shapely.STRtree(lines)
+        xy = np.c_[x[::4] + .5, np.full(256, .75)]
+        xy[::3, 1] = np.nextafter(.75, 1.)
+        xy[1::3, 0] -= 1
+        expected = shapely.distance(shapely.points(xy), lines[::4])
+        with patch("outshine.geometry.segment_crossings.shapely.STRtree", side_effect=AssertionError):
+            actual = segment_clearance(index)(xy, .75)
+        np.testing.assert_array_equal(actual, np.where(expected <= .75, expected, np.inf))
+
     def test_clearance_resumes_sparse_queries_after_an_overlapping_block(self):
         dense = [[(-10., 0.), (-5., 0.)]] * 24
         sparse = [[(1., 0.), (5., 1.)], [(6., 0.), (6., 0.)]]
