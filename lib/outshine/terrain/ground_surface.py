@@ -513,16 +513,30 @@ def _terminal_cuts(paths, nodes, carriageways, restricted, cutouts):
             cutouts.setdefault(arm, []).append(cut)
 
 
-def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None):
+def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None, cache=None):
     """Follow the crossing across material splits until it exits the carriageway."""
-    pending = [(path, axis)]
+    # Several starting arms can reach the same junction. Only the geometry
+    # belongs to the carriageway. Acceptance and visit order belong to each trace.
+    pieces, cuts = ({}, {}) if cache is None else cache
+    pending = [(path, None)]
     visited = set()
-    # A junction can bring the trace back to the same arm from either end.
-    # Its clipped parts are fixed for this carriageway, even when the
-    # transverse test depends on the direction of arrival.
-    pieces = {}
+    remaining = {}
     while pending:
-        index, contact = pending.pop()
+        index, exit_node = pending.pop()
+        contact = axis
+        if exit_node is not None:
+            end, contact, arms = exit_node
+            # Visit each incoming arm at this tip once. Consume the stack
+            # lazily so a nested return keeps the original depth-first order.
+            if end not in remaining:
+                # A closed arm contributes two adjacent entries to the node.
+                remaining[end] = list(dict.fromkeys(i for i, _ in arms))
+            choices = remaining[end]
+            if not choices or (len(choices) == 1 and choices[-1] == index):
+                continue
+            # Leave the incoming arm available for a return from another arm.
+            pending.append((index, exit_node))
+            index = choices.pop(-2 if choices[-1] == index else -1)
         _, line, width, _ = paths[index]
         if index not in pieces:
             segment = clipped if index == path and clipped is not None else line.intersection(area)
@@ -531,30 +545,27 @@ def _walk_crossing(paths, nodes, path, axis, area, *, clipped=None):
             key = index, part
             if key in visited or part.geom_type != "LineString" or not part.intersects(contact):
                 continue
+            coords = part.coords
+            ends = coords[0], coords[-1]
             if contact is not axis:
-                outer = (
-                    part.coords[-1]
-                    if part.coords[0] == contact.coords[0]
-                    else part.coords[0]
-                )
-                if not _transverse_arm(
-                    axis, contact, shapely.Point(outer), part.length
-                ):
+                outer = ends[1] if ends[0] == contact.coords[0] else ends[0]
+                if not _transverse_arm(axis, contact, shapely.Point(outer), part.length):
                     continue
             visited.add(key)
-            yield (
-                index,
-                part.buffer(width / 2, cap_style="square", quad_segs=2).intersection(
-                    area
-                ),
-            )
-            for end in (part.coords[0], part.coords[-1]):
-                arms = nodes.get(end, ())
-                if len(arms) < 2 or not area.contains(shapely.Point(end)):
-                    continue
-                for other, _ in arms:
-                    if other != index:
-                        pending.append((other, shapely.Point(end)))
+            if key not in cuts:
+                cut = part.buffer(width / 2, cap_style="square", quad_segs=2).intersection(area)
+                exits = []
+                for end in ends:
+                    arms = nodes.get(end, ())
+                    if len(arms) >= 2:
+                        tip = shapely.Point(end)
+                        if area.contains(tip):
+                            exits.append((end, tip, arms))
+                cuts[key] = cut, exits
+            cut, exits = cuts[key]
+            yield index, cut
+            for exit_node in exits:
+                pending.append((index, exit_node))
 
 
 def _crossing_cuts(paths, nodes, lines, widths, axes, areas):
@@ -585,9 +596,14 @@ def _crossing_cuts(paths, nodes, lines, widths, axes, areas):
         strips = shapely.buffer(parts[direct], widths[path[rows]] / 2, cap_style="square", quad_segs=2)
         cuts = shapely.intersection(strips, areas[road[rows]])
         offsets = np.r_[0, np.bincount(rows, minlength=len(path)).cumsum()]
+        # Release shared geometry at the end of this batch of crossing pairs.
+        by_lane = {}
         for i, (walk, lane) in enumerate(zip(path, road, strict=True)):
             if trace[i]:
-                yield from _walk_crossing(paths, nodes, walk, axes[lane], areas[lane], clipped=segments[i])
+                cache = by_lane.setdefault(lane, ({}, {}))
+                yield from _walk_crossing(
+                    paths, nodes, walk, axes[lane], areas[lane], clipped=segments[i], cache=cache,
+                )
             else:
                 for j in range(offsets[i], offsets[i + 1]):
                     yield walk, cuts[j]
