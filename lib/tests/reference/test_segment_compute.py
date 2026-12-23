@@ -374,9 +374,8 @@ class SegmentComputeTest(unittest.TestCase):
         # farther edge in the right cell still requires CPU resolution.
         samples = np.array([[0., 0.], [.25, 0.], [-.25, 0.]])
         lines = np.array([[x, -1., x, 1.] for x in (-4., -1., 1. + 1e-14, 4.)])
-        with self.compute(self.context()):
-            with segment_grid.get()(lines, sample_count=len(samples)) as query:
-                ids = query(samples, reach=5., unique_edge=True)
+        with self.compute(self.context()), segment_grid.get()(lines, sample_count=len(samples)) as query:
+            ids = query(samples, reach=5., unique_edge=True)
         np.testing.assert_array_equal(ids, [-2, 2, 1])
 
     def test_short_clearance_batches_bound_grid_build_cost(self):
