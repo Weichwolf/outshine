@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation import default_cover
 from outshine.vegetation.grass_cover import blades
 from outshine.vegetation.grass_season import STRAW_BLADES
+from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.meadow import meadow_cover, meadow_tuft, short_tuft
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
@@ -23,6 +24,27 @@ from outshine.world.scene import SceneView
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_each_stature_spans_all_headings_and_each_shape_spans_the_detail_band(self):
+        plan = GroundCoverPlan(seed=83, density_m2=16, cell_m=3)
+        marks = plan.sites((0, 0), (64, 64), include_ids=False)["marks"]
+        turn, detail = default_cover._tuft_variation(marks)
+        short = marks[:, 0] < default_cover.SHORT_TUFT_FRACTION
+        variant = np.floor(marks[:, 1] * 3)
+
+        def check_spread(values):
+            counts, _ = np.histogram(values, bins=12, range=(0, 1))
+            np.testing.assert_allclose(counts, len(values) / 12, rtol=0.12)
+
+        for group in (short, ~short):
+            check_spread(turn[group] / (2 * np.pi))
+        for shape in range(3):
+            check_spread(detail[variant == shape])
+
+        # Camera culling can change both the subset and the submission order.
+        selected = slice(None, None, -7)
+        repeated = default_cover._tuft_variation(marks[selected])
+        np.testing.assert_array_equal(repeated, (turn[selected], detail[selected]))
+
     def test_instancing_preserves_fitted_roots_and_unscattered_meshes(self):
         mesh = short_tuft(0)
         roots = np.array([[1., 2., 3.], [-5., 2., 0.1]])
