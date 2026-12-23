@@ -1501,11 +1501,23 @@ def _fixed_labels(vertices, faces, base, footprints, cover_base, edges):
     return base
 
 
+def _partition_edges(footprints, breaks, regional):
+    shapes = [*shapely.boundary(list(footprints.values())), *breaks]
+    # Face selection only needs the original segments. Node regional linework
+    # once with the terrain rings on the common micron grid. Fixed precision
+    # and mixed collections still need their original overlay semantics.
+    if regional and shapes and not shapely.get_precision(shapes).any():
+        lines = shapely.get_parts(shapes)
+        if (len(lines) and not shapely.get_precision(lines).any()
+                and np.all(shapely.get_type_id(lines) == shapely.GeometryType.LINESTRING)):
+            return shapely.multilinestrings(lines)
+    return shapely.union_all(shapes)
+
+
 def partition_triangles(
-    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None
+    vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None, cut_cache=None, regional=False,
 ):
-    boundary = shapely.boundary(list(footprints.values()))
-    edges = shapely.union_all([*boundary, *breaks])
+    edges = _partition_edges(footprints, breaks, regional)
     crossing, source = _crossing_faces(vertices[:, :2], edges, triangles=triangles)
     fixed_faces = triangles[~crossing]
     fixed = _fixed_labels(vertices, fixed_faces, base[~crossing], footprints, cover_base, edges)
