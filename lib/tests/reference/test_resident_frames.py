@@ -8,6 +8,59 @@ from outshine.rendering.image import gl_context, resident_scene
 
 
 class ResidentFramesTest(unittest.TestCase):
+    def test_diffuse_probes_keep_camera_emission_normal_and_wide_albedo(self):
+        from outshine.rendering import glsl
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx, glsl.FrameBuffers(ctx) as buffers:
+            program = buffers.own(ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"),
+                fragment_shader=glsl.shader(glsl.HERE / "reference.frag", directives=["#define OUTSHINE_DIFFUSE_PROBES"]),
+            ))
+            draw = buffers.own(glsl.upload(
+                ctx, program, "wall", [(-1, 0, -1), (3, 0, -1), (-1, 0, 3)], [(0, 1, 2)], [(0, 0, 0, 0, 1)],
+            ))
+            program["viewProjection"].write(np.eye(4, dtype="f4")[[0, 2, 1, 3]].T.copy())
+            program["eye"].value = (0., -10., 0.)
+            program["eyeKm"].value = 6360.01
+            program["sun"].value = (0., -1., 0.)
+            program["shadowMoon"].value = True
+            program["directSunRadiance"].value = (2., 3., 1.)
+            program["surface"].value = (.3, .5, .2, .8)
+            program["surfaceMoisture"].value = (1., 0., 0., 0.)
+            program["visibilityLayers"].write(np.array([[.4, 1., 10.], [0.] * 3, [0.] * 3], "f4"))
+            program["waterSky"].value = 1
+            buffers.own(ctx.texture_array((1, 1, 2), 3, bytes(24), dtype="f4")).use(1)
+            buffers.own(ctx.texture((1, 1), 3, bytes([255] * 3))).use(0)
+            fields = [buffers.own(ctx.texture((4, 4), 4, dtype="f4")) for _ in range(4)]
+            target = buffers.own(ctx.framebuffer(fields))
+            target.use()
+
+            def sample(mode):
+                target.clear()
+                program["diffuseProbe"].value = mode
+                draw.vao.render(instances=1)
+                light, normal, albedo = (
+                    np.frombuffer(field.read(), "f4").reshape(-1, 4) for field in fields[1:]
+                )
+                return np.column_stack((light, normal[:, :3], albedo[:, :3]))
+
+            camera = sample(0)
+            self.assertGreater(camera[:, :3].max(), 0.)
+            np.testing.assert_allclose(camera[:, 3], 1.)
+            # The haze attenuates the wide view's receiver reflectance.
+            x, z = (np.indices((4, 4)).reshape(2, -1) - 1.5) / 2
+            distance = np.sqrt(100. + x * x + z * z)
+            np.testing.assert_allclose(camera[:, 7], .3 * np.exp(-.01 * distance), rtol=1e-5)
+            np.testing.assert_allclose(sample(1), camera)
+            np.testing.assert_allclose(sample(2)[:, :7], camera[:, :7])
+            np.testing.assert_allclose(sample(0), camera)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_rear_probe_limits_travel_and_requires_matching_view_and_support(self):
         from outshine.rendering.glsl import _RearProbe
 

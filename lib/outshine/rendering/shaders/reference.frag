@@ -86,6 +86,11 @@ uniform vec3 visibilityAirlight;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform int glazingPass;
+#ifdef OUTSHINE_DIFFUSE_PROBES
+uniform int diffuseProbe; // 0 camera or mirror, 1 wide, 2 rear or portal
+#else
+const int diffuseProbe = 0;
+#endif
 #ifdef OUTSHINE_OPAQUE_DEPTH
 uniform sampler2D opaqueDepth;
 uniform bool rejectHidden;
@@ -572,8 +577,20 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
 }
 
 vec3 viewAerial(vec3 light, vec3 ray, float distanceKm, out vec3 throughput) {
+  // No probe consumes the displayed colour. Only the wide view uses
+  // atmospheric throughput to attenuate albedo for its second bounce.
+  if (diffuseProbe == 2) {
+    throughput = vec3(1.);
+    return vec3(0.);
+  }
   Medium air = referenceAir(0.);
   vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
+  if (diffuseProbe == 1) {
+    throughput = transmission;
+    if (visibilityLayers[0].z > 0.)
+      throughput *= exp(-visibilityDepth(ray, 0., distanceKm));
+    return vec3(0.);
+  }
   ivec2 skySize = surfaceMapSize(SURFACE_MAP_SOLAR_SKY);
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
       SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
@@ -1016,7 +1033,7 @@ void main(){
       reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
     }
     vec3 reflection = reflect(-view, n);
-    vec3 specular = filteredSky(reflection, roughness);
+    vec3 specular = diffuseProbe == 0 ? filteredSky(reflection, roughness) : vec3(0.);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
     // Keep narrow reflections and glazing at full angular resolution.
     int stride = metalness > 0. || glassIor > 1. || roughness < .5 ? 1 : skylightStride;
@@ -1026,7 +1043,7 @@ void main(){
     front *= sky.diffuse;
     specular *= sky.specular;
 #endif
-    if (glassIor > 1.) specular = paneEnvironment(n, specular);
+    if (glassIor > 1. && diffuseProbe == 0) specular = paneEnvironment(n, specular);
     skyDiffuse = (1. - reflectance) * front;
     front = skyDiffuse + reflectance * specular;
   }

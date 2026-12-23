@@ -3332,7 +3332,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         and not world.woodland_floor.is_empty
     )
     use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
-    defines = []
+    defines = ["OUTSHINE_DIFFUSE_PROBES"] if rotating else []
     if world.spotlights:
         defines.append("OUTSHINE_SPOTLIGHTS")
     if use_prepass:
@@ -4099,11 +4099,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog[uniform].value = tuple(axis)
         prog["maxTransmissionShift"].value = MAX_WARP_UV
 
-        def draw_opaque(matrix, eye=None, *, primary=False):
+        def draw_opaque(matrix, eye=None, *, primary=False, wide_probe=False):
             prog["eye"].value = tuple(world.eye if eye is None else eye)
             prog["viewProjection"].write(matrix.T.astype("f4").tobytes())
             if rotating and allow_skylight:
                 prog["skylightStride"].value = 2 if primary else 4
+            if rotating:
+                # Only the wide probe receives a second bounce and needs albedo.
+                prog["diffuseProbe"].value = 0 if primary else (1 if wide_probe else 2)
             return materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
                 prepass=prepass if primary and volume is not None else None, probe=not primary,
@@ -4116,7 +4119,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if capture_wide:
             with measure("probes"):
                 extent = tuple(side // 4 for side in target.size)
-                surroundings = buffers.surroundings("wide", extent, wide, draw_opaque)
+                surroundings = buffers.surroundings("wide", extent, wide, partial(draw_opaque, wide_probe=True))
                 if rear_view is not None:
                     eligible = rotating and not portal_weight and not world.spotlights
                     reuse_rear = (
