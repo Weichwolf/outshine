@@ -1564,6 +1564,17 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(np.std(gain), 0.06)
         self.assertGreater(gain.min(), 0)
 
+    def test_filtered_sward_keeps_tuft_contrast_without_negative_tints(self):
+        pixels = ground_detail(MEADOW_DETAIL)
+        fine, offset, broad = sward_tint()
+        # The two UV scales sample different locations, even under one footprint.
+        self.assertGreater(1 + offset + fine * pixels[..., 0].min() + broad * pixels[..., 3].min(), 0)
+        # Sixteen centimetres on the fine map and about 24 cm on the broad map.
+        for channel, block, gain, minimum in ((0, 16, fine, 0.035), (3, 4, broad, 0.08)):
+            side = len(pixels) // block
+            filtered = pixels[..., channel].reshape(side, block, side, block).mean(axis=(1, 3))
+            self.assertGreater(gain * filtered.std(), minimum)
+
     def test_closed_meadow_hides_soil_across_the_stem_handoff(self):
         sample = OpenGroundSample(
             abundance=np.array([0.95, 0.15]),

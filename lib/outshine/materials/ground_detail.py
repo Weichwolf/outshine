@@ -1890,6 +1890,6 @@ def _bake_detail(name):
 def sward_tint():
     """Centre the mip-filtered canopy tint around its mean reflectance."""
     pixels = ground_detail(MEADOW_DETAIL)
-    fine_gain, broad_gain = 2.5, 0.33
+    fine_gain, broad_gain = 2.5, 0.52
     centre = fine_gain * pixels[..., 0].mean() + broad_gain * pixels[..., 3].mean()
     return fine_gain, -float(centre), broad_gain

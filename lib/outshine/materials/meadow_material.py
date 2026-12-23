@@ -114,7 +114,10 @@ def bake_meadow(rng, size, fine, patches):
     coverage, height = canopy_tile(rng, size)
     shelter = gaussian_filter(coverage, 5, mode="wrap")
     tint = 0.73 + 0.27 * coverage - 0.15 * shelter + 0.035 * fine
+    # Higher blade tips catch more light than the sheltered lower layer.
+    tint += 0.34 * (height - height.mean())
     roughness = 0.93 - 0.065 * coverage + 0.015 * patches
     relief = 0.0050 * gaussian_filter(height, 0.8, mode="wrap") + 0.00028 * fine
-    macro = np.clip(0.5 + 0.17 * patches, 0, 1)
+    # Keep tuft-scale gaps after the fine blade silhouettes filter away.
+    macro = np.clip(0.5 + 0.17 * patches + 0.54 * (coverage - shelter), 0, 1)
     return tint, roughness, relief, macro
