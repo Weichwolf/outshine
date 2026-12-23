@@ -1436,6 +1436,20 @@ def draw_spotlight_depth(ctx, draws, projections, columns, size):
                     resource.release()
 
 
+def resident_spotlights(ctx, prog, draws, world, resources):
+    """Keep camera-independent light projections and casters for the scene lifetime."""
+    if not world.spotlights:
+        return ()
+    # Limit persistent depth storage to 256 MiB. Larger scenes use view culling.
+    limit = min(8192, ctx.info["GL_MAX_TEXTURE_SIZE"])
+    if len(world.spotlights) > (limit // SPOTLIGHT_SHADOW_SIZE) ** 2:
+        return ()
+    textures = render_spotlight_shadows(ctx, prog, draws, world)
+    for texture in textures:
+        resources.callback(texture.release)
+    return textures
+
+
 def render_spotlight_shadows(ctx, prog, draws, world, views=()):
     lights = spotlights_in_views(world, views)
     count = len(lights)
@@ -4024,6 +4038,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating and light_meshes:
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
+    fixed_lights = resident_spotlights(ctx, prog, draws, world, resources) if rotating else ()
     timers = _FrameTimers(ctx)
     prepare_turn = rotating
     rear_probe = None
@@ -4124,7 +4139,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog["skylightFade"].value = (-2., -1.)
         shadow_atlas.use(SHADOW_TEXTURE_UNIT)
         shadow_maps = ()
-        if world.spotlights:
+        if fixed_lights:
+            fixed_lights[0].use(SPOTLIGHT_TEXTURE_UNIT)
+            fixed_lights[1].use(SPOTLIGHT_DEPTH_UNIT)
+        elif world.spotlights:
             views = (wide, *(m @ plane.mirror() for plane in mirrors))
             if rear_view is not None:
                 views += (rear_view,)
@@ -4289,6 +4307,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             else None,
             "sky_radiance": str(sky_path) if sky_path is not None else "computed",
             "shadow_gpu_ms": round(shadow_time.elapsed * 1e-6, 2) if shadow_time is not None else 0.,
+            "spotlight_count": len(world.spotlights),
+            "spotlight_atlas_reused": bool(fixed_lights),
             "shadow_atlas_size": shadow_size,
             "shadow_tiles_updated": direct_tiles.updated if direct_tiles is not None else tuple(shadow_tiles),
             **(

@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from math import pi, sqrt
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 from outshine import Spotlight
@@ -94,6 +95,28 @@ class SpotlightsTest(unittest.TestCase):
             spotlights_in_views(world, [camera, mirror]), (edge, reflected)
         )
         self.assertEqual(spotlights_in_views(world, []), world.spotlights)
+
+    def test_resident_atlas_respects_device_and_scene_budgets(self):
+        from outshine.rendering import glsl
+
+        ctx = SimpleNamespace(info={"GL_MAX_TEXTURE_SIZE": 1024})
+        world = SimpleNamespace(spotlights=())
+        textures = Mock(), Mock()
+        with patch.object(glsl, "render_spotlight_shadows", return_value=textures) as render:
+            with ExitStack() as resources:
+                for limit, count in ((1024, 0), (1024, 5), (16384, 257)):
+                    ctx.info["GL_MAX_TEXTURE_SIZE"] = limit
+                    world.spotlights = (None,) * count
+                    self.assertEqual(glsl.resident_spotlights(ctx, None, (), world, resources), ())
+                render.assert_not_called()
+                ctx.info["GL_MAX_TEXTURE_SIZE"] = 1024
+                world.spotlights = (None,) * 4
+                self.assertEqual(glsl.resident_spotlights(ctx, None, (), world, resources), textures)
+                render.assert_called_once_with(ctx, None, (), world)
+                for texture in textures:
+                    texture.release.assert_not_called()
+            for texture in textures:
+                texture.release.assert_called_once_with()
 
     def test_heading_orients_the_beam_even_at_vertical_pitch(self):
         from outshine.rendering.glsl import spotlight_projection
