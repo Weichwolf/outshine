@@ -24,6 +24,7 @@ from outshine.rendering.water_transmission import (
     _clip_rock_footprint,
     _clip_submerged,
     _flat_aperture,
+    _moving_plant_mask,
     _pack_aperture,
     _plant_mesh,
     _project_aperture,
@@ -751,6 +752,44 @@ void main() {
             self.assertIs(group.instances, rows)
             entry, _ = flat_aperture(world.eye, 0., rows[:, :3])
             np.testing.assert_array_equal(group.entries, entry - world.eye)
+
+    def test_plant_aperture_bounds_match_full_refraction_across_depths_and_headings(self):
+        anchors = np.random.default_rng(49).uniform((-30, -30, -12), (30, 30, 1), (4096, 3))
+        # Include points on both sides of a strict clip tie at the surface.
+        anchors[:3] = [[2.55 + d, 2., 0.] for d in (-1e-10, 0., 1e-10)]
+        north = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        for height in (.011, 1., 9.):
+            eye = np.array([0., 0., height])
+            entries = flat_aperture(eye, 0., anchors)[0] - eye
+            for basis in (north, -north, np.diag([1.2, 2., -1.])):
+                x, y, z = (entries @ basis.T).T
+                expected = (z > -.55) & (abs(x) < z + .55) & (abs(y) < z + .55)
+                np.testing.assert_array_equal(_moving_plant_mask(anchors, eye, 0., basis), expected)
+
+    def test_dense_shoots_trace_only_uncertain_rays_then_reuse_a_stationary_turn(self):
+        from outshine.rendering import water_transmission
+
+        sites = np.zeros((600, 5))
+        sites[:, 1] = np.linspace(-20., 20., len(sites))
+        sites[:, 2] = -1.
+        groups = [("shoots", {}, rows) for rows in (sites[:200], sites[:0], sites[200:])]
+        aquatic = SimpleNamespace(bed_plants=lambda *_: groups, floating_roots=lambda _: ())
+        world = SimpleNamespace(eye=np.array([0., 0., 1.]), aquatic=aquatic)
+        plants = TransmissionPlants()
+        args = world, object(), None, 0., np.array([.4, .2, .8])
+        north = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        list(plants.visible(*args, north))
+        world.eye[1] += .1
+        with patch.object(water_transmission, "flat_aperture", wraps=flat_aperture) as trace:
+            for basis in (north, -north, north):
+                masks = [keep for _, keep in plants.visible(*args, basis)]
+                self.assertEqual(list(map(len, masks)), [200, 0, 400])
+                entries = flat_aperture(world.eye, 0., sites[:, :3])[0] - world.eye
+                x, y, z = (entries @ basis.T).T
+                np.testing.assert_array_equal(np.concatenate(masks), np.maximum(abs(x), abs(y)) < z + .55)
+            partial, full = trace.call_args_list
+            self.assertLess(len(partial.args[2]), len(sites))
+            self.assertEqual(len(full.args[2]), len(sites))
 
     def test_turn_reuses_plant_sites_and_reselects_each_heading(self):
         mesh = np.array([[0., 0., 0.], [.1, 0., 0.], [0., 0., .2]]), np.array([[0, 1, 2]])
