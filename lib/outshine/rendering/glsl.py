@@ -238,6 +238,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
+from outshine.vegetation.woodland import PROBE_SPRAYS
 from outshine.vegetation.woodland_herbs import probe_herb_faces
 from outshine.vegetation.woodland_stem import probe_stem_faces
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -1005,9 +1006,10 @@ def _probe_tree_meshes(ctx, prog, resources, families):
     for family in families.values():
         _, coarse, vertices, faces = max(family, key=lambda item: item[0])
         indices = coarse.indices
-        if coarse.name.endswith(" bark"):
-            reduced = probe_stem_faces(vertices, faces)
-            if len(reduced) < len(faces):
+        if faces is not None and (coarse.name.endswith(" bark") or coarse.name in PROBE_SPRAYS):
+            reduce_faces = PROBE_SPRAYS.get(coarse.name, probe_stem_faces)
+            reduced = reduce_faces(vertices, faces)
+            if 0 < len(reduced) < len(faces):
                 indices = ctx.buffer(np.ascontiguousarray(reduced, dtype="i4"))
                 resources.callback(indices.release)
         for _, batch, _, _ in family:
@@ -3548,20 +3550,25 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
-            if batch is not None and family is not None and (name == "foliage" or name.endswith(" bark")):
-                stem = faces if name.endswith(" bark") else None
-                probe_families.setdefault((family, name), []).append((group, batch, vertices, stem))
+            if batch is not None and family is not None and (
+                name == "foliage" or name.endswith(" bark") or name in PROBE_SPRAYS
+            ):
+                parts = None if name == "foliage" else faces
+                probe_families.setdefault((family, name), []).append((group, batch, vertices, parts))
     templates.clear()
     crown_sites = world.rendered_crown_sites
     for _, meshes, plants in chain(
         crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
         world.aquatic.aquatic_plants(), world.paramo_tufts,
     ):
+        family = getattr(meshes, "probe_family", None) if rotating else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
-            if rotating and batch is not None and name.endswith(" bark"):
+            if batch is not None and family is not None and name == "foliage":
+                probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))
+            if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):
                 # Regional stems retain their own crown and scaffold.
                 probe_families[object(), name] = [(0, batch, vertices, faces)]
     probe_plants.update(_probe_tree_meshes(ctx, prog, resources, probe_families))

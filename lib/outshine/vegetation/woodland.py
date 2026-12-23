@@ -105,6 +105,7 @@ NEEDLE_SPRAYS = {
     **{name: recipe.foliage_mesh for name, recipe in CONIFER_RECIPES.items()},
 }
 CONIFERS = tuple(NEEDLE_SPRAYS)
+PROBE_SPRAYS = {abies.FOLIAGE: abies.probe_spray_faces}
 
 
 def foliage_step(width_px, *, compound):
