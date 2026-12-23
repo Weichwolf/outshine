@@ -523,19 +523,24 @@ def find_paved_walk(
         if gradients is not None:
             faces = index.query(swept, "intersects")
             faces = faces[usable[faces]]
-            patches = shapely.intersection(index.geometries[faces], swept)
-            faces = faces[shapely.area(patches) > 0]
             xy = shapely.get_coordinates(edge)
             along = (xy[1] - xy[0]) / edge.length
             axes = np.column_stack((along, along[::-1] * [-1, 1]))
-            if np.any(abs(gradients[faces] @ axes) > grade_limits):
+            steep = np.any(abs(gradients[faces] @ axes) > grade_limits, axis=1)
+            # Only a steep panel with positive overlap can reject this edge.
+            if steep.any() and shapely.relate_pattern(
+                index.geometries[faces[steep]], swept, "2********"
+            ).any():
                 return None
         profile = pavement_edge_profile(surface, index, edge)
-        if profile is None or (
-            gradients is not None
-            and not _continuous_panels(surface, index, faces, swept)
-        ):
+        if profile is None:
             return None
+        if gradients is not None and not _continuous_panels(surface, index, faces, swept):
+            # Continuity of all contacts implies continuity of the interior
+            # subset. On failure retry without boundary-only neighbours.
+            inside = shapely.relate_pattern(index.geometries[faces], swept, "2********")
+            if inside.all() or not _continuous_panels(surface, index, faces[inside], swept):
+                return None
         return _bounded_walk_profile(profile, maximum_grade)
 
     direct = trace(shapely.LineString(ends))
