@@ -402,6 +402,19 @@ class RegionalPartitionTest(TestCase):
 
         self.check_obstacles(actual, expected)
 
+    def test_large_blocks_share_wall_repair_even_for_a_sparse_window(self):
+        blocks = np.array([
+            shapely.MultiPolygon([shapely.box(x, y, x + 1, y + 1) for x in range(24)])
+            for y in (0, 10)
+        ])
+        expected = shapely.make_valid(blocks)
+        with patch.object(shapely, "make_valid", side_effect=AssertionError):
+            full = repair_blocks(blocks)
+            near = repair_blocks(blocks, windows=[shapely.box(-1, -1, 1, 1)])
+        self.check_obstacles(full, expected)
+        self.assertEqual(near[0].wkb, full[0].wkb)
+        self.assertIsNone(near[1])
+
     def test_courtyard_walls_use_both_rings_and_defer_nested_islands(self):
         box = shapely.box
         shell = box(0, 0, 10, 10) - box(1, 1, 9, 9) - box(1, 9.2, 3, 9.8)
