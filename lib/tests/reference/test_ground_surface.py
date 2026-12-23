@@ -3118,6 +3118,25 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual([i for i, _ in cuts], [0, 1, 2])
         self.assertEqual(clip.call_count, 2)
 
+    def test_crossing_fan_reuses_cuts_and_retains_depth_first_visits(self):
+        axis = LineString([(-10, 0), (10, 0)])
+        area = box(-10, -3, 10, 3)
+        arms = [LineString([(0, 0), (x, 6)]) for x in range(-2, 3)]
+        paths = [("sidewalk", arm, 1.5, None) for arm in arms]
+        with patch.object(LineString, "buffer", autospec=True, side_effect=LineString.buffer) as buffer:
+            cuts = list(_crossing_cuts(
+                paths, _route_nodes(paths), np.asarray(arms), np.full(5, 1.5), (axis,), (area,),
+            ))
+        self.assertEqual(buffer.call_count, len(arms))
+        expected = []
+        for first in range(len(arms)):
+            expected.append(first)
+            expected.extend(j for j in reversed(range(len(arms))) if j != first)
+        self.assertEqual([arm for arm, _ in cuts], expected)
+        originals = dict(cuts)
+        for arm, cut in cuts:
+            self.assertIs(cut, originals[arm])
+
     def test_batched_walk_cuts_keep_split_arms_and_source_order(self):
         axes = (LineString([(-10, 0), (1600, 0)]),)
         areas = (box(-10, -3, 1600, 3),)
