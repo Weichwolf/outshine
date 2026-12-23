@@ -2008,7 +2008,7 @@ class SurfaceMaterials:
         if prepass is not None:
             with measure("camera_depth"):
                 # Stream fixed surfaces first so indirect selection sees their depth.
-                # Replay the same batches and compacted instance ranges for colour.
+                # Keep batch order for colour, including draws with depth ties.
                 prepass.use()
                 prepass.clear(depth=1.)
                 # CPU-compacted views own temporary arrays. Their colour program
@@ -2025,6 +2025,8 @@ class SurfaceMaterials:
                 target.use()
                 prepass.depth_attachment.use(OPAQUE_DEPTH_UNIT)
                 self.prog["rejectHidden"].value = True
+                if indirect is not None and any(id(batch) in indirect.jobs for batch in selected):
+                    indirect.refine_depth()
         with measure("camera_colour"):
             glazing = self.draw(visible, capture=capture, indirect=indirect, probe=probe)
             if prepass is not None:

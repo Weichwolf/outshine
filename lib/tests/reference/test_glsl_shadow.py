@@ -1089,13 +1089,27 @@ void main() {
             matrix = np.eye(4, dtype="f4")
             matrix[3] = (0, 0, 1, 0)
 
-            def check_selection(kept):
-                list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
+            def check_stream(kept):
                 selector.finish()
                 ctx.memory_barrier(glsl.moderngl.BUFFER_UPDATE_BARRIER_BIT)
                 count = np.frombuffer(selector.commands.read(), "u4")[1]
                 stream = np.frombuffer(selector.stream.read(), "f4").reshape(-1, 5)
                 np.testing.assert_array_equal(stream[:count], sites[kept])
+
+            def check_selection(kept):
+                list(glsl.view_batches(ctx, program, [batch], matrix, indirect=selector, depth=depth))
+                check_stream(kept)
+
+            # Additional occluders fill the left opening after the initial
+            # selection. The right opening and depth tie must survive replay.
+            target.clear(depth=np.log2(1.75) / np.log2(240001.))
+            target.clear(depth=1., viewport=(23, 31, 1, 1))
+            target.clear(depth=1., viewport=(73, 31, 1, 1))
+            ctx.viewport = (0, 0, 97, 65)
+            check_selection([0, 1, 2, 3])
+            target.clear(depth=np.log2(1.75) / np.log2(240001.), viewport=(23, 31, 1, 1))
+            selector.refine_depth()
+            check_stream([1, 2, 3])
 
             # Two mirror slots share a depth texture. Only the second has
             # a one-pixel hole through which the left instance is visible.

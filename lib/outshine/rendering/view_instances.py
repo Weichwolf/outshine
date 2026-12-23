@@ -143,6 +143,16 @@ class ViewInstances:
         self.ranges.bind_to_storage_buffer(1)
         self.stream.bind_to_storage_buffer(2)
         self.commands.bind_to_storage_buffer(3)
+        self._dispatch()
+
+    def refine_depth(self):
+        """Repeat the bound selection after instances have filled camera depth."""
+        # Wait for the depth draws to consume both buffers before rewriting
+        # them. The camera and depth texture stay bound through the prepass.
+        self.finish()
+        self._dispatch()
+
+    def _dispatch(self):
         self.program.run(self.groups)
         self.ctx.memory_barrier(moderngl.VERTEX_ATTRIB_ARRAY_BARRIER_BIT | moderngl.COMMAND_BARRIER_BIT)
 

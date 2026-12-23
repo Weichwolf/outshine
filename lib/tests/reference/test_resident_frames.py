@@ -304,7 +304,7 @@ class ResidentFramesTest(unittest.TestCase):
             timber.vao.render.assert_called_once_with(instances=1)
             upload.assert_called_once_with(ctx, textures, "bank timber")
 
-    def test_depth_replay_selects_instances_once_and_leaves_glass_for_later(self):
+    def test_depth_replay_refines_instances_before_colour_and_leaves_glass_for_later(self):
         from outshine.rendering import glsl
 
         ctx, prepass, block = Mock(), Mock(), Mock()
@@ -328,6 +328,7 @@ class ResidentFramesTest(unittest.TestCase):
             history.append((program["glazingPass"].value, program["rejectHidden"].value))
 
         ground.vao.render.side_effect = array.render_indirect.side_effect = record
+        indirect.refine_depth.side_effect = lambda: self.assertEqual(history, [(1, False)] * 2)
 
         def batches(*args, **kwargs):
             yield ground
@@ -350,6 +351,7 @@ class ResidentFramesTest(unittest.TestCase):
         self.assertEqual(history, [(1, False)] * 2 + [(0, True)] * 2)
         self.assertFalse(program["rejectHidden"].value)
         pane.vao.render.assert_not_called()
+        indirect.refine_depth.assert_called_once_with()
         indirect.finish.assert_called_once_with()
 
     def test_camera_depth_borrows_the_colour_instance_stream_and_command_offsets(self):
