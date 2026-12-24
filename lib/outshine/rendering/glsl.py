@@ -179,7 +179,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel, tall_occluder
+from outshine.rendering.travel import Travel
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -2083,7 +2083,6 @@ class SurfaceMaterials:
     def _prepare(self, batch):
         values, bindings = _surface_parameters(self.texture, *self.inputs, batch)
         if self.block is not None:
-            values["tallOccluder"] = tall_occluder(batch.name)
             return self.block.upload(values), tuple(bindings.items())
         packed = {}
         for name, value in values.items():
@@ -4105,8 +4104,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     capturing_backdrop = False
     if capturing:
         field = StationPanorama(ctx, target, resources)
-        local = (herb_proxies.get(id(batch), batch) for batch in colour_draws)
-        travel = Travel(field, resources, world, NEAR_SHADOW_WIDTH * .5, local, view_parts, shader)
+        local = (
+            batch if batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
+            for batch in colour_draws
+        )
+        travel = Travel(field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader)
     view_parts.clear()
 
     def draw_frame(look, *, offset_east_north_m=None):
@@ -4298,14 +4300,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 prog["diffuseProbe"].value = 0 if primary else (1 if wide_probe else 2)
             clear = capturing_backdrop and primary
             if clear:
-                prog["apertureSquared"].value = travel.cutout_squared
+                prog["apertureSquared"].value = travel.aperture**2
             glazing = materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
                 prepass=prepass if primary and not clear and volume is not None else None, probe=not primary,
                 measure=measure if primary else nullcontext,
             )
             if clear:
-                prog["apertureSquared"].value = 0., 0.
+                prog["apertureSquared"].value = 0.
             return glazing
 
         surroundings = rear = ()
@@ -4438,7 +4440,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         walk = DepthReprojection(field, resources, getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M))
         walk.project(world.look, world.focal, np.zeros(3))
         capturing_backdrop = True
-        travel.capture(world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil)
+        travel.capture(
+            world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil, bed_map,
+        )
         if sky_maps is not None:
             sky_maps.bind_travel(travel.program)
         travel.project(world, projection(world)[0], np.zeros(3), nullcontext)

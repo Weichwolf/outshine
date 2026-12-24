@@ -139,7 +139,7 @@ void main() {
         self.addCleanup(trunk.release)
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
-            trip = Travel(station, resources, world, 9., [pavement, trunk], {}, shader)
+            trip = Travel(station, resources, world, 24., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
             trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
@@ -250,6 +250,42 @@ void main() {
                     reflection = np.nonzero(frame[row, :, 0] > .5)[0]
                     self.assertGreater(len(reflection), 20)
                     self.assertAlmostEqual(reflection.mean(), 95.5, delta=2.)
+
+    def test_rounding_a_bank_exposes_water_without_painting_over_the_far_shore(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, 0))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+        water = upload(
+            ctx, program, "water", [(-5., 30., 0.), (5., 30., 0.), (5., 70., 0.), (-5., 70., 0.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(water.release)
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 24., [water], {}, shader)
+            trip.bed = ctx.texture((1, 1), 4, bytes(4))
+            resources.callback(trip.bed.release)
+            trip.shadow = trip.bed
+            trip.program["waterIor"].value = 1.333
+            trip.program["waterWaveFilter"].value = (.5, 1., .01, 1. / world.focal)
+            trip.program["sun"].value = (0., 0., 1.)
+            trip.program["directSunRadiance"].value = (10., 10., 10.)
+            for distance in (240000., 26.):
+                depth = np.log1p(distance) / np.log(240001.)
+                trip.distant.capture(world, lambda _, z=depth: target.clear(1., 0., 0., 1., depth=z))
+                trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+                world.eye[0] = 3.
+                trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                if distance > 70.:
+                    self.assertGreater(frame[49, 96, 2], .01)
+                else:
+                    np.testing.assert_allclose(frame[49, 96, :3], [1., 0., 0.], atol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
         ctx, target, pixels = self._station()

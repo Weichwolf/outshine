@@ -9,7 +9,7 @@ uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
-uniform float reach, solidReach, groundSpan;
+uniform float reach, groundSpan;
 const int skyTaps = 8;
 uniform mat4 skyFrame[skyTaps];
 uniform ivec3 skyTile[skyTaps];
@@ -94,6 +94,8 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
   return vec4(light.rgb, 1. - smoothstep(.015, .04, dz));
 }
 
+#include "travel_water.glsl"
+
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec4 farSample = texelFetch(backdrop, pixel, 0);
@@ -106,25 +108,31 @@ void main() {
   vec3 point = rel + travel;
   vec4 face = texelFetch(shade, pixel, 0);
   int family = int(round(255. * face.a));
-  if (family == 0) return;
-  float extent = family == 2 ? solidReach : reach;
-  float distance = family == 2 ? length(point) : min(length(rel), length(point));
+  float distance = length(point);
+  float occlusion = range * farSample.a;
+  if (family == 0) {
+    colour.rgb = waterLight(colour.rgb, pixel, rel, distance, occlusion);
+    return;
+  }
+  // Keep the continuous route through the overlap. Ordinary soil must
+  // yield to the captured grass and shrubs at the edge of live cover.
+  float extent = family == 3 ? 1.5 * reach : reach;
   float fade = smoothstep(.9 * extent, extent, distance);
   // A near bank or road can become visible over a gap in the capture.
-  // Ignore the extrapolated background until its depth agrees again.
-  if (family == 3)
-    fade *= max(smoothstep(.52, .9, range * farSample.a), smoothstep(.45, .5, distance / groundSpan));
+  // Ignore extrapolated colour until its depth agrees again.
+  if (family >= 2)
+    fade *= max(smoothstep(.75, 1., occlusion), smoothstep(.5, .65, distance / waterReach));
   if (fade >= 1.) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
-  if (family != 3 && captured.a < 1.) sky *= skyVisibility(eye + rel, n, surface.a);
+  if (family < 2 && captured.a < 1.) sky *= skyVisibility(eye + rel, n, surface.a);
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
   vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
-  if (family == 3) {
+  if (family >= 2) {
     vec4 detail = groundLight(point, ray, range, n);
     radiance = mix(radiance, detail.rgb, detail.a);
   }

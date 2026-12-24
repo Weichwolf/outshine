@@ -26,7 +26,7 @@ vec2 planeSlope(ivec2 at, float depth) {
   vec2 lo = vec2(texelFetchOffset(field, at, 0, ivec2(-1, 0)).w,
                  texelFetchOffset(field, at, 0, ivec2(0, -1)).w);
   vec2 error = abs(hi + lo - 2. * depth);
-  bvec2 valid = lessThan(error, vec2(.003 * depth));
+  bvec2 valid = lessThan(error, vec2(.003 * abs(depth)));
   return mix(vec2(0.), .5 * (hi - lo), valid);
 }
 
@@ -96,9 +96,9 @@ void main() {
   vec2 shift = .5 * vec2(size) * (motion.xy - slope * motion.z);
   patchOrigin.w = length(shift) / max(.001, p.z);
   gradient = vec2(0.);
-  if (patchOrigin.z > .0001 && all(greaterThan(pixel, ivec2(0))) && all(lessThan(pixel + 1, size))) {
+  if (abs(patchOrigin.z) > .0001 && all(greaterThan(pixel, ivec2(0))) && all(lessThan(pixel + 1, size))) {
     vec2 change = planeSlope(origin + pixel, patchOrigin.z);
-    mat2 plane = j - outerProduct(shift, change);
+    mat2 plane = j - sign(patchOrigin.z) * outerProduct(shift, change);
     if (abs(determinant(plane)) > .0001) {
       gradient = change;
       j = plane;
