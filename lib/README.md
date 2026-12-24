@@ -107,6 +107,12 @@ The benchmark fits one world, initializes GPU resources and times the first
 frame separately. Each step updates the view and waits for the 720p display
 pass to finish. The reported offscreen FPS excludes presentation, image
 capture and PNG encoding. Submission includes internal synchronization.
+At the initial eye the default path samples a resident HDR panorama of the
+static scene. Its capture time is part of initialization. Use `--geometry`
+to shade every view from the meshes, or `--travel EAST NORTH` in metres
+for an out-and-back walk. Check the per-frame `representation` when comparing
+results. A turn at a fixed eye does not measure translation.
+
 GPU pass timers can include idle gaps during submission. Upload counters
 cover static mesh buffers, compact colour instances and new base detail
 textures. They exclude temporary shadow and water geometry. `surface_variants`

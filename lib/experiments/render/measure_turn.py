@@ -14,7 +14,7 @@ from outshine.world.view import direction
 from PIL import Image
 
 
-def measure(reference, cache, steps, *, travel=None):
+def measure(reference, cache, steps, *, travel=None, panorama=True):
     if travel is not None:
         if steps < 2 or steps % 2 or np.shape(travel) != (2,) or not np.isfinite(travel).all():
             raise ValueError("A walk requires a finite displacement and a positive even step count")
@@ -26,7 +26,9 @@ def measure(reference, cache, steps, *, travel=None):
     config = record["config"] | {"source_cache": str(cache)}
     origin = np.asarray(place.get("offset_east_north_m", (0., 0.)))
     start = perf_counter()
-    with resident_scene(place, config, street_sky=record["renderer"].get("street_sky", False)) as draw:
+    with resident_scene(
+        place, config, street_sky=record["renderer"].get("street_sky", False), panorama=panorama,
+    ) as draw:
         ready = perf_counter()
         _, first = draw(direction(place["heading_deg"], place["pitch_deg"]))
         moving = perf_counter()
@@ -61,7 +63,10 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--steps", type=int, default=36)
+    parser.add_argument("--geometry", action="store_true", help="Shade the geometry directly on every frame")
     parser.add_argument("--travel", type=float, nargs=2, metavar=("EAST", "NORTH"),
                         help="Walk this displacement in metres and back at constant heading")
     args = parser.parse_args()
-    print(json.dumps(measure(args.reference, args.cache, args.steps, travel=args.travel)))
+    print(json.dumps(measure(
+        args.reference, args.cache, args.steps, travel=args.travel, panorama=not args.geometry,
+    )))
