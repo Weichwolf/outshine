@@ -23,6 +23,7 @@ MATERIALS = {
 PETIOLE_LENGTH_M = (0.037, 0.107)
 STEM_SIDES = 3
 LEAFLET_LENGTH_M = (0.013, 0.020)
+LEAF_FOLD = {"root": 1, "tip": 5, "length": 1.4, "shoulder": .60, "bend": 1.}
 PROBE_OUTLINE = (1, 2, 3, 4, 5, 6, 7, 8)
 
 
