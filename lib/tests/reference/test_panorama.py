@@ -202,6 +202,26 @@ void main() {
                 self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_approaching_an_oblique_wall_covers_the_screen_before_hole_filling(self):
+        ctx, target, pixels = self._station()
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 32. / np.maximum(.0001, rays[:, :, 1] + rays[:, :, 0])
+            target.use()
+            target.clear(1., 1., 1., 1.)
+            target.depth_attachment.write((np.log1p(distance) / np.log(240001.)).astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources, backdrop=True)
+            view.project(world.look, world.focal, np.array([9., 11., 0.]))
+            samples = np.frombuffer(view.samples.read(), "f2").reshape(*target.size[::-1], 4)
+            self.assertTrue(np.all(samples[5:-5, 46:-46, 3] > 0.))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_reflection_stays_upright_while_the_shore_moves(self):
         ctx, target, pixels = self._station()
         world = SimpleNamespace(focal=700, look=direction(0, 0))

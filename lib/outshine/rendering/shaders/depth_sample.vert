@@ -16,6 +16,19 @@ flat out float diameter;
 #ifdef BACKDROP
 flat out vec4 patchOrigin;
 flat out mat2 toPanel;
+flat out vec2 gradient;
+
+// Inverse depth is affine across a projected plane. Reject differences
+// across a silhouette, allowing for the quantisation of the half floats.
+vec2 planeSlope(ivec2 at, float depth) {
+  vec2 hi = vec2(texelFetchOffset(field, at, 0, ivec2(1, 0)).w,
+                 texelFetchOffset(field, at, 0, ivec2(0, 1)).w);
+  vec2 lo = vec2(texelFetchOffset(field, at, 0, ivec2(-1, 0)).w,
+                 texelFetchOffset(field, at, 0, ivec2(0, -1)).w);
+  vec2 error = abs(hi + lo - 2. * depth);
+  bvec2 valid = lessThan(error, vec2(.003 * depth));
+  return mix(vec2(0.), .5 * (hi - lo), valid);
+}
 
 vec2 panelUV(mat3 basis, vec3 ray) {
   vec3 projected = ray * basis;
@@ -79,11 +92,22 @@ void main() {
   mat2 j = mat2(basis[0].xy - basis[0].z * slope, basis[1].xy - basis[1].z * slope);
   j[0].y *= float(size.y) / float(size.x);
   j[1].x *= float(size.x) / float(size.y);
-  toPanel = p.z * inverse(j);
   vec3 motion = camera * delta;
-  patchOrigin.w = .5 * length(vec2(size) * (motion.xy - slope * motion.z)) / max(.001, p.z);
-  diameter *= float(PATCH_SIDE);
-  gl_PointSize = clamp(ceil(1.15 * diameter), 2., 2.5 * float(PATCH_SIDE));
+  vec2 shift = .5 * vec2(size) * (motion.xy - slope * motion.z);
+  patchOrigin.w = length(shift) / max(.001, p.z);
+  gradient = vec2(0.);
+  if (patchOrigin.z > .0001 && all(greaterThan(pixel, ivec2(0))) && all(lessThan(pixel + 1, size))) {
+    vec2 change = planeSlope(origin + pixel, patchOrigin.z);
+    mat2 plane = j - outerProduct(shift, change);
+    if (abs(determinant(plane)) > .0001) {
+      gradient = change;
+      j = plane;
+    }
+  }
+  toPanel = max(.001, p.z) * inverse(j);
+  vec2 span = abs(j[0]) + abs(j[1]);
+  diameter = max(diameter, max(span.x, span.y) / max(.001, p.z)) * float(PATCH_SIDE);
+  gl_PointSize = clamp(ceil(1.15 * diameter), 2., 7. * float(PATCH_SIDE));
 #else
   gl_PointSize = ceil(2.2 * diameter);
 #endif
