@@ -149,7 +149,7 @@ Start C++ after Python acceptance.
   Blender, builds and lint run with `nice -n 10`. I measure without competing load.
 - I keep documentation and code concise. Builds and images go under `build/`.
   Keep logs and experiments in the system temporary directory. Remove them
-  after recording the results. Keep about 30% of the SSD free.
+  after recording the results. Keep at least 25% of the SSD free.
 - I file papers by topic under `doc/references/` and link to the primary source.
   The [reference index](doc/references/README.md) records relevance, use and
   limits. I keep issue bodies to the outcome, dependencies and acceptance.
