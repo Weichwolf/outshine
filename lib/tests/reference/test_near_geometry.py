@@ -1,0 +1,73 @@
+"""Travel selects cells and triangle ranges from resident mesh buffers."""
+
+import unittest
+from contextlib import ExitStack
+from types import SimpleNamespace
+
+import numpy as np
+from outshine.rendering.image import gl_context
+from outshine.rendering.near_geometry import NearGeometry
+from outshine.rendering.panorama import SHADERS
+from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
+
+
+class NearbyGeometryTest(unittest.TestCase):
+    def setUp(self):
+        try:
+            self.ctx = gl_context()
+        except Exception as error:  # noqa: BLE001 - drivers report different context errors
+            self.skipTest(f"GLSL unavailable: {error}")
+        self.addCleanup(self.ctx.release)
+        self.stack = self.enterContext(ExitStack())
+        self.program = self._own(self.ctx.program(
+            vertex_shader=(SHADERS / "near_surface.vert").read_text(),
+            fragment_shader=(SHADERS / "near_surface.frag").read_text(),
+        ))
+        self.frame = self._own(self.ctx.simple_framebuffer((120, 60), components=4))
+        self.base = np.array([[-.125, -.4, 0.], [.125, -.4, 0.], [0., .4, 0.]], dtype="f4")
+
+    def _own(self, resource):
+        self.stack.callback(resource.release)
+        return resource
+
+    def _prepare(self, points, faces, offsets):
+        rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
+        batch = SimpleNamespace(
+            name="markers", fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
+            indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
+            placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
+        )
+        return NearGeometry(
+            self.ctx, self.stack, self.program, [batch], {id(batch): (points, faces)},
+            lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
+        )
+
+    def _draw(self, scene, x):
+        self.frame.use()
+        self.frame.clear()
+        clip = np.eye(4, dtype="f4")
+        clip[0, 3] = -x
+        eye = np.array([x, 0., .5])
+        self.program["viewProjection"].write(clip.T.copy())
+        self.program["eye"].value = tuple(eye)
+        counts = scene.submit(clip, eye)
+        self.assertEqual(self.ctx.error, "GL_NO_ERROR")
+        red = np.frombuffer(self.frame.read(components=1), dtype="u1").reshape(60, 120)
+        return counts, red
+
+    def test_return_to_a_cell_after_looking_past_a_gap(self):
+        scene = self._prepare(self.base, np.array([[0, 1, 2]], "i4"), [2., 100., -2., 0.])
+        for x in (0., 2., -2., 0.):
+            counts, red = self._draw(scene, x)
+            self.assertEqual(counts, (1, 1))
+            self.assertEqual(red[30, 60], 255)
+        self.assertLess(scene.bytes, 4 * 20)
+
+    def test_return_to_last_partial_index_block_of_a_template(self):
+        points = np.concatenate((self.base, self.base + np.float32([6., 0., 0.])))
+        faces = np.array([[3, 4, 5]] * (PART_CORNERS // 3) + [[0, 1, 2]], "i4")
+        scene = self._prepare(points, faces, [0., -6.])
+        counts, red = self._draw(scene, 0.)
+        self.assertEqual(counts, (2, 1 + PART_CORNERS // 3))
+        self.assertEqual(red[30, 60], 255)
+        self.assertEqual(scene.bytes, 0)
