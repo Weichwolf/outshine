@@ -34,6 +34,33 @@ def frame(*, revision="a", local=True, change=False, size=(1280, 720), heading=0
 
 
 class FrameMeasurement(unittest.TestCase):
+    def test_vienna_benchmark_steps_move_on_the_same_support_and_preserve_catalog_pins(self):
+        from lib.tests import render_places
+
+        with TemporaryDirectory() as directory:
+            for name, shift in (("AspernerSee-Bank", (0., -.55)), ("Hauptallee-Junction", (-.55, 0.))):
+                args = ["render_places", "--backend", "glsl", "--place", name, "--place", name + "-Step"]
+                with (
+                    patch("sys.argv", [*args, "--baseline-cache", directory]),
+                    patch.object(render_places, "render_scene") as render,
+                ):
+                    render_places.main()
+                first, step = render.call_args_list
+                origin, config = first.args[:2]
+                moved = step.args[0]
+                self.assertEqual(step.args[1], config)
+                self.assertNotIn("source_pins", config)
+                self.assertEqual(config["source_cache"], str(Path(directory).resolve()))
+                for key in ("latitude", "longitude", "support", "heading_deg", "pitch_deg"):
+                    self.assertEqual(moved[key], origin[key])
+                for start, end, delta in zip(
+                    origin["offset_east_north_m"], moved["offset_east_north_m"], shift, strict=True
+                ):
+                    self.assertAlmostEqual(end - start, delta)
+            with patch("sys.argv", args), patch.object(render_places, "render_scene") as render:
+                render_places.main()
+            self.assertTrue(render.call_args.args[1]["source_pins"])
+
     def test_cache_size_counts_retained_products_by_layer_without_sources(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
