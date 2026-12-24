@@ -168,7 +168,8 @@ class WaterSurfaceTests(TestCase):
         ]
         project_still_caps(source, caps)
         for cap, levels in zip(caps, expected, strict=True):
-            np.testing.assert_array_equal(cap[:, 2], levels)
+            # A batched projection may round differently at the last bit of the datum.
+            np.testing.assert_allclose(cap[:, 2], levels, rtol=0., atol=np.spacing(source.datum) * 2)
 
     def test_water_frame_tracks_both_anchor_axes_and_live_heights(self):
         points = np.array([[179.999, -35.001], [-179.999, -34.999]])
