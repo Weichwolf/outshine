@@ -353,15 +353,16 @@ def shader(path, *, material_block=None, directives=()):
             f"const int skySamples = {columns * rows};\n"
             f"const int skyWindowSize = {SKYLIGHT_TILE};\n" + src
         )
-    if path.name == "reference.frag":
-        version = "#version 410 core\n"
-        waves = (
+    if path.name == "water_waves.glsl":
+        return (
             f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
             f"#define GRAVITY_WAVE_START {GRAVITY_WAVE_START}\n"
-        )
+        ) + src
+    if path.name == "reference.frag":
+        version = "#version 410 core\n"
         surface_maps = "\n".join(atlas_defines()) + "\n"
         src = src.replace(
-            version, version + waves + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
+            version, version + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
 
     if directives:
