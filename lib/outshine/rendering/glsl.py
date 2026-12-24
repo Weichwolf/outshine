@@ -131,6 +131,7 @@ from outshine.rendering.pane_reflection import (
     PaneIndex,
     pane_candidate,
 )
+from outshine.rendering.panorama import StationPanorama, panorama_available
 from outshine.rendering.refracted_bed import (
     BED_BUFFER_BYTES,
     BED_DECLARATIONS,
@@ -3316,14 +3317,30 @@ class _FrameTimers:
         return gpu_ms
 
 
+def _frame_times(ctx, timers, start, cpu_start):
+    cpu_ms = (cpu_time() - cpu_start) * 1000
+    submitted = perf_counter()
+    if timers is not None:
+        ctx.finish()
+    finished = perf_counter()
+    return {
+        f"{CPU_SCOPE}_cpu_ms": cpu_ms,
+        "submit_ms": (submitted - start) * 1000,
+        "drain_ms": (finished - submitted) * 1000,
+        **(timers.results() if timers is not None else {}),
+    }
+
+
 @contextmanager
-def prepared_frames(ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True, stages=None):
+def prepared_frames(
+    ctx, world, place, config, *, sky_dir=None, street_sky=False, rotating=True, stages=None, panorama=False,
+):
     """Keep fitted scene geometry resident for turns and local camera steps."""
     with ExitStack() as resources:
-        yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages)
+        yield _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages, panorama)
 
 
-def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages):
+def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, resources, stages, panorama):
     def finish_stage(name):
         if stages is not None:
             stages.finish(name)
@@ -4058,6 +4075,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     timers = _FrameTimers(ctx)
     prepare_turn = rotating
     rear_probe = None
+    station = None
+    capturing = rotating and panorama and panorama_available(ctx, target, world)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
@@ -4068,7 +4087,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         before = len(textures)
         materials.writes = 0
         materials.binds = 0
-        measure = timers.begin() if rotating else nullcontext
+        measure = timers.begin() if rotating and not capturing else nullcontext
 
         if offset_east_north_m is not None:
             if not rotating:
@@ -4083,6 +4102,26 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             prog["eyeKm"].value = atmospheric_eye_km(world)
             set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)
         world.look = look
+        if station is not None and world.eye is origin_eye:
+            with measure("panorama"):
+                station.project(look, world.focal)
+            with measure("display"):
+                display = resolve()
+            return display, {
+                **_frame_times(ctx, timers, start, cpu_start),
+                "eye_m": world.eye.tolist(),
+                "support": world.support,
+                "place": place["id"],
+                "weather": world.weather,
+                "device": ctx.info["GL_RENDERER"],
+                "representation": "panorama",
+                "panorama_bytes": station.bytes,
+                "panorama_capture_s": station.capture_s,
+                "static_mesh_bytes": mesh_bytes,
+                "view_instance_bytes": 0,
+                "new_details": 0,
+                "new_detail_bytes": 0,
+            }
         m, right, up = projection(world)
         volume = sky_volume
         if rotating and allow_skylight and (volume is None or not volume.forward_offset):
@@ -4276,25 +4315,20 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for batch in light_meshes.values():
                 batch.release_views()
         with measure("display"):
-            display = resolve() if rotating else target
+            display = resolve() if rotating and not capturing else target
         # Use the first display pass's outstanding GPU time for material
         # variants outside the opening view. Single PNGs stay demand driven.
         if prepare_turn:
             materials.prepare_turn(colour_draws)
             prepare_turn = False
-        cpu_ms = (cpu_time() - cpu_start) * 1000
-        submitted = perf_counter()
-        if rotating:
+        if capturing:
             ctx.finish()
-        finished = perf_counter()
-        gpu_ms = timers.results() if rotating else {}
+            return
         metrics = {
             "eye_m": world.eye.tolist(),
             "support": world.support,
-            f"{CPU_SCOPE}_cpu_ms": cpu_ms,
-            "submit_ms": (submitted - start) * 1000,
-            "drain_ms": (finished - submitted) * 1000,
-            **gpu_ms,
+            **_frame_times(ctx, timers if rotating else None, start, cpu_start),
+            "representation": "geometry",
             "surface_uniform_writes": materials.writes,
             "surface_block_binds": materials.binds,
             "surface_variants": len(materials.variants),
@@ -4342,6 +4376,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         return display, metrics
 
     finish_stage("atlas_and_pass_setup")
+    if capturing:
+        field = StationPanorama(ctx, target, resources)
+        field.capture(world, draw_frame)
+        station = field
+        capturing = False
+        rear_probe = None
     return draw_frame
 
 

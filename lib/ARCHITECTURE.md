@@ -331,6 +331,17 @@ check collisions or cross into a submerged view. Use `measure_turn --travel
 EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
 include GPU completion and exclude initialization and PNG readback.
 
+For turns in a static scene, `StationPanorama` captures the primary HDR
+radiance and reciprocal depth of overlapping perspective views through the
+same geometry, shadows, indirect light and water passes. They share one
+eye, light state and world revision. All directions are sampled in world
+space before the common display transform. A translated eye falls back to
+geometry and returning to the anchor restores the original directional
+field. Snowfall, underwater scenes, high magnification and limited texture
+sizes use geometry. Use `panorama=False` for direct comparisons. The
+panorama belongs to this session and must expire with its lighting and
+geometry. [Image-based rendering](../doc/references/geometry/image-based-distance.md)
+
 Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each
 output pixel integrates the exact covered area of four neighbouring texels
 before exposure and tone mapping. Single-image exports keep the 2560 × 1440

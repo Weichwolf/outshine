@@ -370,11 +370,12 @@ def _scene_allocations():
 
 
 @contextmanager
-def resident_scene(place, config, *, sky_dir=None, street_sky=False):
+def resident_scene(place, config, *, sky_dir=None, street_sky=False, panorama=True):
     """Yield draw(look, *, offset_east_north_m=None) for a fitted scene.
 
     Offsets are absolute in the original local frame. Omitting the offset
     turns at the current station. Static geometry and coverage stay fixed.
+    Set panorama=False to shade geometry directly on every turn.
     """
     from outshine.materials.detail_cache import material_tiles
     from outshine.sources.elevation import shared_terrain_rasters
@@ -396,7 +397,7 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False):
             resources.enter_context(material_tiles(cache))
             resources.enter_context(canopy_compute(ctx))
             draw = resources.enter_context(prepared_frames(
-                ctx, view, place, config, sky_dir=sky_dir, street_sky=street_sky,
+                ctx, view, place, config, sky_dir=sky_dir, street_sky=street_sky, panorama=panorama,
             ))
             ctx.finish()
         yield draw
