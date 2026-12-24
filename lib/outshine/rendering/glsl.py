@@ -3167,7 +3167,7 @@ def diffuse_transfer(
             )
     def gather(slot, inputs, wide, magnification, supplement=None):
         second = slot == "transfer"
-        defines = (("SECOND_BOUNCE", str(second).lower()), ("INTERLEAVE", str(interleave).lower()))
+        defines = (("SECOND_BOUNCE", str(int(second))), ("INTERLEAVE", str(interleave).lower()))
         packed = hits is not None and slot != "outer"
         if packed:
             defines += (("PACKED_HITS", "1"),)
