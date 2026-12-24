@@ -159,6 +159,33 @@ class PanoramaTest(unittest.TestCase):
                 self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_reflection_stays_upright_while_the_shore_moves(self):
+        ctx, target, pixels = self._station()
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 1.7 / np.maximum(.0001, -rays[:, :, 2])
+            water = distance < 1000.
+            reflected = water & (abs(rays[:, :, 0]) < .12 * rays[:, :, 1])
+            depth = np.where(water, distance, 240000.)
+            target.use()
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((reflected, water, ~water, np.where(water, -1., 1.)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources, backdrop=True)
+            for dx in (-4., 4.):
+                view.project(world.look, world.focal, np.array([dx, 0., 0.]))
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                for row in (46, 49):
+                    reflection = np.nonzero(frame[row, :, 0] > .5)[0]
+                    self.assertGreater(len(reflection), 20)
+                    self.assertAlmostEqual(reflection.mean(), 95.5, delta=2.)
+
     def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
         ctx, target, pixels = self._station()
         width, height = target.size

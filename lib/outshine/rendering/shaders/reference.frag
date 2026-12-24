@@ -1183,6 +1183,7 @@ void main(){
   colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001, throughput), 1.);
 #ifdef OUTSHINE_TRAVEL
   if (groundChart) colour.a = eyeOffset.z;
+  else if (waterSurface && apertureSquared > 0.) colour.a = -1.;
 #endif
   outgoing = vec4(0.);
   if (!waterSurface) {
