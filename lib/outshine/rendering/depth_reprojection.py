@@ -93,6 +93,8 @@ class DepthReprojection:
         self.station = station
         self.ctx = ctx = station.ctx
         self.selection = tiles = DepthTiles(station)
+        # A backdrop patch shares one parallax estimate across 2 x 2 samples.
+        self.stride = 2 if backdrop and tiles.side % 2 == 0 else 1
         size = station.target.size
 
         def own(obj):
@@ -107,7 +109,7 @@ class DepthReprojection:
             def variant(source):
                 defines = "#define GATHER\n" if gather else ""
                 if backdrop:
-                    defines += "#define BACKDROP\n"
+                    defines += f"#define BACKDROP\n#define PATCH_SIDE {self.stride}\n"
                 return source.replace("core\n", "core\n" + defines, 1)
 
             program = own(ctx.program(vertex_shader=variant(vertex), fragment_shader=variant(fragment)))
@@ -144,7 +146,7 @@ class DepthReprojection:
         camera = np.linalg.inv(ray_basis(look, focal)).T
         tiles = self.selection.visible(camera, delta)
         self.buffer.write(tiles)
-        count = self.selection.side**2
+        count = (self.selection.side // self.stride)**2
         for program in self.passes:
             program["camera"].write(camera.T.astype("f4"))
             program["delta"].value = tuple(delta)

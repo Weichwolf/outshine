@@ -3619,7 +3619,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if capturing and draws[-1] is not None and draws[-1].indices.size // 4 >= MIN_PART_INDICES:
             view_parts[id(draws[-1])] = v, f
     finish_stage("surface_upload")
-    probe_plants = {}
+    herb_proxies = {}
     for name, vertices, faces, placements in world.understory_batches():
         batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
         draws.append(batch)
@@ -3634,7 +3634,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 resources.callback(indices.release)
                 vao = surface_vao(ctx, prog, batch.points, indices, batch.instances, batch.attributes)
                 resources.callback(vao.release)
-                probe_plants[id(batch)] = replace(batch, vao=vao, indices=indices)
+                herb_proxies[id(batch)] = replace(batch, vao=vao, indices=indices)
     finish_stage("understory_and_upload")
     skylight_foliage = {}
     probe_families = {}
@@ -3677,7 +3677,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):
                 # Regional stems retain their own crown and scaffold.
                 probe_families[object(), name] = [(0, batch, vertices, faces)]
-    probe_plants.update(_probe_tree_meshes(ctx, prog, resources, probe_families))
+    probe_plants = herb_proxies | _probe_tree_meshes(ctx, prog, resources, probe_families)
     probe_families.clear()
     finish_stage("woody_and_aquatic_plants_and_upload")
     pending = {id(draws[i]): patch for i, patch in deferred_floor.items()}
@@ -4090,7 +4090,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     capturing_backdrop = False
     if capturing:
         field = StationPanorama(ctx, target, resources)
-        travel = Travel(field, resources, world, NEAR_SHADOW_WIDTH * .5, colour_draws, view_parts, shader)
+        local = (herb_proxies.get(id(batch), batch) for batch in colour_draws)
+        travel = Travel(field, resources, world, NEAR_SHADOW_WIDTH * .5, local, view_parts, shader)
     view_parts.clear()
 
     def draw_frame(look, *, offset_east_north_m=None):

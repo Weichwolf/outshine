@@ -67,7 +67,7 @@ def _pieces(batch, mesh, origin, reach, own, ctx):
         yield centres[i], half[i], batch.instances, 0, corners, int(i), 1
         return
     # Dense herb templates share one spatially ordered placement stream.
-    order, first, centres, half = _groups(centres[ids], half[ids], reach / 8.)
+    order, first, centres, half = _groups(centres[ids], half[ids], reach / 16.)
     rows = own(ctx.buffer(batch.placements[ids[order]]))
     for i, count in enumerate(np.diff(first, append=len(ids))):
         yield centres[i], half[i], rows, 0, corners, int(first[i]), int(count)
