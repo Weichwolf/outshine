@@ -10,8 +10,22 @@ uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
 uniform float reach, solidReach, groundSpan;
+const int skyTaps = 8;
+uniform mat4 skyFrame[skyTaps];
+uniform ivec3 skyTile[skyTaps];
+uniform vec3 skyCentre;
+uniform vec2 skyFade;
+uniform float skyBias;
 
 #include "sky_irradiance.glsl"
+
+float visibleFraction(ivec3 tile, vec3 uv, float bias) {
+  vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
+  vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
+  q = step(uv.z - bias, q);
+  vec2 f = fract(px);
+  return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
+}
 
 float visibility(vec3 point) {
   vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
@@ -23,11 +37,27 @@ float visibility(vec3 point) {
     bias = shadowBias.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
-  vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
-  vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
-  q = step(uv.z - bias, q);
-  vec2 f = fract(px);
-  return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
+  return visibleFraction(tile, uv, bias);
+}
+
+float skyVisibility(vec3 point, vec3 n, float transmission) {
+  if (skyFade.y <= 0.) return 1.;
+  float weight = 1. - smoothstep(skyFade.x, skyFade.y, length(point - skyCentre));
+  if (weight <= 0.) return 1.;
+  float blocked = 0., total = 0.;
+  for (int i = 0; i < skyTaps; ++i) {
+    mat4 frame = skyFrame[i];
+    float side = dot(n.xy, vec2(frame[0].w, frame[1].w));
+    float top = abs(n.z) * frame[2].w;
+    float w = mix(max(top + side, 0.), max(top - side, 0.), transmission);
+    total += w;
+    vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
+    float edge = max(abs(uv.x - .5), abs(uv.y - .5));
+    if (edge >= .5 || uv.z <= 0. || uv.z >= 1. || w == 0.) continue;
+    float lit = visibleFraction(skyTile[i], uv, skyBias);
+    blocked += w * (1. - lit) * (1. - smoothstep(.4, .5, edge));
+  }
+  return 1. - weight * min(.97, blocked / max(total, 1.e-6));
 }
 
 // Keep material detail from the capture only where its depth agrees with
@@ -83,6 +113,7 @@ void main() {
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
+  if (family != 3 && captured.a < 1.) sky *= skyVisibility(eye + rel, n, surface.a);
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
   vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);

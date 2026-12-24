@@ -3,8 +3,10 @@
 import unittest
 from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
+from outshine.rendering import glsl
 from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.glsl import projection, shader, upload
 from outshine.rendering.image import gl_context
@@ -53,6 +55,36 @@ class PanoramaTest(unittest.TestCase):
         self.addCleanup(target.release)
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
+
+    def test_newly_visible_surfaces_inherit_shelter_inside_the_sky_window(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  vec3 point = skyCentre + vec3(gl_FragCoord.x < 1. ? 0. : 20., 0., 0.);
+  colour = vec4(skyVisibility(point, vec3(0., 0., 1.), 0.));
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        centre = np.array([53., -72., 1.7])
+        volume = glsl.SkylightVolume(centre, (32., 64.), (8., 10.))
+        world = SimpleNamespace(look=direction(0, 0))
+        with patch.object(glsl, "SKYLIGHT_TILE", 8):
+            maps = glsl.SkylightMaps(world, volume, 0, False)
+            maps.window_key = tuple(centre)
+            maps.bind_travel(program)
+        depth = ctx.texture((64, 32), 1)
+        self.addCleanup(depth.release)
+        target.use()
+        depth.use(0)
+        for value, expected in ((0, .03), (255, 1.)):
+            depth.write(bytes([value]) * 64 * 32)
+            screen.render(vertices=3)
+            first = target.read(viewport=(0, 0, 2, 1), components=1, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, 1.], atol=1e-6)
 
     def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
         ctx, target, pixels = self._station()

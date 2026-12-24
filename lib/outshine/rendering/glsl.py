@@ -1616,6 +1616,14 @@ def sky_transmission(batch):
     return float(np.clip(diffuse * np.dot(colour, V_LUMA), 0, 1))
 
 
+def _skylight_directions(count):
+    strata = np.arange(count) + 0.5
+    vertical = strata / count
+    azimuth = strata * np.pi * (3 - np.sqrt(5))
+    radius = np.sqrt(1 - vertical**2)
+    return np.column_stack((radius * np.cos(azimuth), radius * np.sin(azimuth), vertical))
+
+
 class SkylightMaps:
     """Sample moving windows of a fixed set of orthographic depth maps."""
 
@@ -1625,14 +1633,7 @@ class SkylightMaps:
         self.window_key = None
         self.origin_y = origin_y
         self.columns = columns
-        count = np.prod(SKYLIGHT_ATLAS_TILES)
-        strata = np.arange(count) + 0.5
-        vertical = strata / count
-        azimuth = strata * np.pi * (3 - np.sqrt(5))
-        radius = np.sqrt(1 - vertical**2)
-        self.directions = np.column_stack(
-            (radius * np.cos(azimuth), radius * np.sin(azimuth), vertical)
-        )
+        self.directions = _skylight_directions(np.prod(SKYLIGHT_ATLAS_TILES))
         self.projections = np.array([
             shadow_projection(
                 world,
@@ -1690,7 +1691,21 @@ class SkylightMaps:
             tiles[:, 2] = SKYLIGHT_TILE
             matrices[:, :2, :3] = axes * (2 / SKYLIGHT_TILE)
             matrices[:, :2, 3] = sample * (2 / SKYLIGHT_TILE)
+        # Both shading paths use the spare row for the incident direction.
+        matrices[:, 3, :3] = self.directions
         return matrices, tiles
+
+    def bind_travel(self, prog):
+        """Pick the closest resident shadow view per equal-area hemisphere sample."""
+        directions = _skylight_directions(prog["skyFrame"].array_length)
+        ids = np.argmax(directions @ self.directions.T, axis=1)
+        matrices, tiles = self.windows(np.asarray(self.window_key))
+        prog["skyFrame"].write(np.ascontiguousarray(matrices[ids].transpose(0, 2, 1), dtype="f4"))
+        prog["skyTile"].write(tiles[ids])
+        prog["skyCentre"].value = self.window_key
+        prog["skyFade"].value = self.volume.fade
+        width, depth = self.volume.span
+        prog["skyBias"].value = .4 * width / (self.side * depth)
 
     def bind(self, prog, centre, volume):
         # The coverage fade follows the continuous camera between grid updates.
@@ -1702,8 +1717,6 @@ class SkylightMaps:
         self.window_key = key
         matrices, tiles = self.windows(centre)
         prog["skylightShadowTile"].write(tiles.tobytes())
-        # Store the incident direction in the spare row of each transform.
-        matrices[:, 3, :3] = self.directions
         prog["skylightFrame"].write(matrices.transpose(0, 2, 1).astype("f4").tobytes())
 
 
@@ -4425,6 +4438,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         walk.project(world.look, world.focal, np.zeros(3))
         capturing_backdrop = True
         travel.capture(world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil)
+        if sky_maps is not None:
+            sky_maps.bind_travel(travel.program)
         travel.project(world, projection(world)[0], np.zeros(3), nullcontext)
         capturing_backdrop = False
         station = field
