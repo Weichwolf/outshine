@@ -89,7 +89,7 @@ class DepthTiles:
 class DepthReprojection:
     """Depth visibility, weighted sample footprints and filtered gap reconstruction."""
 
-    def __init__(self, station, resources, near_clip=DEFAULT_CLIP_NEAR_M):
+    def __init__(self, station, resources, near_clip=DEFAULT_CLIP_NEAR_M, *, backdrop=False):
         self.station = station
         self.ctx = ctx = station.ctx
         self.selection = tiles = DepthTiles(station)
@@ -105,7 +105,10 @@ class DepthReprojection:
 
         def sample_pass(gather):
             def variant(source):
-                return source.replace("core\n", "core\n#define GATHER\n", 1) if gather else source
+                defines = "#define GATHER\n" if gather else ""
+                if backdrop:
+                    defines += "#define BACKDROP\n"
+                return source.replace("core\n", "core\n" + defines, 1)
 
             program = own(ctx.program(vertex_shader=variant(vertex), fragment_shader=variant(fragment)))
             program["panel"].write(tiles.bases.astype("f4"))
@@ -114,12 +117,16 @@ class DepthReprojection:
             program["nearClip"].value = near_clip
             return program, own(ctx.vertex_array(program, [(self.buffer, "3i /i", "tile")]))
 
-        self.depth_program, self.depth_draw = sample_pass(False)
         self.gather_program, self.gather_draw = sample_pass(True)
-        self.gather_program["visibility"].value = 1
-        self.front = own(ctx.texture(size, 1, dtype="f2"))
-        self.front.filter = gl.NEAREST, gl.NEAREST
-        self.depth = own(ctx.framebuffer([self.front], own(ctx.depth_renderbuffer(size))))
+        self.depth = None
+        self.passes = [self.gather_program]
+        if not backdrop:
+            self.depth_program, self.depth_draw = sample_pass(False)
+            self.passes.append(self.depth_program)
+            self.gather_program["visibility"].value = 1
+            self.front = own(ctx.texture(size, 1, dtype="f2"))
+            self.front.filter = gl.NEAREST, gl.NEAREST
+            self.depth = own(ctx.framebuffer([self.front], own(ctx.depth_renderbuffer(size))))
         self.samples = own(ctx.texture(size, 4, dtype="f2"))
         self.samples.repeat_x = self.samples.repeat_y = False
         self.gather = own(ctx.framebuffer([self.samples]))
@@ -131,30 +138,32 @@ class DepthReprojection:
         self.resolve = own(ctx.vertex_array(resolve, []))
         w, h = size
         mip_texels = sum((w >> i) * (h >> i) for i in range(self.level + 1))
-        self.bytes = self.buffer.size + w * h * (2 + 4) + mip_texels * 8
+        self.bytes = self.buffer.size + (0 if backdrop else w * h * (2 + 4)) + mip_texels * 8
 
     def project(self, look, focal, delta):
         camera = np.linalg.inv(ray_basis(look, focal)).T
         tiles = self.selection.visible(camera, delta)
         self.buffer.write(tiles)
         count = self.selection.side**2
-        for program in (self.depth_program, self.gather_program):
+        for program in self.passes:
             program["camera"].write(camera.T.astype("f4"))
             program["delta"].value = tuple(delta)
         self.gather_program["angleScale"].value = focal / PANEL_FOCAL
         ctx = self.ctx
-        self.depth.use()
-        ctx.enable(gl.PROGRAM_POINT_SIZE | gl.DEPTH_TEST)
-        self.depth.clear(depth=1.)
+        ctx.enable(gl.PROGRAM_POINT_SIZE)
         self.station.atlas.use(0)
-        self.depth_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
+        if self.depth is not None:
+            self.depth.use()
+            ctx.enable(gl.DEPTH_TEST)
+            self.depth.clear(depth=1.)
+            self.depth_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
+            self.front.use(1)
 
         self.gather.use()
         ctx.disable(gl.DEPTH_TEST)
         ctx.enable(gl.BLEND)
         ctx.blend_func = gl.ONE, gl.ONE
         self.gather.clear()
-        self.front.use(1)
         self.gather_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
         ctx.disable(gl.BLEND | gl.PROGRAM_POINT_SIZE)
 

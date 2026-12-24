@@ -27,7 +27,11 @@ void main() {
 #ifdef GATHER
   centre = vec2(size) * (.5 + .5 * p.xy / max(1.e-6, p.z));
   diameter = clamp(angleScale / max(1.e-6, p.z), .7, 3.);
+#ifdef BACKDROP
+  gl_PointSize = 2.;
+#else
   gl_PointSize = ceil(2.2 * diameter);
+#endif
 #else
   gl_PointSize = 1.;
 #endif

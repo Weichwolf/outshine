@@ -84,6 +84,36 @@ class PanoramaTest(unittest.TestCase):
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_walk_shifts_the_distant_bank_independently_of_the_sky(self):
+        ctx, target, pixels = self._station()
+        width, height = target.size
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 24. / np.maximum(.0001, rays[:, :, 1])
+            bank = (distance < 100.) & (rays[:, :, 2] < 0.)
+            landmark = bank & (abs(rays[:, :, 0] * distance) < 1.5)
+            depth = np.where(bank, distance, 240000.)
+            target.use()
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((landmark, bank, ~bank, np.ones_like(bank)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources, backdrop=True)
+            for dx in (0., 5., -4., 0.):
+                view.project(world.look, world.focal, np.array([dx, 0., 0.]))
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
+                columns = np.flatnonzero(frame[height // 4, :, 0] > .5)
+                expected = (width - 1) / 2 - dx / 24 * world.focal * width / 1280
+                self.assertAlmostEqual(columns.mean(), expected, delta=1.)
+                self.assertGreater(frame[height // 2 + 3:, :, 2].min(), .98)
+                self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
         ctx, target, pixels = self._station()
         width, height = target.size
