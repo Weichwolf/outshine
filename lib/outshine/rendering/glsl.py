@@ -11,7 +11,7 @@ from functools import partial
 from itertools import chain, compress
 from math import ceil, cos, radians, sin, sqrt, tan
 from pathlib import Path
-from time import perf_counter, thread_time
+from time import perf_counter
 
 import moderngl
 import numpy as np
@@ -171,6 +171,7 @@ from outshine.rendering.surface_atlas import (
     atlas_defines,
     upload_surface_atlas,
 )
+from outshine.rendering.timing import CPU_SCOPE, cpu_time
 from outshine.rendering.track_visibility import (
     near_clip_bounds,
     track_groups,
@@ -4063,7 +4064,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         # A skipped or ineligible rear pass invalidates the capture.
         previous_rear, rear_probe = rear_probe, None
         start = perf_counter()
-        cpu_start = thread_time()
+        cpu_start = cpu_time()
         before = len(textures)
         materials.writes = 0
         materials.binds = 0
@@ -4281,7 +4282,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if prepare_turn:
             materials.prepare_turn(colour_draws)
             prepare_turn = False
-        cpu_ms = (thread_time() - cpu_start) * 1000
+        cpu_ms = (cpu_time() - cpu_start) * 1000
         submitted = perf_counter()
         if rotating:
             ctx.finish()
@@ -4290,7 +4291,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         metrics = {
             "eye_m": world.eye.tolist(),
             "support": world.support,
-            "thread_cpu_ms": cpu_ms,
+            f"{CPU_SCOPE}_cpu_ms": cpu_ms,
             "submit_ms": (submitted - start) * 1000,
             "drain_ms": (finished - submitted) * 1000,
             **gpu_ms,

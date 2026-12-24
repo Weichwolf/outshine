@@ -1,6 +1,7 @@
 import gc
 import os
 import tempfile
+import time
 import unittest
 import weakref
 from contextlib import nullcontext
@@ -59,17 +60,18 @@ class RenderCameraTest(unittest.TestCase):
                 pass
             change.assert_not_called()
 
-    def test_render_stages_use_disjoint_elapsed_and_thread_intervals(self):
+    def test_render_stages_use_disjoint_elapsed_and_cpu_intervals(self):
         with (
             patch("outshine.rendering.image.perf_counter", side_effect=[12., 15., 20.]),
-            patch("outshine.rendering.image.thread_time", side_effect=[1., 3., 3.5]),
+            patch("outshine.rendering.image.cpu_time", side_effect=[1., 3., 3.5]),
         ):
             stages = _RenderStages()
             stages.finish("prepare_view")
             stages.finish("draw")
+        cpu = "thread_cpu_s" if hasattr(time, "thread_time") else "process_cpu_s"
         self.assertEqual(stages.values, {
-            "prepare_view": {"elapsed_s": 3., "thread_cpu_s": 2.},
-            "draw": {"elapsed_s": 5., "thread_cpu_s": .5},
+            "prepare_view": {"elapsed_s": 3., cpu: 2.},
+            "draw": {"elapsed_s": 5., cpu: .5},
         })
 
     def test_walk_uses_one_source_origin_across_both_backends(self):
