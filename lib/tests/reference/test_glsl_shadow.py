@@ -511,7 +511,13 @@ void main() {
             fragment = glsl.shader(glsl.HERE / "reference.frag", directives=flags)
             fragment = fragment[:fragment.index("  if (glazingPass == 1")] + """
   SkylightVisibility light = skylightVisibility(vec3(0., 0., 1.), vec3(.6, 0., .8), .6);
-  colour = vec4(light.diffuse.x, light.specular.x, 0., 1.);
+  float error = 0.;
+  for (int i = 0; i < skySamples; ++i) {
+    mat4 rows = transpose(skylightFrame[i]);
+    vec3 incoming = -.5 * rows[2].xyz / skylightInverseDepth;
+    error = max(error, length(rows[3].xyz - incoming));
+  }
+  colour = vec4(light.diffuse.x, light.specular.x, error, 1.);
 }
 """
             program = ctx.program(
@@ -551,18 +557,17 @@ void main() {
                             shadows.clear(depth=1, viewport=(x, y, size_px, size_px))
                         glsl.render_skylight(ctx, program, bindings, world, sky, maps, depth=depth, tiles=changed)
                     maps.bind(program, centre, volume)
-                    if not frames:
-                        # The incident direction is opposite the depth axis.
-                        data = np.frombuffer(program["skylightFrame"].read(), dtype="f4")
-                        rows = data.reshape(-1, 4, 4).transpose(0, 2, 1)
-                        np.testing.assert_allclose(rows[:, 3, :3], -rows[:, 2, :3] * (volume.span[1] / 2))
                     target.use()
                     target.clear(depth=1)
                     atlas.use(0)
                     program["viewProjection"].write(projection.T.astype("f4").tobytes())
                     receiver.vao.render()
                     data = target.read(components=3, dtype="f4")
-                    frames.append(np.frombuffer(data, dtype="f4").reshape(-1, 3)[:, :2])
+                    # Check all directions as used by the GPU. Matrix array
+                    # readback via consecutive uniform locations is not portable.
+                    pixels = np.frombuffer(data, dtype="f4").reshape(-1, 3)
+                    self.assertLessEqual(pixels[:, 2].max(), 1.e-7)
+                    frames.append(pixels[:, :2])
             for batch in (*casters, receiver):
                 batch.release()
             for resource in (target, shadows, placeholder, atlas, program):
