@@ -345,7 +345,9 @@ texture uploads, including those backed by previously baked pixels.
 Single-image exports skip this preparation.
 
 Single-image GLSL exports print `host_stages` in the render log. Each interval
-reports elapsed seconds and CPU seconds on the calling thread. The intervals
+reports elapsed seconds and `thread_cpu_s` or, where the Python build has
+no thread clock, `process_cpu_s`. Resident draws use the same clock in
+milliseconds. Compare CPU times only within the same scope. The intervals
 run from context setup through image metadata, with no extra GPU waits.
 The `surface_meshes` interval ends when the complete draw queue and crown
 sites are ready. `surface_upload` covers packing and submitting those meshes,
