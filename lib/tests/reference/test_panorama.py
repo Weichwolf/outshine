@@ -1,18 +1,21 @@
 """Station turns sample continuous incident radiance before display mapping."""
 
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.depth_reprojection import DepthReprojection
+from outshine.rendering.glsl import projection, shader, upload
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
     PANEL_LOOKS,
+    SHADERS,
     StationPanorama,
     panorama_available,
     ray_basis,
 )
+from outshine.rendering.travel import Travel
 from outshine.world.view import direction
 
 
@@ -82,6 +85,48 @@ class PanoramaTest(unittest.TestCase):
             )
             centre = samples[height // 2::height, width // 2::width, 3].ravel()
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_walk_over_a_fixed_pavement_mark_and_back(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, -21))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+        pavement = upload(
+            ctx, program, "sidewalk", [(-7., -3., 0.), (7., -3., 0.), (7., 8., 0.), (-7., 8., 0.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(pavement.release)
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 9., [pavement], {}, shader)
+            for field in (station, trip.distant):
+                field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
+            trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+            trip.shadow = ctx.texture((1, 1), 1)
+            resources.callback(trip.shadow.release)
+            side = trip.ground.width
+            chart = np.zeros((side, side, 4), dtype="f2")
+            chart[:, :, 3] = -1.7
+            chart[:, :, 1] = 1.
+            chart[:, abs(np.arange(side) + .5 - side / 2) < .3 * side / trip.span, :2] = 1., 0.
+            trip.ground.write(chart)
+            trip.ground.build_mipmaps()
+            frames = []
+            for x in (-1., 0., 1., -1.):
+                world.eye[0] = x
+                _, _, calls, triangles = trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                self.assertEqual((calls, triangles), (1, 2))
+                rgb = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                frames.append(rgb)
+                self.assertGreater(rgb[-1, 96, 2], .95)
+                self.assertGreater(rgb[20, 96, int(x != 0.)], .95)
+            self.assertLess(np.nonzero(frames[2][20, :, 0] > .5)[0].mean(), 96)
+            self.assertGreater(np.nonzero(frames[0][20, :, 0] > .5)[0].mean(), 96)
+            np.testing.assert_array_equal(frames[0], frames[-1])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_walk_shifts_the_distant_bank_independently_of_the_sky(self):

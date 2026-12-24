@@ -1,0 +1,93 @@
+#version 410 core
+
+in vec2 ndc;
+out vec4 colour;
+uniform sampler2D field, backdrop, paint, shade, surfaceDepth, shadowDepth, ground;
+uniform mat3 lookup[PANEL_COUNT], camera;
+uniform ivec2 grid;
+uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
+uniform mat4 nearShadowMatrix, localShadowMatrix;
+uniform ivec3 nearShadowTile, localShadowTile;
+uniform vec2 shadowBias, clipRange;
+uniform float reach, groundSpan;
+
+#include "sky_irradiance.glsl"
+
+float visibility(vec3 point) {
+  vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
+  ivec3 tile = nearShadowTile;
+  float bias = shadowBias.x;
+  if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) {
+    uv = (localShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
+    tile = localShadowTile;
+    bias = shadowBias.y;
+    if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
+  }
+  vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
+  vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
+  q = step(uv.z - bias, q);
+  vec2 f = fract(px);
+  return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
+}
+
+// Keep material detail from the capture only where its depth agrees with
+// the visible world surface. Newly exposed points use the live lighting.
+vec4 capturedLight(vec3 point) {
+  vec3 rgb = vec3(0.);
+  float sum = 0., confidence = 0.;
+  vec2 size = vec2(textureSize(field, 0)) / vec2(grid);
+  for (int i = 0; i < PANEL_COUNT; ++i) {
+    vec3 q = lookup[i] * point;
+    if (q.z <= max(abs(q.x), abs(q.y))) continue;
+    vec2 uv = clamp((.5 + .5 * q.xy / q.z) * size, vec2(.5), size - .5);
+    vec2 tile = vec2(i % grid.x, i / grid.x);
+    vec4 lamp = textureLod(field, (tile + uv / size) / vec2(grid), 0.);
+    float w = 1. - smoothstep(.003, .015, abs(q.z * lamp.w - 1.));
+    rgb += w * lamp.rgb;
+    sum += w;
+    confidence = max(confidence, w);
+  }
+  return vec4(rgb / max(1e-6, sum), confidence);
+}
+
+vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
+  vec2 uv = .5 + point.xy / groundSpan;
+  if (any(greaterThan(abs(uv - .5), vec2(.5)))) return vec4(0.);
+  // Intersect neighbouring camera rays with the local tangent plane. A
+  // difference across a blade silhouette would choose the wrong mip.
+  vec2 span = 2. * range / (groundSpan * vec2(textureSize(surfaceDepth, 0)));
+  vec3 plane = n / min(-.001, dot(ray, n));
+  vec2 dx = (camera[0] - ray * dot(camera[0], plane)).xy * span.x;
+  vec2 dy = (camera[1] - ray * dot(camera[1], plane)).xy * span.y;
+  vec4 light = textureGrad(ground, uv, dx, dy);
+  float dz = abs(light.a - point.z);
+  return vec4(light.rgb, 1. - smoothstep(.015, .04, dz));
+}
+
+void main() {
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  colour = texelFetch(backdrop, pixel, 0);
+  float z = texelFetch(surfaceDepth, pixel, 0).x;
+  if (z >= 1.) return;
+  float range = clipRange.x * clipRange.y / (clipRange.y - z * (clipRange.y - clipRange.x));
+  vec3 ray = camera * vec3(ndc, 1.);
+  vec3 rel = ray * range;
+  vec3 point = rel + travel;
+  float distance = min(length(rel), length(point));
+  if (distance >= reach) return;
+  vec4 face = texelFetch(shade, pixel, 0);
+  if (face.a > .5 && face.a < .75) return;
+  vec3 n = normalize(face.xyz * 2. - 1.);
+  vec4 surface = texelFetch(paint, pixel, 0);
+  vec4 captured = capturedLight(point);
+  vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
+  float nl = dot(n, sun);
+  float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
+  vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);
+  vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
+  if (face.a > .75) {
+    vec4 detail = groundLight(point, ray, range, n);
+    radiance = mix(radiance, detail.rgb, detail.a);
+  }
+  colour = vec4(mix(radiance, colour.rgb, smoothstep(.9 * reach, reach, distance)), 1.);
+}

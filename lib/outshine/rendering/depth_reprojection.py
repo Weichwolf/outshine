@@ -140,7 +140,7 @@ class DepthReprojection:
         mip_texels = sum((w >> i) * (h >> i) for i in range(self.level + 1))
         self.bytes = self.buffer.size + (0 if backdrop else w * h * (2 + 4)) + mip_texels * 8
 
-    def project(self, look, focal, delta):
+    def project(self, look, focal, delta, *, target=None):
         camera = np.linalg.inv(ray_basis(look, focal)).T
         tiles = self.selection.visible(camera, delta)
         self.buffer.write(tiles)
@@ -167,7 +167,7 @@ class DepthReprojection:
         self.gather_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
         ctx.disable(gl.BLEND | gl.PROGRAM_POINT_SIZE)
 
-        self.station.target.use()
+        (self.station.target if target is None else target).use()
         self.samples.build_mipmaps(max_level=self.level)
         self.samples.use(0)
         self.travel.value = tuple(camera @ delta)

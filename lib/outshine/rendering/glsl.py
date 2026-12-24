@@ -179,6 +179,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
+from outshine.rendering.travel import Travel
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -3377,6 +3378,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     scene_colour = ctx.texture((1920, 1080) if rotating else (2560, 1440), 4, dtype="f4")
     scene_depth = _view_depth(ctx, scene_colour.size, rotating)
     target = ctx.framebuffer(color_attachments=[scene_colour], depth_attachment=scene_depth)
+    capturing = rotating and panorama and panorama_available(ctx, target, world)
     target.use()
     target.clear(depth=1)
     ctx.disable(moderngl.DEPTH_TEST)
@@ -3444,6 +3446,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     )
     use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
     defines = ["OUTSHINE_DIFFUSE_PROBES"] if rotating else []
+    if capturing:
+        defines.append("OUTSHINE_TRAVEL")
     if world.spotlights:
         defines.append("OUTSHINE_SPOTLIGHTS")
     if use_prepass:
@@ -3512,7 +3516,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         sun_map_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
         sun_map_texture.repeat_x = sun_map_texture.repeat_y = False
     (sun_map_texture or sky).use(11)
-    prog["skyIrradiance"].write(diffuse_coefficients(radiance).tobytes())
+    sky_irradiance = diffuse_coefficients(radiance).tobytes()
+    prog["skyIrradiance"].write(sky_irradiance)
     atlas, brdf = sky_specular_atlas(ctx, source)
     atlas.use(7)
     brdf.use(8)
@@ -3592,6 +3597,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
     )
     finish_stage("surface_meshes")
+    view_parts = {}
     for n, v, f, blend, rain, normals in surfaces:
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
             panes.append((v, f))
@@ -3610,8 +3616,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
+        if capturing and draws[-1] is not None and draws[-1].indices.size // 4 >= MIN_PART_INDICES:
+            view_parts[id(draws[-1])] = v, f
     finish_stage("surface_upload")
-    view_parts = {}
     probe_plants = {}
     for name, vertices, faces, placements in world.understory_batches():
         batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
@@ -3663,6 +3670,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
+            if capturing and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+                view_parts[id(batch)] = vertices, faces
             if batch is not None and family is not None and name == "foliage":
                 probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))
             if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):
@@ -4019,7 +4028,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
         candidates = chain(draws, light_meshes.values())
         selector = ViewInstances(ctx, resources, candidates, bind_view, view_parts, substitutes=light_meshes)
-        view_parts.clear()
         if selector.jobs:
             materials.indirect = selector
 
@@ -4078,7 +4086,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     rear_probe = None
     station = None
     walk = None
-    capturing = rotating and panorama and panorama_available(ctx, target, world)
+    travel = None
+    capturing_backdrop = False
+    if capturing:
+        field = StationPanorama(ctx, target, resources)
+        travel = Travel(field, resources, world, NEAR_SHADOW_WIDTH * .5, colour_draws, view_parts, shader)
+    view_parts.clear()
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
@@ -4105,14 +4118,19 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             set_visibility_layers(prog, world, world.eye[2] + world.frame.datum)
         world.look = look
         delta = world.eye - origin_eye if station is not None else None
-        if station is not None and np.linalg.norm(delta) <= walk.selection.radius:
-            representation = "panorama" if world.eye is origin_eye else "reprojection"
-            samples = tile_bytes = 0
-            with measure(representation):
-                if world.eye is origin_eye:
-                    station.project(look, world.focal)
-                else:
-                    samples, tile_bytes = walk.project(look, world.focal, delta)
+        distance = np.linalg.norm(delta) if station is not None else None
+        if station is not None and distance <= max(walk.selection.radius, travel.radius):
+            samples = tile_bytes = calls = triangles = 0
+            if distance > walk.selection.radius:
+                representation = "travel"
+                samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
+            else:
+                representation = "panorama" if world.eye is origin_eye else "reprojection"
+                with measure(representation):
+                    if world.eye is origin_eye:
+                        station.project(look, world.focal)
+                    else:
+                        samples, tile_bytes = walk.project(look, world.focal, delta)
             with measure("display"):
                 display = resolve()
             return display, {
@@ -4129,6 +4147,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "reprojection_radius_m": walk.selection.radius,
                 "reprojection_samples": samples,
                 "reprojection_tile_bytes": tile_bytes,
+                "travel_bytes": travel.bytes,
+                "travel_capture_s": travel.capture_s,
+                "travel_radius_m": travel.radius,
+                "near_draws": calls,
+                "near_triangles": triangles,
                 "static_mesh_bytes": mesh_bytes,
                 "view_instance_bytes": 0,
                 "new_details": 0,
@@ -4257,11 +4280,17 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if rotating:
                 # Only the wide probe receives a second bounce and needs albedo.
                 prog["diffuseProbe"].value = 0 if primary else (1 if wide_probe else 2)
-            return materials.draw_view(
+            clear = capturing_backdrop and primary
+            if clear:
+                prog["apertureSquared"].value = travel.aperture**2
+            glazing = materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
-                prepass=prepass if primary and volume is not None else None, probe=not primary,
+                prepass=prepass if primary and not clear and volume is not None else None, probe=not primary,
                 measure=measure if primary else nullcontext,
             )
+            if clear:
+                prog["apertureSquared"].value = 0.
+            return glazing
 
         surroundings = rear = ()
         reuse_rear = False
@@ -4389,10 +4418,13 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     finish_stage("atlas_and_pass_setup")
     if capturing:
-        field = StationPanorama(ctx, target, resources)
         field.capture(world, draw_frame)
         walk = DepthReprojection(field, resources, getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M))
         walk.project(world.look, world.focal, np.zeros(3))
+        capturing_backdrop = True
+        travel.capture(world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil)
+        travel.project(world, projection(world)[0], np.zeros(3), nullcontext)
+        capturing_backdrop = False
         station = field
         capturing = False
         rear_probe = None
