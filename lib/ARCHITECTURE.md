@@ -352,13 +352,16 @@ It cannot recover hidden surfaces or reshade reflections at a new eye.
 
 On longer walks, `Travel` draws nearby surfaces with live depth and normals.
 `NearGeometry` selects resident index and placement ranges by frustum and
-distance. A plan view of the same materials carries ground light and height.
-Other surfaces reuse depth-matched radiance and fall back to sky and shadow
-lighting where the camera exposes new points. A second capture looks
-through the near geometry to cover disocclusions. Small patches share a
-parallax estimate while sampling the full colour field. Water keeps its
-physical depth and uses the reflected direction at grazing angles. Beyond
-the overlap, the geometry renderer takes over. The physical ground and
+distance. A shoot can switch templates when its detail falls below a pixel.
+Both templates share the original roots. A plan view carries ground light
+and height. Other surfaces reuse depth-matched radiance. Newly exposed
+points sample direct shadows and sky visibility.
+
+A second capture sees past the foreground. Each patch projects a local
+inverse-depth plane and samples the original colour field. Its depth
+controls where the live shoreline, water and routes meet the background.
+Water uses the same wave and Fresnel functions as the full geometry pass.
+Beyond the overlap, the geometry renderer takes over. Physical ground and
 route queries always use the fitted surfaces.
 
 Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each
