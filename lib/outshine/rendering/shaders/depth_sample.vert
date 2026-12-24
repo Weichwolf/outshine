@@ -20,11 +20,17 @@ flat out vec2 gradient;
 
 // Inverse depth is affine across a projected plane. Reject differences
 // across a silhouette, allowing for the quantisation of the half floats.
-vec2 planeSlope(ivec2 at, float depth) {
+vec2 planeSlope(ivec2 at, float depth, out bool isolated) {
   vec2 hi = vec2(texelFetchOffset(field, at, 0, ivec2(1, 0)).w,
                  texelFetchOffset(field, at, 0, ivec2(0, 1)).w);
   vec2 lo = vec2(texelFetchOffset(field, at, 0, ivec2(-1, 0)).w,
                  texelFetchOffset(field, at, 0, ivec2(0, -1)).w);
+  // A single reed texel cannot hide a whole patch of live water. Keep
+  // a solid bank edge when three neighbours still follow the patch.
+  vec4 around = vec4(hi, lo);
+  vec4 errorPixels = abs(around - depth) * patchOrigin.w;
+  isolated = depth > 0. && any(lessThan(around, vec4(0.))) &&
+             dot(step(vec4(float(PATCH_SIDE)), errorPixels), vec4(1.)) >= 2.;
   vec2 error = abs(hi + lo - 2. * depth);
   bvec2 valid = lessThan(error, vec2(.003 * abs(depth)));
   return mix(vec2(0.), .5 * (hi - lo), valid);
@@ -97,7 +103,13 @@ void main() {
   patchOrigin.w = length(shift) / max(.001, p.z);
   gradient = vec2(0.);
   if (abs(patchOrigin.z) > .0001 && all(greaterThan(pixel, ivec2(0))) && all(lessThan(pixel + 1, size))) {
-    vec2 change = planeSlope(origin + pixel, patchOrigin.z);
+    bool isolated;
+    vec2 change = planeSlope(origin + pixel, patchOrigin.z, isolated);
+    if (isolated) {
+      gl_Position = vec4(0., 0., -2., 1.);
+      gl_PointSize = 1.;
+      return;
+    }
     mat2 plane = j - sign(patchOrigin.z) * outerProduct(shift, change);
     if (abs(determinant(plane)) > .0001) {
       gradient = change;

@@ -11,6 +11,7 @@ from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.glsl import projection, shader, upload
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
+    PANEL_FOCAL,
     PANEL_LOOKS,
     SHADERS,
     StationPanorama,
@@ -250,6 +251,26 @@ void main() {
                     reflection = np.nonzero(frame[row, :, 0] > .5)[0]
                     self.assertGreater(len(reflection), 20)
                     self.assertAlmostEqual(reflection.mean(), 95.5, delta=2.)
+
+    def test_an_isolated_blade_over_water_does_not_expand_into_a_solid_patch(self):
+        ctx, target, _ = self._station()
+        width, height = target.size
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            atlas = np.empty((*station.atlas.size[::-1], 4), dtype="f2")
+            atlas[:] = (0., 0., 1., -1. / 75.)
+            atlas[35, 97] = (1., 0., 0., 1. / 24.)
+            atlas[28:42, 116:134] = (0., 1., 0., 1. / 24.)
+            station.atlas.write(atlas)
+            view = DepthReprojection(station, resources, backdrop=True)
+            view.project(PANEL_LOOKS[0], 700., np.array([5., 0., 0.]))
+            frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
+            self.assertLess(frame[:, :, 0].max(), .01)
+            # The solid 18 by 14 bank must still dominate its projected
+            # footprint, even where water samples project behind it.
+            area = 18 * 14 * (700. / PANEL_FOCAL) ** 2
+            self.assertGreater(np.count_nonzero(frame[:, :, 1] > .5), .75 * area)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_rounding_a_bank_exposes_water_without_painting_over_the_far_shore(self):
         ctx, target, _ = self._station()
