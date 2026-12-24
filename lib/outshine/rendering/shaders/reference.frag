@@ -630,6 +630,11 @@ void main(){
     return;
   }
   vec3 view=normalize(-eyeOffset);
+#ifdef OUTSHINE_TRAVEL
+  // The plan-view rays are parallel. Using an eye at the chart centre can
+  // flip whole hillside triangles as soon as the terrain rises above it.
+  if (groundChart) view=vec3(0.,0.,1.);
+#endif
   vec3 dx=dFdx(eyeOffset),dy=dFdy(eyeOffset);
   vec3 n=normalize(cross(dx,dy));
   if(dot(n,view)<0.) n=-n;
