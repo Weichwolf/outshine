@@ -200,6 +200,8 @@ void main() {
                 self.assertAlmostEqual(columns.mean(), expected, delta=1.)
                 self.assertGreater(frame[height // 2 + 3:, :, 2].min(), .98)
                 self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
+                self.assertLess(frame[height // 2 + 3:, :, 3].max(), .001)
+                np.testing.assert_allclose(frame[height // 4, :, 3], 1. / 24., atol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_approaching_an_oblique_wall_covers_the_screen_before_hole_filling(self):

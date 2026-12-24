@@ -11,8 +11,9 @@ uniform ivec2 grid;
 flat in vec4 patchOrigin;
 flat in mat2 toPanel;
 flat in vec2 gradient;
+layout(location=1) out float inverseDepthSum;
 #endif
-out vec4 weighted;
+layout(location=0) out vec4 weighted;
 
 void main() {
   vec3 colour = sampleData.rgb;
@@ -22,6 +23,7 @@ void main() {
   vec2 offset = toPanel * (gl_FragCoord.xy - centre);
   vec2 d = offset / float(PATCH_SIDE);
   float weight = exp(-2. * dot(d, d)) * (.15 + min(200., 120. * sampleData.a));
+  inverseDepthSum = weight * sampleData.a;
   if (patchOrigin.z > 0.) {
     vec2 samplePixel = patchOrigin.xy + offset;
     vec2 size = vec2(textureSize(field, 0) / grid);

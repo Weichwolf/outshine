@@ -96,7 +96,8 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
 
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
-  colour = texelFetch(backdrop, pixel, 0);
+  vec4 farSample = texelFetch(backdrop, pixel, 0);
+  colour = vec4(farSample.rgb, 1.);
   float z = texelFetch(surfaceDepth, pixel, 0).x;
   if (z >= 1.) return;
   float range = clipRange.x * clipRange.y / (clipRange.y - z * (clipRange.y - clipRange.x));
@@ -108,7 +109,12 @@ void main() {
   if (family == 0) return;
   float extent = family == 2 ? solidReach : reach;
   float distance = family == 2 ? length(point) : min(length(rel), length(point));
-  if (distance >= extent) return;
+  float fade = smoothstep(.9 * extent, extent, distance);
+  // A near bank or road can become visible over a gap in the capture.
+  // Ignore the extrapolated background until its depth agrees again.
+  if (family == 3)
+    fade *= max(smoothstep(.52, .9, range * farSample.a), smoothstep(.45, .5, distance / groundSpan));
+  if (fade >= 1.) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
@@ -122,5 +128,5 @@ void main() {
     vec4 detail = groundLight(point, ray, range, n);
     radiance = mix(radiance, detail.rgb, detail.a);
   }
-  colour = vec4(mix(radiance, colour.rgb, smoothstep(.9 * extent, extent, distance)), 1.);
+  colour.rgb = mix(radiance, colour.rgb, fade);
 }
