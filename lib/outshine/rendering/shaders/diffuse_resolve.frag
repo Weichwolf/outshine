@@ -37,7 +37,7 @@ void main() {
       float depth = uintBitsToFloat(hit.x);
       // Recover the same byte normals as the texture sampler. Splitting
       // 1/255 into 1/256 + 1/(256*255) keeps the leading term exact.
-      vec3 code = vec3((hit.y >> uvec3(0, 8, 16)) & 255u);
+      vec3 code = vec3((uvec3(hit.y) >> uvec3(0, 8, 16)) & 255u);
       vec3 encoded = fma(code, vec3(1./65280.), code / 256.);
 #else
       float depth = texelFetch(directLight, samplePixel, 0).a;
