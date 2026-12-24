@@ -472,6 +472,16 @@ class InterleavedDiffuseGatherTest(DiffuseGatherTest):
                 np.testing.assert_array_equal(hits[..., 0].view("f4"), outgoing[..., 3])
                 for i in range(3):
                     np.testing.assert_array_equal((hits[..., 1] >> (8 * i)) & 255, directions[..., i])
+            # Only the first bounce binds the rear textures. Some GL drivers
+            # retain the samplers even behind a constant-false branch.
+            second = [
+                program for (name, flags), (program, _) in buffers.programs.items()
+                if name == "diffuse_transfer.frag" and dict(flags)["SECOND_BOUNCE"] == "1"
+            ]
+            self.assertTrue(second)
+            for program in second:
+                self.assertNotIn("rearLight", program)
+                self.assertNotIn("rearNormals", program)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_replay_matches_all_radial_steps_and_replaces_previous_view(self):

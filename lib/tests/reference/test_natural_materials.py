@@ -1651,7 +1651,9 @@ class NaturalMaterialsTest(unittest.TestCase):
     def test_tuft_projection_tracks_live_mesh_changes(self):
         vertices, faces = basal_tuft()
         expected = open_ground.measure_tuft_area((vertices, faces))
-        np.testing.assert_allclose(open_ground.projected_tuft_area((vertices, faces)), expected, rtol=1e-12)
+        with patch.object(open_ground, "measure_tuft_area", side_effect=AssertionError):
+            rounded = np.nextafter(vertices, np.inf), faces
+            np.testing.assert_allclose(open_ground.projected_tuft_area(rounded), expected, rtol=1e-12)
         changed = vertices * 2, faces
         with patch.object(open_ground, "measure_tuft_area", return_value=expected) as measure:
             open_ground.projected_tuft_area(changed)

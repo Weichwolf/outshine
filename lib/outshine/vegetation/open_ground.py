@@ -232,9 +232,11 @@ TUFT_TABLE = Path(__file__).with_name("data") / "tuft-projections-1.json"
 
 
 def tuft_projection_key(geometry):
-    """Match only the exact mesh and projection samples used to bake the table."""
+    """Ignore platform roundoff in plant coordinates, retaining topology and sampling."""
+    vertices, faces = geometry
+    nanometres = np.rint(vertices * 1e9).astype("<i8")
     digest = sha256()
-    for values in (*geometry, PROJECTION_COSINES, PROJECTION_AZIMUTHS):
+    for values in (nanometres, faces, PROJECTION_COSINES, PROJECTION_AZIMUTHS):
         digest.update(repr((values.shape, values.dtype.str)).encode())
         digest.update(np.ascontiguousarray(values))
     return digest.hexdigest()

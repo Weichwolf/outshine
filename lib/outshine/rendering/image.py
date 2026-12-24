@@ -15,8 +15,9 @@ from itertools import count
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter, thread_time
+from time import perf_counter
 
+from outshine.rendering.timing import CPU_SCOPE, cpu_time
 from outshine.world import LOCAL_RADIUS_M
 
 
@@ -406,13 +407,13 @@ class _RenderStages:
 
     def __init__(self):
         self.values = {}
-        self.wall, self.cpu = perf_counter(), thread_time()
+        self.wall, self.cpu = perf_counter(), cpu_time()
 
     def finish(self, name):
-        wall, cpu = perf_counter(), thread_time()
+        wall, cpu = perf_counter(), cpu_time()
         self.values[name] = {
             "elapsed_s": round(wall - self.wall, 4),
-            "thread_cpu_s": round(cpu - self.cpu, 4),
+            f"{CPU_SCOPE}_cpu_s": round(cpu - self.cpu, 4),
         }
         self.wall, self.cpu = wall, cpu
 

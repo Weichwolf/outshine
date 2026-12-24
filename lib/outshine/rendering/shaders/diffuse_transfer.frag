@@ -3,20 +3,16 @@
 uniform sampler2D outgoing;
 // Specialize the two gathers separately. Only the first integrates
 // rear radiance and only the second needs to read visibility masks.
-const bool accumulate = SECOND_BOUNCE;
+const bool accumulate = SECOND_BOUNCE != 0;
 const bool interleave = INTERLEAVE;
 uniform sampler2D surroundLight, surroundNormals;
 uniform float surroundScale;
-uniform sampler2D rearLight, rearNormals;
-uniform float rearWeight;
 #ifdef PACKED_HITS
 uniform usampler2D hitMap;
 #endif
 uniform sampler2D normals;
 uniform sampler2D albedo;
 uniform vec3 forward, right, up;
-uniform vec4 floorProbe;
-uniform vec3 floorIrradiance;
 layout(location=0) out vec4 colour;
 layout(location=1) out uvec2 recordedSteps;
 uniform usampler2D bounceSteps;
@@ -37,6 +33,11 @@ ivec2 firstBounceSlot(ivec2 pixel) {
 #endif
 }
 
+#if !SECOND_BOUNCE
+uniform sampler2D rearLight, rearNormals;
+uniform float rearWeight;
+uniform vec4 floorProbe;
+uniform vec3 floorIrradiance;
 const int rearSteps = 12;
 
 void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float depth,
@@ -62,6 +63,7 @@ void gatherRear(int j, vec2 uv, vec2 pole, vec2 radial, float extent, float dept
     reflected += rearWeight * source.rgb * ((high - low) * max(0., dot(n, direction)));
   horizon = high;
 }
+#endif
 
 const int steps = 12;
 const float skyReach = .75;
@@ -254,7 +256,8 @@ void main() {
     }
     if (interleave && !accumulate)
       paths |= uvec2(hits & 511u, hits >> 9) << shift;
-    if (rearWeight <= 0. || accumulate || horizon >= 1.) continue;
+#if !SECOND_BOUNCE
+    if (rearWeight <= 0. || horizon >= 1.) continue;
     // Continue this angular slice behind the camera, from the rear image
     // boundary towards the antipode of the receiver. Skip gaps in coverage.
     vec2 pole = (.5 - uv) / surroundScale + .5;
@@ -267,25 +270,26 @@ void main() {
       gatherRear(j, uv, pole, radial, extent, depth, tangent, view, n, horizon, reflected);
       gatherRear(j + 1, uv, pole, radial, extent, depth, tangent, view, n, horizon, reflected);
     }
+#endif
   }
   vec4 surface = texelFetch(albedo, pixel, 0);
   float measure = 2. * float(stride) / float(slices);
   vec3 bounce = surface.rgb * reflected * measure;
-  if (!accumulate && floorProbe.w > 0.) {
+#if !SECOND_BOUNCE
+  if (floorProbe.w > 0.) {
     vec3 delta = (point - floorProbe.xyz) / floorProbe.w;
     // Limit the sample to the walking surface and its immediate grade.
     float weight = 1. - smoothstep(.5, 1., length(delta));
     weight *= 1. - smoothstep(.1, .2, abs(delta.z));
     bounce += floorIrradiance * surface.rgb * (weight * max(0., n.z));
   }
-  if (accumulate) {
-    // Normalize by projected sky area. Limit noise on downward-facing surfaces.
-    float sky = max(.5 * (1. + n.z), 1. / float(slices));
-    float loss = min(1., blocked * measure / sky);
-    // Remove receiver reflectance before filtering the two diffuse bounces.
-    colour = vec4((incident.rgb + bounce) / max(surface.rgb, vec3(1. / 255.)), loss);
-    return;
-  }
   recordedSteps = paths;
   colour = vec4(bounce, depth);
+#else
+  // Normalize by projected sky area. Limit noise on downward-facing surfaces.
+  float sky = max(.5 * (1. + n.z), 1. / float(slices));
+  float loss = min(1., blocked * measure / sky);
+  // Remove receiver reflectance before filtering the two diffuse bounces.
+  colour = vec4((incident.rgb + bounce) / max(surface.rgb, vec3(1. / 255.)), loss);
+#endif
 }

@@ -69,6 +69,33 @@ receipts. Read the entry with Pillow.
 nice -n 10 python -c 'from PIL import Image; import sys; print(Image.open(sys.argv[1]).text["Outshine.Render"])' build/shots/places/Munich.png
 ```
 
+### Reproduce the Vienna startup benchmark
+
+Capture a local baseline once, before changing the implementation. The
+bank step moves 55 cm south and the junction step moves 55 cm west.
+`--baseline-cache` explicitly uses the cache's source versions in place of
+the historical Vienna pins. Each PNG records its actual input receipts.
+Use the same reference files on both sides of an optimization.
+
+```sh
+export PYTHONPATH=lib
+cache=build/reference-sources
+refs=build/shots/places
+nice -n 10 python -m lib.tests.render_places --backend glsl --baseline-cache "$cache" \
+  --place AspernerSee-Bank --place AspernerSee-Bank-Step \
+  --place Hauptallee-Junction --place Hauptallee-Junction-Step --place Dechantlacke
+for view in AspernerSee-Bank Hauptallee-Junction; do
+  nice -n 10 python -m experiments.render.measure_frames \
+    "$refs/$view.png" "$refs/$view-Step.png" --cache "$cache" --runs 3
+done
+```
+
+Each walk starts with an empty derived cache. Each image starts a new
+process. Check local inputs, source and camera matches, elapsed time and
+RGB changes separately. Inspect the independent Dechantlacke view too.
+
+### Resident motion
+
 To measure a turn at a fixed eye position, pass a 720p GLSL reference PNG
 and a local source cache. Run from the repository root.
 

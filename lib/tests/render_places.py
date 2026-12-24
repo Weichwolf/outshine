@@ -136,6 +136,11 @@ def main():
     parser.add_argument("--cycles-samples", type=int)
     parser.add_argument("--cycles-device", choices=("gpu", "cpu"), default="gpu")
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--baseline-cache",
+        type=Path,
+        help="record a new Vienna reference with the supplied cache and its own PNG source receipts",
+    )
     parser.add_argument("--sky-dir", type=Path)
     parser.add_argument("--export-sky", action="store_true")
     parser.add_argument(
@@ -161,6 +166,11 @@ def main():
         help="render only the selected zero-based stations of one pinned vegetation walk",
     )
     args = parser.parse_args()
+    if args.baseline_cache is not None:
+        if not args.place or not args.baseline_cache.is_dir():
+            parser.error("--baseline-cache requires an existing cache and explicit --place selections")
+        config.pop("source_pins")
+        config["source_cache"] = str(args.baseline_cache.resolve())
     if args.paired and (args.linear or args.export_sky or args.display_linear):
         parser.error("--paired includes scene-linear, sky and display output")
     vegetation = args.vegetation_site or args.vegetation_holdout

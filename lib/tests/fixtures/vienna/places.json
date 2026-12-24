@@ -331,6 +331,20 @@
       "pitch_deg": -3
     },
     {
+      "id": "Hauptallee-Junction",
+      "origin": "Hauptallee",
+      "offset_east_north_m": [28, 20.75],
+      "heading_deg": 277,
+      "pitch_deg": -7
+    },
+    {
+      "id": "Hauptallee-Junction-Step",
+      "origin": "Hauptallee",
+      "offset_east_north_m": [27.45, 20.75],
+      "heading_deg": 277,
+      "pitch_deg": -7
+    },
+    {
       "id": "KarlMarxHof-Street",
       "exposure_ev": 4.5,
       "origin": "KarlMarxHof",
@@ -374,6 +388,14 @@
       "id": "AspernerSee-Bank",
       "origin": "AspernerSee",
       "offset_east_north_m": [-92.58, 95.65],
+      "heading_deg": 14,
+      "pitch_deg": -12,
+      "support": "unpaved path"
+    },
+    {
+      "id": "AspernerSee-Bank-Step",
+      "origin": "AspernerSee",
+      "offset_east_north_m": [-92.58, 95.1],
       "heading_deg": 14,
       "pitch_deg": -12,
       "support": "unpaved path"
