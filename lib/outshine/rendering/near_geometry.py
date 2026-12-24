@@ -1,6 +1,7 @@
 """Resident geometry ranges for the overlap between a moving eye and its capture."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 from math import ceil
 
 import numpy as np
@@ -34,6 +35,20 @@ class _Range:
     count: int
     instance: int
     instances: int
+
+
+def _draw_boundaries(ranges):
+    """A draw can extend along the index or the placement axis, never both."""
+    split = {r.vao for r in ranges if r.first}
+
+    def separate(a, b):
+        if a.vao is not b.vao:
+            return True
+        if a.vao in split:
+            return a.instance != b.instance or a.first + a.count != b.first
+        return a.count != b.count or a.instance + a.instances != b.instance
+
+    return np.fromiter((separate(a, b) for a, b in pairwise(ranges)), dtype=bool)
 
 
 def _pieces(batch, mesh, origin, reach, own, ctx):
@@ -125,6 +140,7 @@ class NearGeometry:
                 ids, self.centres[ids], self.half[ids], np.asarray(distance), len(bounds) + np.arange(len(cells)),
             )
             self.ranges.extend(coarse)
+        self.boundaries = _draw_boundaries(self.ranges)
         self.offset = program["offsetAngle"].location
         self.scale = program["scale"].location
 
@@ -148,33 +164,27 @@ class NearGeometry:
 
     def submit(self, clip, eye):
         selected = self.visible(clip, eye)
-        triangles = draws = 0
-        index = 0
-        active = None
-        while index < len(selected):
-            item = self.ranges[selected[index]]
-            count, instances = item.count, item.instances
-            index += 1
-            while index < len(selected):
-                following = self.ranges[selected[index]]
-                if following.vao is not item.vao:
-                    break
-                if instances == 1 and following.instance == item.instance and following.first == item.first + count:
-                    count += following.count
-                elif following.first == item.first and following.count == count and (
-                    following.instance == item.instance + instances
-                ):
-                    instances += following.instances
-                else:
-                    break
-                index += 1
-            if active is not item.vao:
-                active = item.vao
-                self.program["material"].value, self.program["family"].value = item.material
-            offset = item.instance * 20
-            active.bind(self.offset, "f", item.rows, "4f", offset=offset, stride=20, divisor=1)
-            active.bind(self.scale, "f", item.rows, "1f", offset=offset + 16, stride=20, divisor=1)
-            active.render(vertices=count, first=item.first, instances=instances)
+        if not len(selected):
+            return 0, 0
+        # The visible IDs are sorted. Only a visibility gap can split a
+        # precomputed run, so Python visits draw calls instead of all cells.
+        cuts = np.flatnonzero(self.boundaries[selected[:-1]] | (np.diff(selected) != 1))
+        starts = [int(selected[0]), *selected[cuts + 1].tolist()]
+        ends = [*selected[cuts].tolist(), int(selected[-1])]
+        triangles = 0
+        active = material = None
+        for start, end in zip(starts, ends, strict=True):
+            item, last = self.ranges[start], self.ranges[end]
+            count = last.first + last.count - item.first
+            instances = last.instance + last.instances - item.instance
+            if material != item.material:
+                material = item.material
+                self.program["material"].value, self.program["family"].value = material
+            if active is None or active.vao is not item.vao or active.instance != item.instance:
+                active = item
+                offset = item.instance * 20
+                item.vao.bind(self.offset, "f", item.rows, "4f", offset=offset, stride=20, divisor=1)
+                item.vao.bind(self.scale, "f", item.rows, "1f", offset=offset + 16, stride=20, divisor=1)
+            item.vao.render(vertices=count, first=item.first, instances=instances)
             triangles += count // 3 * instances
-            draws += 1
-        return draws, triangles
+        return len(starts), triangles

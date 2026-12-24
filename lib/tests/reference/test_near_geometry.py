@@ -43,11 +43,12 @@ class NearbyGeometryTest(unittest.TestCase):
             variants={id(batch): variant} if variant else None,
         )
 
-    def _draw(self, scene, x):
+    def _draw(self, scene, x, *, span=1.):
         self.frame.use()
         self.frame.clear()
         clip = np.eye(4, dtype="f4")
-        clip[0, 3] = -x
+        clip[0, 0] = 1. / span
+        clip[0, 3] = -x / span
         eye = np.array([x, 0., .5])
         self.program["viewProjection"].write(clip.T.copy())
         self.program["eye"].value = tuple(eye)
@@ -72,6 +73,15 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 1 + PART_CORNERS // 3))
         self.assertEqual(red[30, 60], 255)
         self.assertEqual(scene.bytes, 0)
+
+    def test_only_one_of_two_placements_needs_the_last_block(self):
+        points = np.concatenate((self.base, self.base + np.float32([3., 0., 0.])))
+        faces = np.array([[0, 1, 2]] * (PART_CORNERS // 3) + [[3, 4, 5]], "i4")
+        scene = self._prepare(points, faces, [1.5, -1.5])
+        counts, red = self._draw(scene, 0., span=2.)
+        self.assertEqual(counts, (2, 2 * PART_CORNERS // 3 + 1))
+        self.assertEqual(red[30, 15], 255)
+        self.assertEqual(red[30, 105], 255)
 
     def test_move_away_from_a_shoot_and_return_without_drawing_both_templates(self):
         detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
