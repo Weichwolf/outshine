@@ -335,12 +335,21 @@ For turns in a static scene, `StationPanorama` captures the primary HDR
 radiance and reciprocal depth of overlapping perspective views through the
 same geometry, shadows, indirect light and water passes. They share one
 eye, light state and world revision. All directions are sampled in world
-space before the common display transform. A translated eye falls back to
-geometry and returning to the anchor restores the original directional
-field. Snowfall, underwater scenes, high magnification and limited texture
+space before the common display transform. Returning to the anchor restores
+the original directional field. Snowfall, underwater scenes, high magnification and limited texture
 sizes use geometry. Use `panorama=False` for direct comparisons. The
 panorama belongs to this session and must expire with its lighting and
 geometry. [Image-based rendering](../doc/references/geometry/image-based-distance.md)
+
+For short steps, `DepthTiles` reads one reciprocal depth bound per tile at
+capture. Cull overlapping panels and offscreen ray bundles, then stream the
+visible tile list. `DepthReprojection` projects the corresponding samples
+from their original world positions, tests visibility, accumulates weighted
+colour and filters gaps along the epipolar line. Reuse stops when a sample
+could move closer than half its original range. This bounds magnification.
+It cannot recover hidden surfaces or reshade reflections at a new eye.
+Larger moves still shade geometry. The physical ground and route queries
+always use the fitted surfaces.
 
 Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each
 output pixel integrates the exact covered area of four neighbouring texels

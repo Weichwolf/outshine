@@ -14,11 +14,12 @@ from outshine.world.view import direction
 from PIL import Image
 
 
-def measure(reference, cache, steps, *, travel=None, panorama=True):
+def measure(reference, cache, steps, *, travel=None, rotate=False, panorama=True):
     if travel is not None:
         if steps < 2 or steps % 2 or np.shape(travel) != (2,) or not np.isfinite(travel).all():
             raise ValueError("A walk requires a finite displacement and a positive even step count")
-    elif steps < 3:
+        travel = np.asarray(travel)
+    if (travel is None or rotate) and steps < 3:
         raise ValueError("A turn requires at least three distinct headings")
     with Image.open(reference) as image:
         record = metadata(image)
@@ -36,13 +37,13 @@ def measure(reference, cache, steps, *, travel=None, panorama=True):
         previous = moving
         for index in range(1, steps + 1):
             heading = place["heading_deg"]
-            if travel is None:
+            if travel is None or rotate:
                 heading += 360 * (index % steps) / steps
-                _, metrics = draw(direction(heading, place["pitch_deg"]))
-            else:
+            xy = None
+            if travel is not None:
                 fraction = 2 * min(index, steps - index) / steps
-                xy = origin + fraction * np.asarray(travel)
-                _, metrics = draw(direction(heading, place["pitch_deg"]), offset_east_north_m=xy)
+                xy = origin + fraction * travel
+            _, metrics = draw(direction(heading, place["pitch_deg"]), offset_east_north_m=xy)
             now = perf_counter()
             frames.append({"heading_deg": heading, "elapsed_ms": 1000 * (now - previous), **metrics})
             previous = now
@@ -65,8 +66,9 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=36)
     parser.add_argument("--geometry", action="store_true", help="Shade the geometry directly on every frame")
     parser.add_argument("--travel", type=float, nargs=2, metavar=("EAST", "NORTH"),
-                        help="Walk this displacement in metres and back at constant heading")
+                        help="Walk this displacement in metres and back")
+    parser.add_argument("--rotate", action="store_true", help="Include a full turn while walking")
     args = parser.parse_args()
     print(json.dumps(measure(
-        args.reference, args.cache, args.steps, travel=args.travel, panorama=not args.geometry,
+        args.reference, args.cache, args.steps, travel=args.travel, rotate=args.rotate, panorama=not args.geometry,
     )))

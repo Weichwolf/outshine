@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
     PANEL_LOOKS,
@@ -33,7 +34,7 @@ class PanoramaTest(unittest.TestCase):
         ctx.info["GL_MAX_TEXTURE_SIZE"] = 4096
         self.assertFalse(panorama_available(ctx, target, world))
 
-    def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
+    def _station(self):
         try:
             ctx = gl_context()
         except Exception as error:  # noqa: BLE001 - drivers report different context errors
@@ -47,10 +48,15 @@ class PanoramaTest(unittest.TestCase):
         self.addCleanup(depth.release)
         target = ctx.framebuffer([colour], depth)
         self.addCleanup(target.release)
+        xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
+        return ctx, target, np.dstack((xy, np.ones((height, width))))
+
+    def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
+        ctx, target, pixels = self._station()
+        width, height = target.size
+        colour = target.color_attachments[0]
         initial = direction(35, -8)
         world = SimpleNamespace(focal=700, look=initial)
-        xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
-        pixels = np.dstack((xy, np.ones((height, width))))
 
         def gradient(look):
             rays = pixels @ ray_basis(look, world.focal)
@@ -76,4 +82,39 @@ class PanoramaTest(unittest.TestCase):
             )
             centre = samples[height // 2::height, width // 2::width, 3].ravel()
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
+        ctx, target, pixels = self._station()
+        width, height = target.size
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            forward = rays[:, :, 1]
+            post = (forward > 0) & (abs(rays[:, :, 0]) * 4 < .8 * forward)
+            depth = np.where(post, 4., 12.) / np.maximum(.001, forward)
+            target.use()
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((post * 2., ~post, np.zeros_like(post), np.ones_like(post)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources)
+            self.assertGreater(view.selection.radius, 1.5)
+            self.assertLessEqual(view.selection.radius, 2.01)
+            frames = []
+            for dx in (0., .6, -.6, 0.):
+                samples, upload = view.project(world.look, world.focal, np.array([dx, 0., 0.]))
+                self.assertLess(samples, station.atlas.width * station.atlas.height)
+                self.assertLess(upload, view.buffer.size)
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
+                frames.append(frame)
+                centre = np.nonzero(frame[height // 2, :, 0] > 1.)[0].mean()
+                expected = (width - 1) / 2 - dx / 4 * world.focal * width / 1280
+                self.assertAlmostEqual(centre, expected, delta=2.)
+                self.assertGreater((frame[:, :, 0] * .5 + frame[:, :, 1]).min(), .98)
+            np.testing.assert_array_equal(frames[0], frames[-1])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
