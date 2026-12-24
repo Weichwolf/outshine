@@ -148,7 +148,6 @@ def _short_faces(xy, start, lengths, successor, node, batches):
     first[successor] = successor < ids
     first &= successor > ids
     heads = np.flatnonzero(first)
-    # Trixie: save work, pause goals and power off before resuming this PR. See #2090.
     edge = successor[heads]
     pending = []
     for step in range(1, SHORT_CYCLE):
