@@ -67,3 +67,4 @@ uniform int terrainCoverMode;
 uniform bool waterSurface;
 uniform float glassIor;
 uniform bool worldDetail;
+uniform bool tallOccluder;

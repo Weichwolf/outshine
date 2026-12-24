@@ -179,7 +179,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel
+from outshine.rendering.travel import Travel, tall_occluder
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -2069,6 +2069,7 @@ class SurfaceMaterials:
     def _prepare(self, batch):
         values, bindings = _surface_parameters(self.texture, *self.inputs, batch)
         if self.block is not None:
+            values["tallOccluder"] = tall_occluder(batch.name)
             return self.block.upload(values), tuple(bindings.items())
         packed = {}
         for name, value in values.items():
@@ -4283,14 +4284,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 prog["diffuseProbe"].value = 0 if primary else (1 if wide_probe else 2)
             clear = capturing_backdrop and primary
             if clear:
-                prog["apertureSquared"].value = travel.aperture**2
+                prog["apertureSquared"].value = travel.cutout_squared
             glazing = materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
                 prepass=prepass if primary and not clear and volume is not None else None, probe=not primary,
                 measure=measure if primary else nullcontext,
             )
             if clear:
-                prog["apertureSquared"].value = 0.
+                prog["apertureSquared"].value = 0., 0.
             return glazing
 
         surroundings = rear = ()

@@ -11,5 +11,5 @@ void main() {
   vec3 n = dot(smoothNormal, smoothNormal) > .01 ? smoothNormal : cross(dFdx(local), dFdy(local));
   if (dot(n, local) > 0.) n = -n;
   paint = vec4(sqrt(material.rgb), material.a);
-  shade = vec4(normalize(n) * .5 + .5, family);
+  shade = vec4(normalize(n) * .5 + .5, family / 255.);
 }

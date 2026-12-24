@@ -87,7 +87,7 @@ class PanoramaTest(unittest.TestCase):
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
-    def test_walk_over_a_fixed_pavement_mark_and_back(self):
+    def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
         ctx, target, _ = self._station()
         world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, -21))
         program = ctx.program(
@@ -100,9 +100,14 @@ class PanoramaTest(unittest.TestCase):
             [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
         )
         self.addCleanup(pavement.release)
+        trunk = upload(
+            ctx, program, "beech bark", [(-.35, 16., 0.), (.35, 16., 0.), (.35, 16., 3.), (-.35, 16., 3.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(trunk.release)
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
-            trip = Travel(station, resources, world, 9., [pavement], {}, shader)
+            trip = Travel(station, resources, world, 9., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
             trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
@@ -115,15 +120,21 @@ class PanoramaTest(unittest.TestCase):
             chart[:, abs(np.arange(side) + .5 - side / 2) < .3 * side / trip.span, :2] = 1., 0.
             trip.ground.write(chart)
             trip.ground.build_mipmaps()
+            focal_px = world.focal * target.width / 1280
+            horizon = round(target.height / 2 + np.tan(np.radians(21.)) * focal_px)
             frames = []
             for x in (-1., 0., 1., -1.):
                 world.eye[0] = x
                 _, _, calls, triangles = trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
-                self.assertEqual((calls, triangles), (1, 2))
+                self.assertEqual((calls, triangles), (2, 4))
                 rgb = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
                 frames.append(rgb)
                 self.assertGreater(rgb[-1, 96, 2], .95)
                 self.assertGreater(rgb[20, 96, int(x != 0.)], .95)
+                silhouette = np.flatnonzero(rgb[horizon, :, 2] < .05)
+                self.assertGreaterEqual(len(silhouette), 4)
+                expected = 95.5 - x * focal_px / (16. * np.cos(np.radians(21.)))
+                self.assertAlmostEqual(silhouette.mean(), expected, delta=.6)
             self.assertLess(np.nonzero(frames[2][20, :, 0] > .5)[0].mean(), 96)
             self.assertGreater(np.nonzero(frames[0][20, :, 0] > .5)[0].mean(), 96)
             np.testing.assert_array_equal(frames[0], frames[-1])

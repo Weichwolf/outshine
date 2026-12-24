@@ -31,9 +31,20 @@ def _ground(name):
     return name in GROUND or surface_properties(name)[0] in GROUND
 
 
+def tall_occluder(name):
+    """Keep the stem in front of the background it can reveal along its full height."""
+    return name.endswith(" bark")
+
+
 def _material(name):
     _, rgb, _ = surface_properties(name)
-    family = .625 if name in WATER_MATERIALS else float(_ground(name))
+    family = 1
+    if name in WATER_MATERIALS:
+        family = 0
+    elif tall_occluder(name):
+        family = 2
+    elif _ground(name):
+        family = 3
     return (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.)), family
 
 
@@ -76,9 +87,13 @@ class Travel:
         # inside it even with a 3x magnification of the closest far samples.
         self.aperture = .9 * reach
         self.radius = 2 * self.aperture / 3
+        # A continuous silhouette leaves a wide hole. Limit the displacement
+        # to a quarter of its range before handing it to the distant field.
+        self.solid_reach = 4 * self.radius / .9
+        self.cutout_squared = self.aperture**2, (.9 * self.solid_reach)**2
         self.span = 2 * (reach + self.radius)
         self.near = getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M)
-        self.far = 2 * (reach + self.radius)
+        self.far = self.solid_reach + self.radius
         size = station.target.size
 
         def own(obj):
@@ -89,8 +104,14 @@ class Travel:
             vertex_shader=shader(SHADERS / "near_surface.vert"),
             fragment_shader=shader(SHADERS / "near_surface.frag"),
         ))
+        local, solids = [], []
+        for batch in batches:
+            (solids if tall_occluder(batch.name) else local).append(batch)
         self.geometry = NearGeometry(
-            ctx, resources, self.surface, batches, meshes, _material, self.origin, reach, self.radius,
+            ctx, resources, self.surface, local, meshes, _material, self.origin, reach, self.radius,
+        )
+        self.solids = NearGeometry(
+            ctx, resources, self.surface, solids, meshes, _material, self.origin, self.solid_reach, 0.,
         )
         self.paint = own(ctx.texture(size, 4))
         self.shade = own(ctx.texture(size, 4))
@@ -107,13 +128,15 @@ class Travel:
         p["grid"].value = station.grid
         p["lookup"].write(np.linalg.inv(station.bases).astype("f4"))
         p["reach"].value = reach
+        p["solidReach"].value = self.solid_reach
         p["groundSpan"].value = self.span
         p["clipRange"].value = self.near, self.far
         self.distant = StationPanorama(ctx, station.target, resources)
         # Give each near diameter the same sample count as the colour pass.
         side = round(size[0] * self.span / (2 * reach))
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
-        self.bytes = self.geometry.bytes + self.distant.bytes + size[0] * size[1] * 20 + side**2 * 8 * 4 // 3
+        self.bytes = self.geometry.bytes + self.solids.bytes + self.distant.bytes + size[0] * size[1] * 20
+        self.bytes += side**2 * 8 * 4 // 3
 
     def capture(self, world, draw, resources, program, shadow, batches, materials, sky, veil):
         start = perf_counter()
@@ -153,6 +176,7 @@ class Travel:
             self.surface["viewProjection"].write(np.ascontiguousarray(clip.T, dtype="f4"))
             self.surface["eye"].value = tuple(world.eye)
             calls, triangles = self.geometry.submit(clip, world.eye)
+            solid_calls, solid_triangles = self.solids.submit(clip, self.origin)
         with measure("near_lighting"):
             self.station.target.use()
             ctx.disable(gl.DEPTH_TEST)
@@ -164,4 +188,4 @@ class Travel:
             self.program["travel"].value = tuple(delta)
             self.program["camera"].write(ray_basis(world.look, world.focal).astype("f4"))
             self.quad.render(vertices=3)
-        return samples, upload, calls, triangles
+        return samples, upload, calls + solid_calls, triangles + solid_triangles

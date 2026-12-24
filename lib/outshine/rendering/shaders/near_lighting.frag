@@ -9,7 +9,7 @@ uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
-uniform float reach, groundSpan;
+uniform float reach, solidReach, groundSpan;
 
 #include "sky_irradiance.glsl"
 
@@ -73,10 +73,12 @@ void main() {
   vec3 ray = camera * vec3(ndc, 1.);
   vec3 rel = ray * range;
   vec3 point = rel + travel;
-  float distance = min(length(rel), length(point));
-  if (distance >= reach) return;
   vec4 face = texelFetch(shade, pixel, 0);
-  if (face.a > .5 && face.a < .75) return;
+  int family = int(round(255. * face.a));
+  if (family == 0) return;
+  float extent = family == 2 ? solidReach : reach;
+  float distance = family == 2 ? length(point) : min(length(rel), length(point));
+  if (distance >= extent) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
@@ -85,9 +87,9 @@ void main() {
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
   vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
-  if (face.a > .75) {
+  if (family == 3) {
     vec4 detail = groundLight(point, ray, range, n);
     radiance = mix(radiance, detail.rgb, detail.a);
   }
-  colour = vec4(mix(radiance, colour.rgb, smoothstep(.9 * reach, reach, distance)), 1.);
+  colour = vec4(mix(radiance, colour.rgb, smoothstep(.9 * extent, extent, distance)), 1.);
 }

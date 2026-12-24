@@ -112,7 +112,7 @@ class NearGeometry:
         planes = np.concatenate((clip[3] + clip[:2], clip[3] - clip[:2])).astype("f4")
         axes = planes[:, :3].T
         distance = self.centres @ axes + self.half @ np.abs(axes) + planes[:, 3]
-        mask = self.base | _near(self.centres, self.half, eye, self.reach)
+        mask = self.base if eye is self.origin else self.base | _near(self.centres, self.half, eye, self.reach)
         # Allow for shader rounding at cell and frustum boundaries.
         return np.flatnonzero(mask & (distance.min(axis=1) >= -.001))
 

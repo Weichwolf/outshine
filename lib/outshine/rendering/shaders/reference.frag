@@ -87,7 +87,7 @@ uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform int glazingPass;
 #ifdef OUTSHINE_TRAVEL
-uniform float apertureSquared;
+uniform vec2 apertureSquared;
 uniform bool groundChart;
 #endif
 #ifdef OUTSHINE_DIFFUSE_PROBES
@@ -1014,7 +1014,8 @@ void main(){
 #endif
 #ifdef OUTSHINE_TRAVEL
   // Keep the entire quad live through the last material derivative.
-  if (!waterSurface && dot(eyeOffset, eyeOffset) < apertureSquared) discard;
+  float cutout = tallOccluder ? apertureSquared.y : apertureSquared.x;
+  if (!waterSurface && dot(eyeOffset, eyeOffset) < cutout) discard;
 #endif
   float visibility = celestialVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
@@ -1183,7 +1184,7 @@ void main(){
   colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001, throughput), 1.);
 #ifdef OUTSHINE_TRAVEL
   if (groundChart) colour.a = eyeOffset.z;
-  else if (waterSurface && apertureSquared > 0.) colour.a = -1.;
+  else if (waterSurface && apertureSquared.x > 0.) colour.a = -1.;
 #endif
   outgoing = vec4(0.);
   if (!waterSurface) {
