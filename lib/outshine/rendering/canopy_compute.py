@@ -20,6 +20,7 @@ from outshine.materials.far_vegetation import FAR_LAYER_COVER
 from outshine.materials.meadow_material import sward_mask_kernel
 from outshine.materials.palette import SURFACES
 from outshine.rendering.compute import compute_program, supports_compute
+from outshine.rendering.crown_sky import CrownSkyRaster, sky_rays
 from outshine.terrain.horizon_cover import (
     horizon_kernel,
     projection_kernel,
@@ -81,22 +82,6 @@ def _grid(stand):
         "axes": tuple(axes), "origin": tuple(origin), "dims": (width, height), "reach": reach, "pitch": pitch,
     }
     return uniforms, (offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64))
-
-
-def _sky_rays(directions):
-    # std430 RaySample. Round each interpolation weight separately, as in
-    # the two float32 passes of rooted_crown_horizon.
-    rays = np.empty((len(directions), len(CANOPY_RAY_STEPS)), dtype=[
-        ("weights", "f4", 4), ("offset", "i4", 2), ("inverse_step", "f8"),
-    ])
-    for i, direction in enumerate(directions):
-        direction = np.asarray(direction) * ROOTED_SHADOW_SUBDIVISIONS
-        for j, step in enumerate(CANOPY_RAY_STEPS):
-            position = step * direction
-            offset = np.floor(position).astype(int)
-            x, y = position - offset
-            rays[i, j] = (1 - x, x, 1 - y, y), offset, 1.0 / step
-    return rays
 
 
 class CanopyCompute:
@@ -376,8 +361,7 @@ class CanopyCompute:
         if self.sky is None:
             program = self._program("crown_sky.comp")
             program["steps"].value = len(CANOPY_RAY_STEPS)
-            angles = np.arange(8) * (np.pi / 4)
-            rays = _sky_rays(np.stack((np.cos(angles), np.sin(angles)), axis=1))
+            rays = sky_rays()
             self.sky = program, self._buffer(self.resources, data=rays)
         program, rays = self.sky
         program["dims"].value = cols, rows
@@ -398,7 +382,7 @@ class CanopyCompute:
             program["direct"].value = direction is not None
             program["resolveLight"].value = receivers is not None
             if direction is not None:
-                rays = self._buffer(batch, data=_sky_rays([direction]))
+                rays = self._buffer(batch, data=sky_rays([direction]))
             if receivers is not None:
                 program["solarSlope"].value = slope
                 program["transmission"].value = (CANOPY_TRANSMISSION, 1 - CANOPY_TRANSMISSION)
@@ -658,10 +642,13 @@ class CanopyCompute:
 @contextmanager
 def canopy_compute(ctx):
     """Keep stand buffers resident across all receiver batches in this view."""
-    if not supports_compute(ctx):
-        yield
-        return
     with ExitStack() as resources:
+        if not supports_compute(ctx):
+            if getattr(ctx, "version_code", 0) >= 410:
+                sky = crown_sky_kernel.set(CrownSkyRaster(ctx, resources))
+                resources.callback(crown_sky_kernel.reset, sky)
+            yield
+            return
         compute = CanopyCompute(ctx, resources)
         if "GL_ARB_gpu_shader_int64" in getattr(ctx, "extensions", ()):
             draws = site_draw_kernel.set(compute.site_draws)

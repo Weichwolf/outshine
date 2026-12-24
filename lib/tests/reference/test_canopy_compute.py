@@ -66,7 +66,7 @@ class CanopyComputeTest(unittest.TestCase):
             self.skipTest(f"GLSL unavailable: {error}")
         self.compute = canopy_compute
 
-    def context(self):
+    def context(self, *, require_compute=True):
         try:
             ctx = gl_context()
         except Exception as error:  # noqa: BLE001 - platform-specific glcontext errors
@@ -74,12 +74,12 @@ class CanopyComputeTest(unittest.TestCase):
         self.addCleanup(ctx.release)
         from outshine.rendering.canopy_compute import supports_compute
 
-        if not supports_compute(ctx):
+        if require_compute and not supports_compute(ctx):
             self.skipTest("OpenGL compute unavailable")
         return ctx
 
     def test_legacy_context_keeps_cpu_path(self):
-        with self.compute(SimpleNamespace(version_code=410)):
+        with self.compute(SimpleNamespace(version_code=330)):
             self.assertIsNone(canopy_depth_kernel.get())
             self.assertIsNone(woodland_pixels_kernel.get())
             self.assertIsNone(root_zone_kernel.get())
@@ -341,7 +341,9 @@ class CanopyComputeTest(unittest.TestCase):
         self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_rooted_sky_matches_height_halo_and_partial_tiles(self):
-        ctx = self.context()
+        ctx = self.context(require_compute=False)
+        from outshine.rendering.compute import supports_compute
+
         rng = np.random.default_rng(91)
         pad = (CANOPY_RAY_STEPS[-1] + 1) * ROOTED_SHADOW_SUBDIVISIONS
         with self.compute(ctx):
@@ -359,7 +361,10 @@ class CanopyComputeTest(unittest.TestCase):
                 np.testing.assert_allclose(actual, expected, rtol=0., atol=4e-7)
                 for direction in ((0., -1.), (-0.8, 0.6), (np.cos(1.1), np.sin(1.1))):
                     slope = kernel(height, pad, pitch, direction)
-                    np.testing.assert_array_equal(slope, rooted_crown_horizon(height, tile, pitch, direction))
+                    if supports_compute(ctx):
+                        np.testing.assert_array_equal(slope, rooted_crown_horizon(height, tile, pitch, direction))
+                    else:
+                        self.assertIsNone(slope)
                 np.testing.assert_array_equal(kernel(height, pad, pitch), actual)
             self.assertIsNone(kernel(height.astype(float), pad, pitch))
             self.assertIsNone(kernel(height, pad - 2, pitch))

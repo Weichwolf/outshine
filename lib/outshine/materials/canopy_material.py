@@ -289,17 +289,17 @@ def rooted_lighting(envelope, beam, side_ratio, *, source=None, receiver_radius=
     rows, cols = envelope.shape
     pitch = 1 / (cols * envelope.transform[2])
     subdivisions = ROOTED_SHADOW_SUBDIVISIONS
+    kernel = crown_sky_kernel.get()
     key = None
     if getattr(source, "cover_cache", None) is not None:
         recipe = (
-            "crown-sky-v1" if crown_sky_kernel.get() is None else "crown-sky-compute-v2",
+            "crown-sky-v1" if kernel is None else getattr(kernel, "revision", "crown-sky-compute-v2"),
             envelope.transform, pitch, CROWN_ENVELOPE_TEXEL_M,
             CROWN_ENVELOPE_RADIUS_M, subdivisions, CANOPY_RAY_STEPS,
         )
         key = cover_key(source, recipe, (envelope.plan.xy, envelope.plan.area, envelope.crown_height))
     result = np.zeros((rows, cols, 4), dtype=np.float32)
     floor = np.zeros_like(result) if shadows is not None else None
-    kernel = crown_sky_kernel.get()
     horizontal = np.linalg.norm(beam[:2])
     direction = slope = None
     if kernel is not None and horizontal > 1e-6 and beam[2] > 0:
