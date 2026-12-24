@@ -112,6 +112,13 @@ void main() {
   float occlusion = range * farSample.a;
   if (family == 0) {
     colour.rgb = waterLight(colour.rgb, pixel, rel, distance, occlusion);
+    // At small baselines keep the original reflection on matching
+    // water. Hand over to the live mirror as its viewing angle changes.
+    float baseline = length(travel) / max(.001, -rel.z);
+    if (baseline < 2.) {
+      vec4 source = capturedLight(point);
+      colour.rgb = mix(colour.rgb, source.rgb, source.a * (1. - smoothstep(.5, 2., baseline)));
+    }
     return;
   }
   // Keep the continuous route through the overlap. Ordinary soil must
