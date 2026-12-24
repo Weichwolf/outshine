@@ -72,7 +72,7 @@ def _ground_light(ctx, texture, program, origin, span, batches, materials):
 class Travel:
     """One lighting capture and one resident set of spatial batches for a local trip."""
 
-    def __init__(self, station, resources, world, reach, batches, meshes, shader):
+    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None):
         self.ctx = ctx = station.ctx
         self.station = station
         self.origin = world.eye.copy()
@@ -101,7 +101,7 @@ class Travel:
         for batch in batches:
             (water if batch.name in WATER_MATERIALS else local).append(batch)
         self.geometry = NearGeometry(
-            ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0.,
+            ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
@@ -176,7 +176,7 @@ class Travel:
             self.surface["viewProjection"].write(np.ascontiguousarray(clip.T, dtype="f4"))
             self.surface["eye"].value = tuple(world.eye)
             water_calls, water_triangles = self.water.submit(clip, self.origin)
-            calls, triangles = self.geometry.submit(clip, self.origin)
+            calls, triangles = self.geometry.submit(clip, world.eye)
         with measure("near_lighting"):
             self.station.target.use()
             ctx.disable(gl.DEPTH_TEST)

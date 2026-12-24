@@ -243,7 +243,7 @@ from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.vegetation.woodland import PROBE_SPRAYS
-from outshine.vegetation.woodland_herbs import probe_herb_faces
+from outshine.vegetation.woodland_herbs import probe_herb_faces, small_shoot
 from outshine.vegetation.woodland_stem import probe_stem_faces
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.coastal_surf import FOAM_UNDERSIDE
@@ -3634,6 +3634,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             view_parts[id(draws[-1])] = v, f
     finish_stage("surface_upload")
     herb_proxies = {}
+    travel_variants = {}
     for name, vertices, faces, placements in world.understory_batches():
         batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
         draws.append(batch)
@@ -3643,6 +3644,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
                 view_parts[id(batch)] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
+            if capturing and (small := small_shoot(name, vertices, faces)):
+                # Below six pixels per blade, coverage matters more than the
+                # profile. Scale the switch for the largest shoot in the batch.
+                extent = small.blade_length * np.max(np.abs(batch.placements[:, 4]))
+                travel_variants[id(batch)] = small.vertices, small.faces, world.focal * extent / 6.
             if reduced is not faces:
                 indices = ctx.buffer(reduced)
                 resources.callback(indices.release)
@@ -4105,10 +4111,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if capturing:
         field = StationPanorama(ctx, target, resources)
         local = (
-            batch if batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
+            batch if id(batch) in travel_variants or batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
             for batch in colour_draws
         )
-        travel = Travel(field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader)
+        travel = Travel(
+            field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader, variants=travel_variants,
+        )
     view_parts.clear()
 
     def draw_frame(look, *, offset_east_north_m=None):

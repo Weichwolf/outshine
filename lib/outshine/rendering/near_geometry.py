@@ -76,9 +76,10 @@ def _pieces(batch, mesh, origin, reach, own, ctx):
 class NearGeometry:
     """Cull static packets against both the actual eye and the capture cutout."""
 
-    def __init__(self, ctx, resources, program, batches, meshes, material, origin, reach, radius):
+    def __init__(self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *, variants=None):
         self.origin = origin
         self.reach = reach
+        self.mobile = radius > 0.
         self.program = program
         self.ranges = []
         self.bytes = 0
@@ -89,10 +90,12 @@ class NearGeometry:
             return buffer
 
         bounds = []
+        coarse, cells, distance = [], [], []
         for batch in batches:
             vao = None
+            variant = variants.get(id(batch)) if variants else None
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, meshes.get(id(batch)), origin, reach + radius, own, ctx,
+                batch, None if variant else meshes.get(id(batch)), origin, reach + radius, own, ctx,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
@@ -100,11 +103,28 @@ class NearGeometry:
                     vao = ctx.vertex_array(program, content, batch.indices)
                     resources.callback(vao.release)
                     surface = material(batch.name)
+                    if variant:
+                        vertices, faces, switch = variant
+                        points = own(ctx.buffer(vertices))
+                        indices = own(ctx.buffer(faces))
+                        proxy = ctx.vertex_array(program, [(points, "3f", "position")], indices)
+                        resources.callback(proxy.release)
+                if variant:
+                    cells.append(len(bounds))
+                    distance.append(switch)
+                    coarse.append(_Range(proxy, rows, surface, 0, faces.size, offset, number))
                 bounds.append((centre, half))
                 self.ranges.append(_Range(vao, rows, surface, first, count, offset, number))
         boxes = np.asarray(bounds, dtype="f4").reshape(-1, 2, 3)
         self.centres, self.half = (np.ascontiguousarray(x) for x in boxes.transpose(1, 0, 2))
         self.base = _near(self.centres, self.half, origin, reach)
+        self.variants = None
+        if cells:
+            ids = np.asarray(cells)
+            self.variants = (
+                ids, self.centres[ids], self.half[ids], np.asarray(distance), len(bounds) + np.arange(len(cells)),
+            )
+            self.ranges.extend(coarse)
         self.offset = program["offsetAngle"].location
         self.scale = program["scale"].location
 
@@ -112,9 +132,19 @@ class NearGeometry:
         planes = np.concatenate((clip[3] + clip[:2], clip[3] - clip[:2])).astype("f4")
         axes = planes[:, :3].T
         distance = self.centres @ axes + self.half @ np.abs(axes) + planes[:, 3]
-        mask = self.base if eye is self.origin else self.base | _near(self.centres, self.half, eye, self.reach)
+        mask = self.base
+        if self.mobile and eye is not self.origin:
+            mask = mask | _near(self.centres, self.half, eye, self.reach)
         # Allow for shader rounding at cell and frustum boundaries.
-        return np.flatnonzero(mask & (distance.min(axis=1) >= -.001))
+        visible = mask & (distance.min(axis=1) >= -.001)
+        if self.variants is None:
+            return np.flatnonzero(visible)
+        ids, centres, half, switch, coarse = self.variants
+        # Both templates address the same sorted instance rows. Keep the
+        # closest possible shoot in each cell detailed until it projects small.
+        use_coarse = visible[ids] & ~_near(centres, half, eye, switch)
+        visible[ids[use_coarse]] = False
+        return np.concatenate((np.flatnonzero(visible), coarse[use_coarse]))
 
     def submit(self, clip, eye):
         selected = self.visible(clip, eye)
