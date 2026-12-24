@@ -17,6 +17,7 @@ from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
     OpenGroundSample,
     basal_tuft,
+    small_shoot,
     tall_grass_tuft,
 )
 from outshine.vegetation.plant_sites import scatter_mesh
@@ -24,6 +25,18 @@ from outshine.world.scene import SceneView
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_subpixel_grass_folds_keep_the_bend_and_the_root_of_each_blade(self):
+        points, faces = basal_tuft()
+        strips = small_shoot("grass blades", points, faces)
+        self.assertIsNone(small_shoot("grass blades", points.copy(), faces))
+        self.assertEqual(len(strips.faces), len(faces) // 2)
+        source = points.reshape(-1, 7, 3)
+        bent = source[:, :6].reshape(-1, 2, 3, 3).mean(axis=2)
+        small = strips.vertices.reshape(-1, 5, 3)
+        np.testing.assert_allclose(small[:, 4], source[:, 6])
+        np.testing.assert_allclose((small[:, :2] + small[:, 2:4]) * .5, bent, atol=1e-8)
+        self.assertTrue(np.all(strips.faces // 5 == np.arange(len(small)).repeat(3)[:, None]))
+
     def test_each_stature_spans_all_headings_and_each_shape_spans_the_detail_band(self):
         plan = GroundCoverPlan(seed=83, density_m2=16, cell_m=3)
         marks = plan.sites((0, 0), (64, 64), include_ids=False)["marks"]

@@ -1,6 +1,31 @@
 """Small projected shoots retain the area and tilt of the source blades."""
 
+from typing import NamedTuple
+
 import numpy as np
+
+
+class SmallShoot(NamedTuple):
+    vertices: np.ndarray
+    faces: np.ndarray
+    detail_m: float
+
+
+def grass_strips(points):
+    """Keep the basal bend and tip once a folded half-blade spans less than a pixel."""
+    blades = points.reshape(-1, 7, 3)
+    sections = blades[:, :6].reshape(-1, 2, 3, 3)
+    mid = sections.mean(axis=2)
+    width = sections[:, :, 2] - sections[:, :, 0]
+    # Allow for the lost fold in the projected cover of the basal turf.
+    edge = width * .51
+    strips = np.concatenate((mid - edge, mid + edge, blades[:, 6:]), axis=1)
+    faces = np.array([[0, 2, 3], [0, 3, 1], [1, 3, 4]])
+    indices = faces + (5 * np.arange(len(strips)))[:, None, None]
+    return SmallShoot(
+        strips.reshape(-1, 3).astype("f4"), indices.reshape(-1, 3).astype("i4"),
+        float(np.linalg.norm(edge, axis=2).max()),
+    )
 
 
 def folded_blades(points, faces, *, root, tip, length, shoulder, bend):

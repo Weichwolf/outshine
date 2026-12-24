@@ -2,10 +2,11 @@ import unittest
 
 import numpy as np
 from outshine.geometry.geodesy import ecef
+from outshine.vegetation.open_ground import small_shoot
 from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
 from outshine.vegetation.plants.oxalis._leaflet import leaflet
-from outshine.vegetation.woodland_herbs import small_shoot, woodland_herb_mixture
+from outshine.vegetation.woodland_herbs import woodland_herb_mixture
 
 
 class WoodlandHerbTest(unittest.TestCase):

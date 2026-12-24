@@ -9,7 +9,7 @@ import numpy as np
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
-from outshine.vegetation.shoot_proxy import crossed_stems, folded_blades
+from outshine.vegetation.shoot_proxy import SmallShoot, crossed_stems, folded_blades
 from outshine.vegetation.tube_topology import ring_faces
 from outshine.vegetation.understory import low_cover_tuft
 from outshine.water.shore_grade import smoothstep
@@ -64,13 +64,7 @@ def _source_shoot(name, vertices, faces):
     return species if points is vertices and triangles is faces else None
 
 
-class SmallShoot(NamedTuple):
-    vertices: np.ndarray
-    faces: np.ndarray
-    blade_length: float
-
-
-def small_shoot(name, vertices, faces):
+def small_herb(name, vertices, faces):
     """Use one distance scale for the blades and their supporting stems."""
     species = _source_shoot(name, vertices, faces)
     if species is None:
@@ -80,7 +74,7 @@ def small_shoot(name, vertices, faces):
     else:
         points, indices = crossed_stems(vertices, species.STEM_SIDES)
     blade_length = odoratum.LEAF_LENGTH_M if species is odoratum else acetosella.LEAFLET_LENGTH_M
-    return SmallShoot(np.ascontiguousarray(points, dtype="f4"), indices, blade_length[1])
+    return SmallShoot(np.ascontiguousarray(points, dtype="f4"), indices, blade_length[1] / 6.)
 
 
 def probe_herb_faces(name, vertices, faces):

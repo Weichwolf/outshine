@@ -239,11 +239,12 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
+from outshine.vegetation.open_ground import small_shoot
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.vegetation.woodland import PROBE_SPRAYS
-from outshine.vegetation.woodland_herbs import probe_herb_faces, small_shoot
+from outshine.vegetation.woodland_herbs import probe_herb_faces
 from outshine.vegetation.woodland_stem import probe_stem_faces
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.coastal_surf import FOAM_UNDERSIDE
@@ -3645,10 +3646,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 view_parts[id(batch)] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
             if capturing and (small := small_shoot(name, vertices, faces)):
-                # Below six pixels per blade, coverage matters more than the
-                # profile. Scale the switch for the largest shoot in the batch.
-                extent = small.blade_length * np.max(np.abs(batch.placements[:, 4]))
-                travel_variants[id(batch)] = small.vertices, small.faces, world.focal * extent / 6.
+                # Preserve resolvable detail even on the largest shoot in a batch.
+                extent = small.detail_m * np.max(np.abs(batch.placements[:, 4]))
+                travel_variants[id(batch)] = small.vertices, small.faces, world.focal * extent
             if reduced is not faces:
                 indices = ctx.buffer(reduced)
                 resources.callback(indices.release)
