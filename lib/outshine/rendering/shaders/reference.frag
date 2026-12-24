@@ -86,6 +86,10 @@ uniform vec3 visibilityAirlight;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform int glazingPass;
+#ifdef OUTSHINE_TRAVEL
+uniform vec2 apertureSquared;
+uniform bool groundChart;
+#endif
 #ifdef OUTSHINE_DIFFUSE_PROBES
 uniform int diffuseProbe; // 0 camera or mirror, 1 wide, 2 rear or portal
 #else
@@ -249,14 +253,7 @@ vec3 bumpNormal(vec3 normal, vec3 dx, vec3 dy, float height) {
   return abs(det)>1.e-15 ? normalize(abs(det)*normal-gradient) : normal;
 }
 
-vec3 unoccludedDiffuseSky(vec3 n) {
-  float x = n.x, y = n.y, z = n.z;
-  return max(vec3(0.), .2820947918 * skyIrradiance[0] +
-    .4886025119 * (y * skyIrradiance[1] + z * skyIrradiance[2] + x * skyIrradiance[3]) +
-    1.092548431 * (x * y * skyIrradiance[4] + y * z * skyIrradiance[5] + x * z * skyIrradiance[7]) +
-    .3153915653 * (3. * z * z - 1.) * skyIrradiance[6] +
-    .5462742153 * (x * x - y * y) * skyIrradiance[8]);
-}
+#include "sky_irradiance.glsl"
 
 vec3 diffuseSky(vec3 n) {
   vec3 unoccluded = unoccludedDiffuseSky(n);
@@ -1015,6 +1012,11 @@ void main(){
   if (rejectHidden && cameraDepth() >
       texelFetch(opaqueDepth, ivec2(gl_FragCoord.xy), 0).r + 2e-6) discard;
 #endif
+#ifdef OUTSHINE_TRAVEL
+  // Keep the entire quad live through the last material derivative.
+  float cutout = tallOccluder ? apertureSquared.y : apertureSquared.x;
+  if (!waterSurface && dot(eyeOffset, eyeOffset) < cutout) discard;
+#endif
   float visibility = celestialVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
@@ -1099,6 +1101,9 @@ void main(){
   light += spotlightRadiance;
 #endif
   gl_FragDepth=cameraDepth();
+#ifdef OUTSHINE_TRAVEL
+  if (groundChart) gl_FragDepth = gl_FragCoord.z;
+#endif
   if (reflectionCapture) {
     // Clipped neighbours still supply derivatives for face normals and relief.
     if (clipped) discard;
@@ -1177,6 +1182,10 @@ void main(){
   }
   vec3 throughput;
   colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001, throughput), 1.);
+#ifdef OUTSHINE_TRAVEL
+  if (groundChart) colour.a = eyeOffset.z;
+  else if (waterSurface && apertureSquared.x > 0.) colour.a = -1.;
+#endif
   outgoing = vec4(0.);
   if (!waterSurface) {
     bounceNormal = geometricNormal * .5 + .5;

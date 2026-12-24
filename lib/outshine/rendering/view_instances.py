@@ -31,7 +31,7 @@ def placed_bounds(lower, upper, placements):
     return centre, half_axes
 
 
-def _part_bounds(mesh, placements):
+def part_bounds(mesh, placements):
     vertices, faces = mesh
     faces = np.asarray(faces)
     if faces.shape[1] == 4:
@@ -110,7 +110,7 @@ class ViewInstances:
             end = start + count
             # Yaw rotates only the two horizontal half axes. Keep the
             # placement stream contiguous for the indirect colour draws.
-            centres, axes = batch.bounds if pieces == 1 else _part_bounds(meshes[id(batch)], batch.placements)
+            centres, axes = batch.bounds if pieces == 1 else part_bounds(meshes[id(batch)], batch.placements)
             sites[start:end, :3] = centres
             sites[start:end, 3] = axes[:, 2, 2]
             sites[start:end, 4:9] = batch.placements if pieces == 1 else np.repeat(batch.placements, pieces, axis=0)

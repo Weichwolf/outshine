@@ -323,13 +323,14 @@ Decide what to prepare from bounds and available detail before constructing
 meshes. Select resident representations again at draw time. A camera turn
 can change submissions without changing a single fitted site.
 
-For short steps, pass an absolute local east/north offset in metres to
+For travel, pass an absolute local east/north offset in metres to
 `resident_scene`'s draw function. It fits the eye to the prepared surfaces.
 Omit the offset to turn at the current position. Coverage, detail levels and
 weather stay anchored to the initial scene. This does not stream new terrain,
 check collisions or cross into a submerged view. Use `measure_turn --travel
-EAST NORTH` for an out-and-back displacement at fixed heading. Frame timings
-include GPU completion and exclude initialization and PNG readback.
+EAST NORTH` for an out-and-back displacement. Add `--rotate` for a simultaneous
+turn or `--geometry` for the direct control. Frame timings include GPU
+completion and exclude initialization and PNG readback.
 
 For turns in a static scene, `StationPanorama` captures the primary HDR
 radiance and reciprocal depth of overlapping perspective views through the
@@ -348,8 +349,17 @@ from their original world positions, tests visibility, accumulates weighted
 colour and filters gaps along the epipolar line. Reuse stops when a sample
 could move closer than half its original range. This bounds magnification.
 It cannot recover hidden surfaces or reshade reflections at a new eye.
-Larger moves still shade geometry. The physical ground and route queries
-always use the fitted surfaces.
+
+On longer walks, `Travel` draws nearby surfaces with live depth and normals.
+`NearGeometry` selects resident index and placement ranges by frustum and
+distance. A plan view of the same materials carries ground light and height.
+Other surfaces reuse depth-matched radiance and fall back to sky and shadow
+lighting where the camera exposes new points. A second capture looks
+through the near geometry to cover disocclusions. Small patches share a
+parallax estimate while sampling the full colour field. Water keeps its
+physical depth and uses the reflected direction at grazing angles. Beyond
+the overlap, the geometry renderer takes over. The physical ground and
+route queries always use the fitted surfaces.
 
 Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each
 output pixel integrates the exact covered area of four neighbouring texels

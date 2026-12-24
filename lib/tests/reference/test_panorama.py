@@ -1,18 +1,21 @@
 """Station turns sample continuous incident radiance before display mapping."""
 
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.depth_reprojection import DepthReprojection
+from outshine.rendering.glsl import projection, shader, upload
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
     PANEL_LOOKS,
+    SHADERS,
     StationPanorama,
     panorama_available,
     ray_basis,
 )
+from outshine.rendering.travel import Travel
 from outshine.world.view import direction
 
 
@@ -83,6 +86,116 @@ class PanoramaTest(unittest.TestCase):
             centre = samples[height // 2::height, width // 2::width, 3].ravel()
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, -21))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+        pavement = upload(
+            ctx, program, "sidewalk", [(-7., -3., 0.), (7., -3., 0.), (7., 8., 0.), (-7., 8., 0.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(pavement.release)
+        trunk = upload(
+            ctx, program, "beech bark", [(-.35, 16., 0.), (.35, 16., 0.), (.35, 16., 3.), (-.35, 16., 3.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(trunk.release)
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 9., [pavement, trunk], {}, shader)
+            for field in (station, trip.distant):
+                field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
+            trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+            trip.shadow = ctx.texture((1, 1), 1)
+            resources.callback(trip.shadow.release)
+            side = trip.ground.width
+            chart = np.zeros((side, side, 4), dtype="f2")
+            chart[:, :, 3] = -1.7
+            chart[:, :, 1] = 1.
+            chart[:, abs(np.arange(side) + .5 - side / 2) < .3 * side / trip.span, :2] = 1., 0.
+            trip.ground.write(chart)
+            trip.ground.build_mipmaps()
+            focal_px = world.focal * target.width / 1280
+            horizon = round(target.height / 2 + np.tan(np.radians(21.)) * focal_px)
+            frames = []
+            for x in (-1., 0., 1., -1.):
+                world.eye[0] = x
+                _, _, calls, triangles = trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                self.assertEqual((calls, triangles), (2, 4))
+                rgb = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                frames.append(rgb)
+                self.assertGreater(rgb[-1, 96, 2], .95)
+                self.assertGreater(rgb[20, 96, int(x != 0.)], .95)
+                silhouette = np.flatnonzero(rgb[horizon, :, 2] < .05)
+                self.assertGreaterEqual(len(silhouette), 4)
+                expected = 95.5 - x * focal_px / (16. * np.cos(np.radians(21.)))
+                self.assertAlmostEqual(silhouette.mean(), expected, delta=.6)
+            self.assertLess(np.nonzero(frames[2][20, :, 0] > .5)[0].mean(), 96)
+            self.assertGreater(np.nonzero(frames[0][20, :, 0] > .5)[0].mean(), 96)
+            np.testing.assert_array_equal(frames[0], frames[-1])
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_walk_shifts_the_distant_bank_independently_of_the_sky(self):
+        ctx, target, pixels = self._station()
+        width, height = target.size
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 24. / np.maximum(.0001, rays[:, :, 1])
+            bank = (distance < 100.) & (rays[:, :, 2] < 0.)
+            landmark = bank & (abs(rays[:, :, 0] * distance) < 1.5)
+            depth = np.where(bank, distance, 240000.)
+            target.use()
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((landmark, bank, ~bank, np.ones_like(bank)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources, backdrop=True)
+            for dx in (0., 5., -4., 0.):
+                view.project(world.look, world.focal, np.array([dx, 0., 0.]))
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
+                columns = np.flatnonzero(frame[height // 4, :, 0] > .5)
+                expected = (width - 1) / 2 - dx / 24 * world.focal * width / 1280
+                self.assertAlmostEqual(columns.mean(), expected, delta=1.)
+                self.assertGreater(frame[height // 2 + 3:, :, 2].min(), .98)
+                self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_reflection_stays_upright_while_the_shore_moves(self):
+        ctx, target, pixels = self._station()
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 1.7 / np.maximum(.0001, -rays[:, :, 2])
+            water = distance < 1000.
+            reflected = water & (abs(rays[:, :, 0]) < .12 * rays[:, :, 1])
+            depth = np.where(water, distance, 240000.)
+            target.use()
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((reflected, water, ~water, np.where(water, -1., 1.)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources, backdrop=True)
+            for dx in (-4., 4.):
+                view.project(world.look, world.focal, np.array([dx, 0., 0.]))
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                for row in (46, 49):
+                    reflection = np.nonzero(frame[row, :, 0] > .5)[0]
+                    self.assertGreater(len(reflection), 20)
+                    self.assertAlmostEqual(reflection.mean(), 95.5, delta=2.)
 
     def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
         ctx, target, pixels = self._station()
