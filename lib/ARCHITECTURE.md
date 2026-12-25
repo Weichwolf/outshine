@@ -344,20 +344,25 @@ geometry. [Image-based rendering](../doc/references/geometry/image-based-distanc
 
 For any translation, `Travel` draws nearby surfaces with live depth and
 normals. `NearGeometry` selects resident index and placement ranges by
-frustum and distance. A shoot can switch templates when its detail falls
-below a pixel. Both templates share the original roots. An approaching
-eye also requests grass cells where a magnified capture loses fine cover.
-That distance ratio defines a sphere ahead of the eye.
+frustum and distance. Regular broadleaf crowns keep their original vertices
+and select a second index stream along each leaf outline. Repeated shoots
+share the same placements across detailed meshes, folded templates and
+directional impostors. The image level fits the projected plant in one tile.
+Its coverage, depth and normals participate in live visibility and shading.
+An approaching eye also requests grass cells where a magnified capture loses
+fine cover. That distance ratio defines a sphere ahead of the eye.
 
-A plan view carries ground light and height. Other surfaces reuse radiance
-only from texels whose depth agrees with the receiver. Newly exposed points
+Surfaces reuse radiance only from texels whose depth agrees with the
+receiver. Ground detail fades into a height-checked plan view as the
+baseline grows relative to the viewing distance. Newly exposed points
 sample direct shadows, sky visibility and diffuse ground return.
 
 A second capture sees past the foreground. `DepthTiles` reads one reciprocal
 depth bound per tile at capture. Cull overlapping panels and offscreen ray
 bundles, then stream the visible tile list. `DepthReprojection` projects
-each patch with a local inverse-depth plane, accumulates weighted colour
-and filters gaps along the epipolar line. Its depth
+each patch at display resolution with a local inverse-depth plane,
+accumulates weighted colour and filters gaps along the epipolar line.
+The foreground samples the result on its finer grid. The distant depth
 controls where the live shoreline, water and routes meet the background.
 Water uses the same wave and Fresnel functions as the full geometry pass.
 Beyond the overlap, the geometry renderer takes over. Physical ground and

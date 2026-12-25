@@ -5,7 +5,7 @@ uniform sampler2D field;
 uniform mat3 panel[PANEL_COUNT];
 uniform mat3 camera;
 uniform vec3 delta;
-uniform float angleScale, nearClip;
+uniform float angleScale, nearClip, outputScale;
 uniform ivec2 grid;
 uniform int side;
 
@@ -78,7 +78,7 @@ void main() {
   vec3 p = camera * (ray - delta * samplePoint.w);
   gl_Position = vec4(p.xy, p.z - 2. * nearClip * samplePoint.w, p.z);
   sampleData = vec4(samplePoint.rgb, samplePoint.w / max(1.e-6, p.z));
-  centre = vec2(size) * (.5 + .5 * p.xy / max(1.e-6, p.z));
+  centre = outputScale * vec2(size) * (.5 + .5 * p.xy / max(1.e-6, p.z));
   float diameter = clamp(angleScale / max(1.e-6, p.z), .7, 3.);
   // Invert the local screen projection to sample the original radiance
   // throughout this patch. A depth change can invalidate that plane.
@@ -105,8 +105,10 @@ void main() {
       j = plane;
     }
   }
-  toPanel = max(.001, p.z) * inverse(j);
+  // Keep the plane and depth tolerance in the capture's texels. Only
+  // the raster footprint and its inverse use the destination grid.
+  toPanel = (max(.001, p.z) / outputScale) * inverse(j);
   vec2 span = abs(j[0]) + abs(j[1]);
   diameter = max(diameter, max(span.x, span.y) / max(.001, p.z)) * float(PATCH_SIDE);
-  gl_PointSize = clamp(ceil(1.15 * diameter), 2., 7. * float(PATCH_SIDE));
+  gl_PointSize = clamp(ceil(1.15 * diameter * outputScale), 2., 7. * float(PATCH_SIDE));
 }

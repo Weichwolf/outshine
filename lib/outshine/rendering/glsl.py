@@ -140,8 +140,9 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.render_metadata import record_render, render_parameters
-from outshine.rendering.screen import SCREEN
+from outshine.rendering.screen import SCREEN, display_size
 from outshine.rendering.shadow_instances import ShadowInstances
+from outshine.rendering.shoot_impostors import ShootLevels
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
@@ -2915,8 +2916,7 @@ def save_display(display, path):
 
 @contextmanager
 def display_pass(ctx, target, exposure_ev, daylight, *, resident=False):
-    width, height = target.size
-    size = (width * 2 // 3, height * 2 // 3) if resident else (width // 2, height // 2)
+    size = display_size(target.size, resident=resident)
     display = ctx.simple_framebuffer(size, components=4)
     lut = ctx.texture(
         (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
@@ -3646,8 +3646,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             reduced = probe_herb_faces(name, vertices, faces)
             if capturing and (small := small_shoot(name, vertices, faces)):
                 # Preserve resolvable detail even on the largest shoot in a batch.
-                extent = small.detail_m * np.max(np.abs(batch.placements[:, 4]))
-                travel_variants[id(batch)] = small.vertices, small.faces, world.focal * extent
+                scale = world.focal * np.max(np.abs(batch.placements[:, 4]))
+                travel_variants[id(batch)] = ShootLevels.from_template(vertices, small, scale)
             if reduced is not faces:
                 indices = ctx.buffer(reduced)
                 resources.callback(indices.release)

@@ -20,7 +20,8 @@ from outshine.world.view import DEFAULT_CLIP_NEAR_M
 from .depth_reprojection import DepthReprojection
 from .near_geometry import NearGeometry
 from .panorama import SHADERS, StationPanorama, ray_basis
-from .screen import SCREEN
+from .screen import SCREEN, display_size
+from .shoot_impostors import ShootImpostors
 
 ROUTES = frozenset((*ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck"))
 GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
@@ -105,22 +106,27 @@ class Travel:
         layers = {0: water, 4: cover}
         for batch in batches:
             layers.get(_material(batch.name)[1], local).append(batch)
+        impostors = ShootImpostors(ctx, resources, shader) if variants else None
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
+            impostors=impostors,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
         )
         self.cover = NearGeometry(
             ctx, resources, self.surface, cover, meshes, _material, self.origin, reach, self.radius,
-            variants=variants, magnification=BLADE_MAGNIFICATION,
+            variants=variants, magnification=BLADE_MAGNIFICATION, impostors=impostors,
         )
+        station.target.use()
         self.paint = own(ctx.texture(size, 4))
         self.shade = own(ctx.texture(size, 4))
         self.depth = own(ctx.depth_texture(size))
         self.depth.compare_func = ""
         self.surfaces = own(ctx.framebuffer([self.paint, self.shade], self.depth))
-        self.backdrop = own(ctx.texture(size, 4, dtype="f2"))
+        output = display_size(size, resident=True)
+        self.backdrop = own(ctx.texture(output, 4, dtype="f2"))
+        self.backdrop.repeat_x = self.backdrop.repeat_y = False
         self.background = own(ctx.framebuffer([self.backdrop]))
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", str(len(station.bases)))
         self.program = p = own(ctx.program(vertex_shader=SCREEN, fragment_shader=fragment))
@@ -141,14 +147,16 @@ class Travel:
         side = 2 * size[0]
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes
-        self.bytes += self.distant.bytes + size[0] * size[1] * 20
+        if impostors:
+            self.bytes += impostors.bytes
+        self.bytes += self.distant.bytes + size[0] * size[1] * 12 + output[0] * output[1] * 8
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
     def capture(self, world, draw, resources, program, shadow, batches, materials, sky, veil, bed):
         start = perf_counter()
         self.distant.capture(world, draw)
-        self.view = DepthReprojection(self.distant, resources, self.near)
+        self.view = DepthReprojection(self.distant, resources, self.near, target=self.background)
         self.bytes += self.view.bytes
         p = self.program
         p["skyIrradiance"].write(sky)
@@ -177,7 +185,7 @@ class Travel:
     def project(self, world, clip, delta, measure):
         ctx = self.ctx
         with measure("background"):
-            samples, upload = self.view.project(world.look, world.focal, delta, target=self.background)
+            samples, upload = self.view.project(world.look, world.focal, delta)
         with measure("near_geometry"):
             clip[2] = clip[3] * ((self.far + self.near) / (self.far - self.near))
             clip[2, 3] -= 2 * self.near * self.far / (self.far - self.near)

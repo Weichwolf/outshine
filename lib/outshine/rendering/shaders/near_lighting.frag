@@ -121,7 +121,7 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
 
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
-  vec4 farSample = texelFetch(backdrop, pixel, 0);
+  vec4 farSample = textureLod(backdrop, ndc * .5 + .5, 0.);
   colour = vec4(farSample.rgb, 1.);
   float z = texelFetch(surfaceDepth, pixel, 0).x;
   if (z >= 1.) return;
@@ -177,7 +177,10 @@ void main() {
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
   if (family >= 2) {
     vec4 detail = groundLight(point, ray, range, n);
-    radiance = mix(radiance, detail.rgb, detail.a);
+    // Keep fine surface grain while the matching view is still close.
+    float baseline = length(travel) / max(length(rel), .1);
+    float keep = captured.a * (1. - smoothstep(.15, .55, baseline));
+    radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
   }
   colour.rgb = mix(radiance, colour.rgb, fade);
 }

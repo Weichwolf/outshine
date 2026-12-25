@@ -5,10 +5,29 @@ from dataclasses import replace
 
 import numpy as np
 from outshine.vegetation import Blade
-from outshine.vegetation.blade_surface import blade_mesh_batch, quadrature
+from outshine.vegetation.blade_surface import (
+    blade_mesh_batch,
+    blade_outline_faces,
+    quadrature,
+)
 
 
 class BladeTests(unittest.TestCase):
+    def test_crown_outline_preserves_separate_blades_and_winding(self):
+        blade = Blade().mesh(4)
+        points, triangles = blade["vertices"], blade["faces"]
+        vertices = np.vstack((points, points + [1., 0., 0.]))
+        faces = np.vstack((triangles, triangles + len(points)))
+        outline = blade_outline_faces(vertices, faces)
+        np.testing.assert_array_equal(outline[4:], outline[:4] + len(points))
+        self.assertEqual(len(outline), 8)
+        a, b, c = vertices[outline].transpose(1, 0, 2)
+        self.assertTrue(np.all(np.cross(b - a, c - a)[:, 2] > 0))
+        self.assertIn(len(points) - 1, outline[:4])
+        self.assertLess(outline[:4].max(), len(points))
+        faces[-1] = faces[-1, ::-1]
+        self.assertIs(blade_outline_faces(vertices, faces), faces)
+
     def test_shared_grid_preserves_individual_blade_meshes(self):
         for base in (0, 0.6):
             blades = [

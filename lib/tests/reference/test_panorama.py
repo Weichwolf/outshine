@@ -165,7 +165,9 @@ void main() {
             trip = Travel(station, resources, world, 24., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
-            trip.view = DepthReprojection(trip.distant, resources)
+            trip.view = DepthReprojection(trip.distant, resources, target=trip.background)
+            self.assertEqual(trip.view.samples.size, (128, 72))
+            self.assertEqual(trip.depth.size, target.size)
             trip.shadow = ctx.texture((1, 1), 1)
             resources.callback(trip.shadow.release)
             side = trip.ground.width
@@ -320,7 +322,7 @@ void main() {
             for distance in (240000., 26.):
                 depth = np.log1p(distance) / np.log(240001.)
                 trip.distant.capture(world, lambda _, z=depth: target.clear(1., 0., 0., 1., depth=z))
-                trip.view = DepthReprojection(trip.distant, resources)
+                trip.view = DepthReprojection(trip.distant, resources, target=trip.background)
                 world.eye[0] = 3.
                 trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
