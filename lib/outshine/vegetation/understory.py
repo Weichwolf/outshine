@@ -78,7 +78,7 @@ def fern():
 def small_fern():
     vertices, faces, width = _fern(True)
     # The folded margins become visible above eight pixels across a leaflet.
-    return SmallShoot(vertices.astype("f4"), faces.astype("i4"), float(width) / 4.)
+    return SmallShoot(np.ascontiguousarray(vertices, "f4"), np.ascontiguousarray(faces, "i4"), float(width) / 4.)
 
 
 @cache

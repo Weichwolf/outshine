@@ -12,6 +12,8 @@ from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
 from outshine.vegetation import Blade
+from outshine.vegetation.open_ground import small_shoot
+from outshine.vegetation.understory import fern
 
 
 class LeafPackingTest(unittest.TestCase):
@@ -132,6 +134,19 @@ class NearbyGeometryTest(unittest.TestCase):
             self.assertEqual(counts, (1, triangles))
             self.assertEqual(red.max(), 255)
         self.assertEqual(self._draw(scene, 0., height=5.)[0], (1, count * 4))
+
+    def test_fern_draws_in_all_three_levels_and_returns_to_full_detail(self):
+        points, faces = fern()
+        reduced = small_shoot("woodland ferns", points, faces)
+        levels = ShootLevels.from_template(points, reduced, 120.)
+        scene = self._prepare(
+            np.ascontiguousarray(points, "f4"), np.ascontiguousarray(faces, "i4"),
+            [0.], variant=levels, name="woodland ferns",
+        )
+        for height, count in ((.5, len(faces)), (3., len(reduced.faces)), (9., 2), (.5, len(faces))):
+            counts, red = self._draw(scene, 0., height=height)
+            self.assertEqual(counts, (1, count))
+            self.assertTrue(red.any())
 
     def test_move_away_from_a_shoot_and_return_without_drawing_two_levels(self):
         detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
