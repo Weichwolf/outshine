@@ -1,5 +1,6 @@
 """Reconstruct the distant field behind depth-tested local meshes during travel."""
 
+from functools import cache
 from time import perf_counter
 
 import moderngl as gl
@@ -24,7 +25,7 @@ from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
 from .ground_pages import GroundIndex, GroundLight, GroundPages
-from .near_geometry import NearGeometry
+from .near_geometry import NearGeometry, NearMaterial
 from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
 from .shoot_impostors import ShootImpostors
@@ -41,7 +42,7 @@ def is_ground(name):
     return name in GROUND or surface_properties(name)[0] in GROUND
 
 
-def _material(name):
+def _material(name, box_detail=None):
     base, rgb, _ = surface_properties(name)
     family = 1
     if name in WATER_MATERIALS:
@@ -52,13 +53,16 @@ def _material(name):
         family = 2
     elif name.endswith((" blades", " straw")):
         family = 4
-    return (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.)), family
+    colour = (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.))
+    if box_detail is not None and base.endswith(" bark") and (detail := box_detail(base)):
+        return NearMaterial(colour, 5, detail)
+    return NearMaterial(colour, family)
 
 
 class Travel:
     """One lighting capture and one resident set of spatial batches for a local trip."""
 
-    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None):
+    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, box_detail=None):
         self.ctx = ctx = station.ctx
         self.shader = shader
         self.station = station
@@ -84,14 +88,20 @@ class Travel:
             vertex_shader=shader(SHADERS / "near_surface.vert"),
             fragment_shader=shader(SHADERS / "near_surface.frag"),
         ))
+        self.surface["detailMap"].value = 0
+
+        @cache
+        def surface(name):
+            return _material(name, box_detail)
+
         local, water, cover = [], [], []
         layers = {0: water, 4: cover}
         for batch in batches:
-            layers.get(_material(batch.name)[1], local).append(batch)
+            layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
         self.geometry = NearGeometry(
-            ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
+            ctx, resources, self.surface, local, meshes, surface, self.origin, reach, 0., variants=variants,
             impostors=impostors, focal=world.focal,
         )
         self.water = NearGeometry(
@@ -198,6 +208,7 @@ class Travel:
             self.surfaces.clear(depth=1.)
             self.surface["viewProjection"].write(np.ascontiguousarray(clip.T, dtype="f4"))
             self.surface["eye"].value = tuple(world.eye)
+            self.ground.use(0)
             water_calls, water_triangles = self.water.submit(clip, self.origin)
             calls, triangles = self.geometry.submit(clip, world.eye)
             cover_calls, cover_triangles = self.cover.submit(clip, world.eye)

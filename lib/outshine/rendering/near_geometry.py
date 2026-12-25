@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from itertools import pairwise
 from math import ceil
+from typing import NamedTuple
 
 import numpy as np
 
@@ -97,11 +98,26 @@ def _groups(centres, half, side):
     return order, first, (low + high) * .5, (high - low) * .5
 
 
+class NearMaterial(NamedTuple):
+    colour: tuple
+    family: int
+    detail: tuple | None = None
+
+    def bind(self, program):
+        program["material"].value = self.colour
+        program["family"].value = self.family
+        if self.detail:
+            texture, values = self.detail
+            texture.use(0)
+            for name, value in values:
+                program[name].value = value
+
+
 @dataclass(slots=True)
 class _Range:
     vao: object
     rows: object
-    material: tuple
+    material: NearMaterial
     first: int
     count: int
     instance: int
@@ -308,7 +324,7 @@ class NearGeometry:
                 self.impostors.bind(image)
             if material != item.material:
                 material = item.material
-                program["material"].value, program["family"].value = material
+                material.bind(program)
             if active is None or active.vao is not item.vao or active.instance != item.instance:
                 active = item
                 offset = item.instance * 20
