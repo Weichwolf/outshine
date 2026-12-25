@@ -68,11 +68,28 @@ def _magnified(origin, eye, ratio):
     return eye + offset, ratio * np.linalg.norm(offset)
 
 
+def _cell_order(cells):
+    """Follow a Hilbert curve on the ground, keeping each vertical stack together."""
+    xy = cells[:, :2].astype(np.int64)
+    xy -= xy.min(axis=0)
+    x, y = xy.T
+    key = np.zeros(len(x), dtype=np.int64)
+    for bit in reversed(range(int(xy.max()).bit_length())):
+        east, north = (x >> bit) & 1, (y >> bit) & 1
+        key = 4 * key + ((3 * east) ^ north)
+        # Rotate the two southern quadrants for the next pair of bits.
+        south = north == 0
+        flip = south & (east == 1)
+        x, y = np.where(flip, ~x, x), np.where(flip, ~y, y)
+        x, y = np.where(south, y, x), np.where(south, x, y)
+    return np.lexsort((cells[:, 2], key))
+
+
 def _groups(centres, half, side):
     # Sort once. Keep adjacent cells in runs so that a turn changes only
     # the instance offsets and counts, never the contents of the buffers.
     cells = np.floor(centres / side).astype("i4")
-    order = np.lexsort(cells.T)
+    order = _cell_order(cells)
     cuts = 1 + np.flatnonzero(np.any(np.diff(cells[order], axis=0), axis=1))
     first = np.r_[0, cuts]
     low = np.minimum.reduceat((centres - half)[order], first, axis=0)

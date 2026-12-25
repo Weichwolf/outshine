@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.rendering.glsl import shader
 from outshine.rendering.image import gl_context
-from outshine.rendering.near_geometry import NearGeometry, cluster_leaves
+from outshine.rendering.near_geometry import NearGeometry, _cell_order, cluster_leaves
 from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
@@ -17,6 +17,18 @@ from outshine.vegetation.understory import fern
 
 
 class LeafPackingTest(unittest.TestCase):
+    def test_adjacent_ground_cells_share_a_run_across_row_boundaries(self):
+        x, y, z = np.mgrid[-4:4, -5:3, -1:2]
+        cells = np.stack((x, y, z), axis=-1).reshape(-1, 3)
+        cells = np.repeat(cells[::-1], 2, axis=0)
+        order = _cell_order(cells)
+        stacks = cells[order].reshape(-1, 6, 3)
+        np.testing.assert_array_equal(np.ptp(stacks[:, :, :2], axis=1), 0)
+        np.testing.assert_array_equal(stacks[0, :, 2], [-1, -1, 0, 0, 1, 1])
+        np.testing.assert_array_equal(order[1::2], order[::2] + 1)
+        steps = np.diff(stacks[:, 0, :2], axis=0)
+        np.testing.assert_array_equal(np.abs(steps).sum(axis=1), 1)
+
     def test_interleaved_branches_keep_each_blade_and_tighten_bounds(self):
         blade = Blade(petiole=.01, base_fill=.4).mesh(4, 1)
         n = len(blade["vertices"])
