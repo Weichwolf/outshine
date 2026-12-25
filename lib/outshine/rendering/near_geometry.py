@@ -53,9 +53,13 @@ class _BladeLevel:
         return cls(own(ctx.buffer(outline)), faces.size // (len(outline) // 4), length)
 
 
-def _near(centres, half, eye, radius):
+def _distance_squared(centres, half, eye):
     d = np.maximum(0., np.abs(centres - eye) - half)
-    return np.einsum("ij,ij->i", d, d) <= radius**2
+    return np.einsum("ij,ij->i", d, d)
+
+
+def _near(centres, half, eye, radius):
+    return _distance_squared(centres, half, eye) <= radius**2
 
 
 def _magnified(origin, eye, ratio):
@@ -212,8 +216,10 @@ class NearGeometry:
                     coarse.append(_Range(proxy, rows, surface, start, size, offset, number))
                 bounds.append((centre, half))
                 self.ranges.append(_Range(vao, rows, surface, first, count, offset, number))
-        boxes = np.asarray(bounds, dtype="f4").reshape(-1, 2, 3)
-        self.centres, self.half = (np.ascontiguousarray(x) for x in boxes.transpose(1, 0, 2))
+        # Store each component contiguously so each plane tests a whole
+        # packet in one matrix product, including the projected half extent.
+        self.boxes = np.ascontiguousarray(np.asarray(bounds, dtype="f4").reshape(-1, 6).T)
+        self.centres, self.half = self.boxes[:3].T, self.boxes[3:].T
         self.base = _near(self.centres, self.half, origin, reach)
         self.variants = None
         if cells:
@@ -222,7 +228,8 @@ class NearGeometry:
             # Only shoots have a third level. Keep all three streams in draw order.
             image_ids = len(bounds) + len(cells) - 1 + np.cumsum(np.isfinite(switch[:, 1]))
             self.variants = (
-                ids, self.centres[ids], self.half[ids], switch, len(bounds) + np.arange(len(cells)), image_ids,
+                ids, np.asfortranarray(self.centres[ids]), np.asfortranarray(self.half[ids]),
+                switch**2, len(bounds) + np.arange(len(cells)), image_ids,
             )
             self.ranges.extend(coarse)
             self.ranges.extend(images)
@@ -232,8 +239,9 @@ class NearGeometry:
 
     def visible(self, clip, eye):
         planes = np.concatenate((clip[3] + clip[:2], clip[3] - clip[:2])).astype("f4")
-        axes = planes[:, :3].T
-        distance = self.centres @ axes + self.half @ np.abs(axes) + planes[:, 3]
+        axes = planes[:, :3]
+        distance = np.hstack((axes, np.abs(axes))) @ self.boxes
+        distance += planes[:, 3:4]
         mask = self.base
         if self.mobile and eye is not self.origin:
             centre, radius = (eye, self.reach) if self.magnification is None else _magnified(
@@ -241,14 +249,15 @@ class NearGeometry:
             )
             mask = mask | _near(self.centres, self.half, centre, radius)
         # Allow for shader rounding at cell and frustum boundaries.
-        visible = mask & (distance.min(axis=1) >= -.001)
+        visible = mask & (distance.min(axis=0) >= -.001)
         if self.variants is None:
             return np.flatnonzero(visible)
-        ids, centres, half, switch, coarse, images = self.variants
+        ids, centres, half, thresholds_squared, coarse, images = self.variants
         # All three representations address the same sorted instance rows.
         # Use the closest point of the cell when testing projected size.
-        use_coarse = visible[ids] & ~_near(centres, half, eye, switch[:, 0])
-        use_image = use_coarse & ~_near(centres, half, eye, switch[:, 1])
+        squared = _distance_squared(centres, half, eye)
+        use_coarse = visible[ids] & (squared > thresholds_squared[:, 0])
+        use_image = use_coarse & (squared > thresholds_squared[:, 1])
         visible[ids[use_coarse]] = False
         return np.concatenate((
             np.flatnonzero(visible), coarse[use_coarse & ~use_image], images[use_image],
