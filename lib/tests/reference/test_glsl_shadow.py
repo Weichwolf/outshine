@@ -1558,6 +1558,33 @@ void main() {
                     raster[:, 3] += np.array([x, y]) + side / 2
                     np.testing.assert_allclose(pixel, raster, atol=1e-10, rtol=0.)
 
+    def test_walking_light_uses_the_whole_tile_in_every_direction_and_on_return(self):
+        from unittest.mock import MagicMock
+
+        from outshine.rendering import glsl
+
+        sun = np.array([0., 0., 1.])
+        origin = np.array([12., -9., 3.])
+        world = SimpleNamespace(eye=origin, look=np.array([1., 0., 0.]), sun=sun)
+        tiles = glsl.shadow_atlas_layout(resident=True)[2]
+        width = 64.
+        retained = glsl.ShadowTiles(world, sun, MagicMock(), station_width=width)
+        key = "nearShadowTile"
+        for metres in (0., 24., -24., 0.):
+            world.eye = origin + [metres, 0., 0.]
+            for angle in np.linspace(0., 2 * pi, 9):
+                world.look = np.array([np.cos(angle), np.sin(angle), 0.])
+                samples = glsl.shadow_passes(world, sun)
+                first = key not in retained.valid
+                changed, windows = retained.select(samples, tiles, world.eye)
+                self.assertEqual(key in retained.updated, first)
+                retained.valid.update((tile, matrix) for _, tile, matrix in changed)
+                self.assertEqual(windows[key], tiles[key])
+                sample = samples[-1][2]
+                np.testing.assert_array_equal(retained.valid[key], sample)
+                point = sample @ np.r_[world.eye, 1.]
+                np.testing.assert_allclose(point[:2], [2 * metres / width, 0.], atol=1e-12)
+
     def test_near_window_reuses_padding_up_to_both_atlas_edges(self):
         from unittest.mock import MagicMock
 

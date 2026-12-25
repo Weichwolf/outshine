@@ -15,7 +15,13 @@ class RoomDaylightTest(unittest.TestCase):
         world = SimpleNamespace(
             solar_disk=SimpleNamespace(beam_direction=(0, 0, 1)), local={}, eye=np.zeros(3), look=(0, 1, 0),
         )
-        shadow = {"nearShadowMatrix": Mock(value=np.eye(4)), "nearShadowTile": Mock(value=(0, 0, 32))}
+        shadow = {
+            "nearShadowMatrix": Mock(value=np.eye(4)),
+            "nearShadowTile": Mock(value=(0, 0, 32)),
+            "nearShadowWidth": Mock(value=8.),
+        }
+        bias = Mock()
+        ctx.program.return_value.__getitem__.side_effect = lambda name: bias if name == "bias" else Mock()
 
         def prepare():
             return glsl.prepare_room_daylight(
@@ -30,6 +36,7 @@ class RoomDaylightTest(unittest.TestCase):
         draw = prepare()
         ctx.program.assert_not_called()
         draw()
+        self.assertAlmostEqual(bias.value, .25 / glsl.LOCAL_SHADOW_SPAN[1])
         ctx.vertex_array.return_value.render.assert_called_once_with(vertices=3)
         self.assertIsNone(ctx.scissor)
 

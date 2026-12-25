@@ -111,11 +111,15 @@ At the initial eye the default path samples a resident HDR panorama of the
 static scene. Its capture time is part of initialization. Use `--geometry`
 to shade every view from the meshes, or `--travel EAST NORTH` in metres
 for an out-and-back walk. Add `--rotate` to sweep 360° during that walk.
+Use `--laps N` to repeat the route on the same scene. Each lap has
+`--steps` frames. `lap_peak_rss_bytes` records the process high-water mark
+after each return, including the accumulated timing records.
+
 Check the per-frame `representation` when comparing results. With a displaced
-eye, `reprojection` uses the captured depth inside the reported local radius.
-Each visible sample is submitted to the visibility and accumulation passes.
-Only the tile list is uploaded per step. Outside the radius the geometry
-path takes over. A turn at a fixed eye does not measure translation.
+eye, `travel` draws live foreground surfaces, updates dirty ground pages
+and reprojects the distant scene inside the reported local radius.
+Outside the radius the geometry path takes over. A turn at a fixed eye
+does not measure translation.
 
 GPU pass timers can include idle gaps during submission. Upload counters
 cover static mesh buffers, compact colour instances and new base detail
