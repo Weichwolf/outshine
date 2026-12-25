@@ -16,6 +16,26 @@ def blade_material(name):
     return name == "foliage" or name.endswith(" leaves")
 
 
+def cluster_leaves(vertices, faces):
+    """Keep contiguous blade groups spatially compact in the shared vertex stream."""
+    if faces.size <= PART_CORNERS:
+        return vertices
+    outline = blade_outline_faces(vertices, faces)
+    if outline is faces or outline.size <= PART_CORNERS:
+        return vertices
+    # Intact blades have identical local connectivity. Move their vertices
+    # together so all views and both index streams keep the same topology.
+    centres = .5 * (vertices[outline[::4, 0]] + vertices[outline[3::4, 2]])
+    scale = max(np.ptp(centres, axis=0).max(), 1.e-6)
+    xyz = np.asarray((centres - centres.min(axis=0)) * (255. / scale), dtype="i4")
+    morton = np.zeros(len(centres), dtype="i4")
+    for bit in range(8):
+        for axis in range(3):
+            morton |= ((xyz[:, axis] >> bit) & 1) << (3 * bit + axis)
+    order = np.argsort(morton, kind="stable")
+    return vertices.reshape(len(centres), -1, 3)[order].reshape(-1, 3)
+
+
 @dataclass(slots=True)
 class _BladeLevel:
     indices: object
@@ -112,7 +132,8 @@ def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS)
         yield centres[i], half[i], batch.instances, 0, corners, int(i), 1
         return
     # Dense herb templates share one spatially ordered placement stream.
-    order, first, centres, half = _groups(centres[ids], half[ids], reach / 16.)
+    # Cap cell width so an extended grass window does not promote whole stands.
+    order, first, centres, half = _groups(centres[ids], half[ids], min(3., reach / 16.))
     rows = own(ctx.buffer(batch.placements[ids[order]]))
     for i, count in enumerate(np.diff(first, append=len(ids))):
         yield centres[i], half[i], rows, 0, corners, int(first[i]), int(count)

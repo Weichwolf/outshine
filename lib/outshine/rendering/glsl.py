@@ -124,7 +124,7 @@ from outshine.rendering.lunar import (
     visible_lunar_image,
 )
 from outshine.rendering.material_block import MATERIAL_BINDING, MaterialBlock
-from outshine.rendering.near_geometry import blade_material
+from outshine.rendering.near_geometry import blade_material, cluster_leaves
 from outshine.rendering.pane_reflection import (
     MIN_SCREEN_FRACTION,
     PANE_TRAVEL_M,
@@ -921,12 +921,14 @@ def upload(
     shading_normals=None,
     world_detail=False,
     templates=None,
+    motion_meshes=None,
 ):
     # Woodland batches can share immutable crown arrays across stem variants
     # and sky passes. Verify identity without retaining the source geometry.
+    cluster = motion_meshes is not None and name == "foliage" and ground_blend is None and shading_normals is None
     shared = None
     if templates is not None and isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray):
-        key = id(vertices), id(faces)
+        key = id(vertices), id(faces), cluster
         saved = templates.get(key)
         if saved is not None and saved[0]() is vertices and saved[1]() is faces:
             shared = saved[2]
@@ -942,12 +944,16 @@ def upload(
     vertices = np.asarray(vertices, dtype="f4")
     placements = np.asarray(placements, dtype="f4")
     if shared is None:
+        if cluster:
+            vertices = cluster_leaves(vertices, faces)
         points = ctx.buffer(np.ascontiguousarray(vertices))
         idx = ctx.buffer(np.ascontiguousarray(faces))
         if templates is not None:
             templates[key] = (*source, (points, idx))
     else:
         points, idx = shared
+    if motion_meshes is not None and (faces.size >= MIN_PART_INDICES or blade_material(name)):
+        motion_meshes.setdefault(idx, (vertices, faces))
     instances = ctx.buffer(np.ascontiguousarray(placements))
     attributes = []
     if ground_blend is not None:
@@ -3686,11 +3692,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for name, (vertices, faces) in meshes.items():
             batch = upload(
                 ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name), templates=templates,
+                motion_meshes=view_parts if capturing else None,
             )
             draws.append(batch)
-            if rotating and batch is not None and (
-                batch.indices.size // 4 >= MIN_PART_INDICES or (capturing and blade_material(name))
-            ):
+            if rotating and not capturing and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
                 view_parts[batch.indices] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
@@ -3710,10 +3715,11 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         family = getattr(meshes, "probe_family", None) if rotating else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
-            batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
+            batch = upload(
+                ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name),
+                motion_meshes=view_parts if capturing else None,
+            )
             draws.append(batch)
-            if capturing and batch is not None and (batch.indices.size // 4 >= MIN_PART_INDICES or blade_material(name)):
-                view_parts[batch.indices] = vertices, faces
             if batch is not None and family is not None and name == "foliage":
                 probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))
             if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):

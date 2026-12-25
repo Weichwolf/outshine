@@ -7,11 +7,30 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.rendering.glsl import shader
 from outshine.rendering.image import gl_context
-from outshine.rendering.near_geometry import NearGeometry
+from outshine.rendering.near_geometry import NearGeometry, cluster_leaves
 from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
 from outshine.vegetation import Blade
+
+
+class LeafPackingTest(unittest.TestCase):
+    def test_interleaved_branches_keep_each_blade_and_tighten_bounds(self):
+        blade = Blade(petiole=.01, base_fill=.4).mesh(4, 1)
+        n = len(blade["vertices"])
+        count = 2 * (PART_CORNERS // 12)
+        offsets = np.zeros((count, 1, 3))
+        offsets[1::2, :, 0] = 8.
+        offsets[:, :, 2] = np.arange(count)[:, None] / count
+        vertices = (blade["vertices"] + offsets).reshape(-1, 3)
+        faces = (blade["faces"] + n * np.arange(count)[:, None, None]).reshape(-1, 3)
+        blocks = cluster_leaves(vertices, faces).reshape(count, n, 3)
+        self.assertLess(np.ptp(blocks[:count // 2, :, 0]), 1.)
+        self.assertLess(np.ptp(blocks[count // 2:, :, 0]), 1.)
+        restored = blocks[np.argsort(blocks[:, 0, 2])]
+        np.testing.assert_array_equal(restored.reshape(-1, 3), vertices)
+        # A clipped blade invalidates the whole fixed-stride layout.
+        self.assertIs(cluster_leaves(vertices, faces[:-1]), vertices)
 
 
 class NearbyGeometryTest(unittest.TestCase):
