@@ -4500,7 +4500,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
 
         travel.capture(
-            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, bind_ground, bed_map,
+            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, bind_ground, bed_map, source,
         )
         travel.bind_shadows(prog, sky_maps)
         travel.project(world, projection(world)[0], np.zeros(3), nullcontext)

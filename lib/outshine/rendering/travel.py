@@ -60,6 +60,7 @@ class Travel:
 
     def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None):
         self.ctx = ctx = station.ctx
+        self.shader = shader
         self.station = station
         self.origin = world.eye.copy()
         self.reach = reach
@@ -138,10 +139,12 @@ class Travel:
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
-    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, bind_ground, bed):
+    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, bind_ground, bed, radiance):
         start = perf_counter()
         self.distant.capture(world, draw)
-        self.view = DepthReprojection(self.distant, resources, self.near, target=self.background)
+        self.view = DepthReprojection(
+            self.distant, resources, self.shader, self.near, target=self.background, sky=radiance,
+        )
         self.bytes += self.view.bytes
         p = self.program
         p["skyIrradiance"].write(sky)

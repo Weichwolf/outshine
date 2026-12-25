@@ -4,27 +4,17 @@ uniform vec3 bedAlbedo;
 uniform float waterIor, waterReach;
 const bool submergedView = false;
 #include "water_waves.glsl"
+#include "panel_uv.glsl"
 
 // Mirror the eye about the receiver. The reflection belongs to the
 // surrounding scene, much farther away than the ripples on the surface.
 vec3 reflectedField(vec3 direction, vec3 mirrorOffset) {
   vec3 ray = direction + mirrorOffset / (2. * waterReach);
-  int index = 0;
-  vec3 facing = vec3(0.);
-  for (int i = 0; i < PANEL_COUNT; ++i) {
-    vec3 q = lookup[i] * ray;
-    if (q.z > max(facing.z, max(abs(q.x), abs(q.y)))) {
-      facing = q;
-      index = i;
-    }
-  }
   vec2 size = vec2(textureSize(surroundings, 0));
-  vec2 tile = vec2(index % grid.x, index / grid.x);
-  vec2 uv = .5 + .5 * facing.xy / max(.0001, facing.z);
   // Match the angular footprint of the filtered planar reflection.
   vec2 radius = vec2(6.) / size;
   vec2 edge = (radius + .5 / size) * vec2(grid);
-  uv = (tile + clamp(uv, edge, 1. - edge)) / vec2(grid);
+  vec2 uv = panelUV(ray, edge);
   vec3 light = .4 * textureLod(surroundings, uv, 0.).rgb;
   light += .15 * textureLod(surroundings, uv + vec2(radius.x, 0.), 0.).rgb;
   light += .15 * textureLod(surroundings, uv - vec2(radius.x, 0.), 0.).rgb;
