@@ -287,6 +287,21 @@ def _blade_grid(segments, across, petiole, pointed):
     )
 
 
+def blade_outline_faces(vertices, faces):
+    """Keep the base, two pairs of margins and the tip of each four-section blade."""
+    _, _, _, _, samples, grid, _ = _blade_grid(4, 1, True, False)
+    count, remainder = divmod(len(vertices), len(samples))
+    if remainder or not count or faces.shape != (count * len(grid), 3):
+        return faces
+    offsets = len(samples) * np.arange(count, dtype=np.int32)[:, None, None]
+    # Compound leaves and other crown templates can share a material.
+    # Reuse the original stream unless every leaf has the expected connectivity.
+    if not np.array_equal(faces.reshape(count, -1, 3), grid + offsets):
+        return faces
+    outline = np.array(((4, 8, 6), (6, 8, 14), (6, 14, 12), (12, 14, 15)), dtype=np.int32)
+    return (outline + offsets).reshape(-1, 3)
+
+
 def _validate_mesh(mesh):
     vertices = mesh["vertices"][mesh["faces"]]
     cross = np.cross(vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0])

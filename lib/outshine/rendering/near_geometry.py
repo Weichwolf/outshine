@@ -6,6 +6,8 @@ from math import ceil
 
 import numpy as np
 
+from outshine.vegetation.blade_surface import blade_outline_faces
+
 from .view_instances import PART_CORNERS, part_bounds
 
 
@@ -57,7 +59,7 @@ def _draw_boundaries(ranges):
     return np.fromiter((separate(a, b) for a, b in pairwise(ranges)), dtype=bool)
 
 
-def _pieces(batch, mesh, origin, reach, own, ctx):
+def _pieces(batch, mesh, corners, origin, reach, own, ctx):
     """Emit boxes and intervals, using the original vertex and triangle streams."""
     if batch.fixed_box is not None:
         low, high = batch.fixed_box.T
@@ -73,7 +75,6 @@ def _pieces(batch, mesh, origin, reach, own, ctx):
     ids = np.flatnonzero(_near(centres, half, origin, reach))
     if not len(ids):
         return
-    corners = batch.indices.size // 4
     if mesh is not None and corners > PART_CORNERS:
         centres, axes = part_bounds(mesh, batch.placements[ids])
         half = np.abs(axes).sum(axis=1)
@@ -119,16 +120,27 @@ class NearGeometry:
 
         bounds = []
         coarse, cells, distance = [], [], []
+        crowns = {}
         for batch in batches:
             vao = None
             variant = variants.get(id(batch)) if variants else None
+            mesh = None if variant else meshes.get(id(batch))
+            index_buffer = batch.indices
+            if mesh is not None and batch.name == "foliage":
+                # Share one outline index buffer across placements and stem variants.
+                if index_buffer not in crowns:
+                    vertices, faces = mesh
+                    outline = blade_outline_faces(vertices, faces)
+                    buffer = index_buffer if outline is faces else own(ctx.buffer(outline))
+                    crowns[index_buffer] = (vertices, outline), buffer
+                mesh, index_buffer = crowns[index_buffer]
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, None if variant else meshes.get(id(batch)), origin, extent, own, ctx,
+                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
                     content.extend(attr for attr in batch.attributes if attr[2] == "vertexNormal")
-                    vao = ctx.vertex_array(program, content, batch.indices)
+                    vao = ctx.vertex_array(program, content, index_buffer)
                     resources.callback(vao.release)
                     surface = material(batch.name)
                     if variant:
