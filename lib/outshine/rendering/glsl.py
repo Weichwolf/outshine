@@ -171,6 +171,7 @@ from outshine.rendering.surface_atlas import (
     ReservedMipChain,
     SurfaceMap,
     atlas_defines,
+    ground_windows,
     upload_surface_atlas,
 )
 from outshine.rendering.timing import CPU_SCOPE, cpu_time
@@ -3917,18 +3918,29 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))
     finish_stage("cover_and_material_maps")
+    maps = {
+        **cover_maps,
+        SurfaceMap.SOLAR_SKY: sky,
+        SurfaceMap.LUNAR_SKY: lunar_sky or sky,
+        SurfaceMap.COASTAL_SURF: surf_map,
+        **detail_maps,
+        **sward_shadow_maps,
+    }
+    travel_reach = LOCAL_SHADOW_SPAN[0] * .25
+    if capturing:
+        transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
+        if envelope is not None:
+            transforms[SurfaceMap.ROOTED_CANOPY_LIGHT] = envelope.transform
+        if surf is not None:
+            transforms[SurfaceMap.COASTAL_SURF] = surf.transform
+        windows = ground_windows(maps, transforms, origin_eye[:2], travel_reach)
+        ground_atlas, ground_layout = upload_surface_atlas(
+            ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat, windows=windows,
+        )
+        resources.callback(ground_atlas.release)
+        resources.callback(ground_layout.release)
     surface_atlas, atlas_layout = upload_surface_atlas(
-        ctx, prog,
-        {
-            **cover_maps,
-            SurfaceMap.SOLAR_SKY: sky,
-            SurfaceMap.LUNAR_SKY: lunar_sky or sky,
-            SurfaceMap.COASTAL_SURF: surf_map,
-            **detail_maps,
-            **sward_shadow_maps,
-        },
-        SURFACE_ATLAS_TEXTURE_UNIT,
-        repeat=repeat,
+        ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat,
     )
     for texture in dict.fromkeys((*cover_maps.values(), *sward_shadow_maps.values())):
         if not isinstance(texture, ReservedMipChain):
@@ -4133,18 +4145,20 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for batch in colour_draws
         )
         travel = Travel(
-            field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader, variants=travel_variants,
+            field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
         )
+        travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
     view_parts.clear()
 
-    def bind_surfaces(shadow):
+    def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):
         defaults[0].use(2)
         defaults[0].use(REFLECTION_TEXTURE_UNIT)
         shadow.use(SHADOW_TEXTURE_UNIT)
         atlas.use(7)
         brdf.use(8)
         veil.use(1)
-        surface_atlas.use(SURFACE_ATLAS_TEXTURE_UNIT)
+        surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
+        layout.bind_to_uniform_block(1)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
@@ -4468,7 +4482,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         origin_km = atmospheric_eye_km(world)
 
         def bind_ground():
-            bind_surfaces(shadow_atlas)
+            bind_surfaces(shadow_atlas, ground_atlas, ground_layout)
             bed_map.use(TRANSMISSION_TEXTURE_UNIT)
             prog["eyeKm"].value = origin_km
             set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
