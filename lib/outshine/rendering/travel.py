@@ -10,6 +10,12 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
+    PAVEMENT_MARGIN,
+)
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, SOIL_MATERIALS
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
@@ -23,8 +29,10 @@ from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
 from .shoot_impostors import ShootImpostors
 
-ROUTES = frozenset((*ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck"))
-GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
+ROUTES = frozenset((
+    *ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck", PAVEMENT_MARGIN, OCHRE_PAVEMENT_MARGIN,
+))
+GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS, FOREST_ROADSIDE, OCHRE_ROADSIDE))
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
 
