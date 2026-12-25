@@ -345,11 +345,12 @@ geometry. [Image-based rendering](../doc/references/geometry/image-based-distanc
 For any translation, `Travel` draws nearby surfaces with live depth and
 normals. `NearGeometry` selects resident index and placement ranges by
 frustum and distance. Regular broadleaf crowns keep their original vertices
-and select a second index stream along each leaf outline. A shoot can switch
-templates when its detail falls below a pixel. Both templates share the
-original roots. An approaching eye also requests grass cells where a
-magnified capture loses fine cover.
-That distance ratio defines a sphere ahead of the eye.
+and select a second index stream along each leaf outline. Repeated shoots
+share the same placements across detailed meshes, folded templates and
+directional impostors. The image level fits the projected plant in one tile.
+Its coverage, depth and normals participate in live visibility and shading.
+An approaching eye also requests grass cells where a magnified capture loses
+fine cover. That distance ratio defines a sphere ahead of the eye.
 
 Surfaces reuse radiance only from texels whose depth agrees with the
 receiver. Ground detail fades into a height-checked plan view as the

@@ -21,6 +21,7 @@ from .depth_reprojection import DepthReprojection
 from .near_geometry import NearGeometry
 from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
+from .shoot_impostors import ShootImpostors
 
 ROUTES = frozenset((*ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck"))
 GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
@@ -105,16 +106,19 @@ class Travel:
         layers = {0: water, 4: cover}
         for batch in batches:
             layers.get(_material(batch.name)[1], local).append(batch)
+        impostors = ShootImpostors(ctx, resources, shader) if variants else None
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
+            impostors=impostors,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
         )
         self.cover = NearGeometry(
             ctx, resources, self.surface, cover, meshes, _material, self.origin, reach, self.radius,
-            variants=variants, magnification=BLADE_MAGNIFICATION,
+            variants=variants, magnification=BLADE_MAGNIFICATION, impostors=impostors,
         )
+        station.target.use()
         self.paint = own(ctx.texture(size, 4))
         self.shade = own(ctx.texture(size, 4))
         self.depth = own(ctx.depth_texture(size))
@@ -143,6 +147,8 @@ class Travel:
         side = 2 * size[0]
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes
+        if impostors:
+            self.bytes += impostors.bytes
         self.bytes += self.distant.bytes + size[0] * size[1] * 12 + output[0] * output[1] * 8
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None

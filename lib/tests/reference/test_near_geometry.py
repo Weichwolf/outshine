@@ -5,9 +5,11 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.rendering.glsl import shader
 from outshine.rendering.image import gl_context
 from outshine.rendering.near_geometry import NearGeometry
 from outshine.rendering.panorama import SHADERS
+from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
 
 
@@ -41,15 +43,16 @@ class NearbyGeometryTest(unittest.TestCase):
             self.ctx, self.stack, self.program, [batch], {id(batch): (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
             variants={id(batch): variant} if variant else None, magnification=magnification,
+            impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None,
         )
 
-    def _draw(self, scene, x, *, span=1.):
+    def _draw(self, scene, x, *, span=1., height=.5):
         self.frame.use()
         self.frame.clear()
         clip = np.eye(4, dtype="f4")
         clip[0, 0] = 1. / span
         clip[0, 3] = -x / span
-        eye = np.array([x, 0., .5])
+        eye = np.array([x, 0., height])
         self.program["viewProjection"].write(clip.T.copy())
         self.program["eye"].value = tuple(eye)
         counts = scene.submit(clip, eye)
@@ -95,9 +98,10 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(red[30, 15], 255)
         self.assertEqual(red[30, 105], 255)
 
-    def test_move_away_from_a_shoot_and_return_without_drawing_both_templates(self):
+    def test_move_away_from_a_shoot_and_return_without_drawing_two_levels(self):
         detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
-        scene = self._prepare(self.base, detailed, [0., 1.5], variant=(self.base, detailed[:1], .7))
+        levels = ShootLevels(self.base, detailed[:1], .7, 1., (0., 0., 0., .5))
+        scene = self._prepare(self.base, detailed, [0., 1.5], variant=levels)
         for x in (0., .75, 1.5, 0.):
             counts, red = self._draw(scene, x)
             self.assertEqual(counts, (1, 2))
@@ -106,3 +110,10 @@ class NearbyGeometryTest(unittest.TestCase):
                 # Both small placements are visible and share one instanced draw.
                 self.assertEqual(red[30, 15], 255)
                 self.assertEqual(red[30, 105], 255)
+        for height in (5., -5.):
+            counts, red = self._draw(scene, .75, height=height)
+            self.assertEqual(counts, (1, 4))
+            self.assertEqual(red[30, 15], 255)
+            self.assertEqual(red[30, 105], 255)
+            self.assertEqual(red[30, 60], 0)
+        self.assertEqual(self._draw(scene, .75)[0], (1, 2))

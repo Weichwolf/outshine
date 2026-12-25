@@ -8,6 +8,7 @@ import numpy as np
 
 from outshine.vegetation.blade_surface import blade_outline_faces
 
+from .shoot_impostors import ShootImage
 from .view_instances import PART_CORNERS, part_bounds
 
 
@@ -43,6 +44,7 @@ class _Range:
     count: int
     instance: int
     instances: int
+    image: ShootImage | None = None
 
 
 def _draw_boundaries(ranges):
@@ -100,7 +102,7 @@ class NearGeometry:
 
     def __init__(
         self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *,
-        variants=None, magnification=None,
+        variants=None, magnification=None, impostors=None,
     ):
         self.origin = origin
         self.reach = reach
@@ -110,6 +112,7 @@ class NearGeometry:
         if magnification is not None:
             extent = max(reach, radius * magnification / (magnification - 1.))
         self.program = program
+        self.impostors = impostors
         self.ranges = []
         self.bytes = 0
 
@@ -119,7 +122,7 @@ class NearGeometry:
             return buffer
 
         bounds = []
-        coarse, cells, distance = [], [], []
+        coarse, images, cells, distance = [], [], [], []
         crowns = {}
         for batch in batches:
             vao = None
@@ -144,15 +147,16 @@ class NearGeometry:
                     resources.callback(vao.release)
                     surface = material(batch.name)
                     if variant:
-                        vertices, faces, switch = variant
-                        points = own(ctx.buffer(vertices))
-                        indices = own(ctx.buffer(faces))
+                        points = own(ctx.buffer(variant.vertices))
+                        indices = own(ctx.buffer(variant.faces))
                         proxy = ctx.vertex_array(program, [(points, "3f", "position")], indices)
                         resources.callback(proxy.release)
+                        image = impostors.capture(batch, variant.sphere)
                 if variant:
                     cells.append(len(bounds))
-                    distance.append(switch)
-                    coarse.append(_Range(proxy, rows, surface, 0, faces.size, offset, number))
+                    distance.append((variant.detail_range, variant.image_range))
+                    coarse.append(_Range(proxy, rows, surface, 0, variant.faces.size, offset, number))
+                    images.append(_Range(image.vao, rows, surface, 0, 6, offset, number, image))
                 bounds.append((centre, half))
                 self.ranges.append(_Range(vao, rows, surface, first, count, offset, number))
         boxes = np.asarray(bounds, dtype="f4").reshape(-1, 2, 3)
@@ -165,6 +169,7 @@ class NearGeometry:
                 ids, self.centres[ids], self.half[ids], np.asarray(distance), len(bounds) + np.arange(len(cells)),
             )
             self.ranges.extend(coarse)
+            self.ranges.extend(images)
         self.boundaries = _draw_boundaries(self.ranges)
         self.offset = program["offsetAngle"].location
         self.scale = program["scale"].location
@@ -184,11 +189,14 @@ class NearGeometry:
         if self.variants is None:
             return np.flatnonzero(visible)
         ids, centres, half, switch, coarse = self.variants
-        # Both templates address the same sorted instance rows. Keep the
-        # closest possible shoot in each cell detailed until it projects small.
-        use_coarse = visible[ids] & ~_near(centres, half, eye, switch)
+        # All three representations address the same sorted instance rows.
+        # Use the closest point of the cell when testing projected size.
+        use_coarse = visible[ids] & ~_near(centres, half, eye, switch[:, 0])
+        use_image = use_coarse & ~_near(centres, half, eye, switch[:, 1])
         visible[ids[use_coarse]] = False
-        return np.concatenate((np.flatnonzero(visible), coarse[use_coarse]))
+        return np.concatenate((
+            np.flatnonzero(visible), coarse[use_coarse & ~use_image], coarse[use_image] + len(ids),
+        ))
 
     def submit(self, clip, eye):
         selected = self.visible(clip, eye)
@@ -200,19 +208,30 @@ class NearGeometry:
         starts = [int(selected[0]), *selected[cuts + 1].tolist()]
         ends = [*selected[cuts].tolist(), int(selected[-1])]
         triangles = 0
-        active = material = None
+        active = material = image = None
+        program, angle, scale = self.program, self.offset, self.scale
         for start, end in zip(starts, ends, strict=True):
             item, last = self.ranges[start], self.ranges[end]
             count = last.first + last.count - item.first
             instances = last.instance + last.instances - item.instance
+            if item.image is not image:
+                # Image ranges follow all mesh ranges in the sorted selection.
+                if image is None:
+                    program = self.impostors.program
+                    program["viewProjection"].write(np.ascontiguousarray(clip.T, dtype="f4"))
+                    program["eye"].value = tuple(eye)
+                    angle, scale = program["offsetAngle"].location, program["scale"].location
+                    material = None
+                image = item.image
+                self.impostors.bind(image)
             if material != item.material:
                 material = item.material
-                self.program["material"].value, self.program["family"].value = material
+                program["material"].value, program["family"].value = material
             if active is None or active.vao is not item.vao or active.instance != item.instance:
                 active = item
                 offset = item.instance * 20
-                item.vao.bind(self.offset, "f", item.rows, "4f", offset=offset, stride=20, divisor=1)
-                item.vao.bind(self.scale, "f", item.rows, "1f", offset=offset + 16, stride=20, divisor=1)
+                item.vao.bind(angle, "f", item.rows, "4f", offset=offset, stride=20, divisor=1)
+                item.vao.bind(scale, "f", item.rows, "1f", offset=offset + 16, stride=20, divisor=1)
             item.vao.render(vertices=count, first=item.first, instances=instances)
             triangles += count // 3 * instances
         return len(starts), triangles
