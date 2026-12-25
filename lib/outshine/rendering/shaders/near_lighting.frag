@@ -177,7 +177,10 @@ void main() {
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
   if (family >= 2) {
     vec4 detail = groundLight(point, ray, range, n);
-    radiance = mix(radiance, detail.rgb, detail.a);
+    // Keep fine surface grain while the matching view is still close.
+    float baseline = length(travel) / max(length(rel), .1);
+    float keep = captured.a * (1. - smoothstep(.15, .55, baseline));
+    radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
   }
   colour.rgb = mix(radiance, colour.rgb, fade);
 }
