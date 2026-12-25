@@ -4392,6 +4392,7 @@ class SceneView:
                 fern_exclude=paramo_ferns or self.sword_fern_evidence,
                 grasses=not shared_grass,
                 low_cover=not shared_grass,
+                scatter=scatter,
             )
             if boreal_floor is not None:
                 yield from boreal_floor.shrub_batches(
@@ -4405,6 +4406,7 @@ class SceneView:
                     self.woodland_floor,
                     self.eye,
                     seed,
+                    scatter=scatter,
                 )
             if birch is not None:
                 yield from birch_field(

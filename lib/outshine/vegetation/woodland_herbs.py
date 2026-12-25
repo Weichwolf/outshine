@@ -11,7 +11,7 @@ from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
 from outshine.vegetation.shoot_proxy import SmallShoot, crossed_stems, folded_blades
 from outshine.vegetation.tube_topology import ring_faces
-from outshine.vegetation.understory import low_cover_tuft
+from outshine.vegetation.understory import fern, low_cover_tuft, small_fern
 from outshine.water.shore_grade import smoothstep
 
 
@@ -66,6 +66,9 @@ def _source_shoot(name, vertices, faces):
 
 def small_herb(name, vertices, faces):
     """Use one distance scale for the blades and their supporting stems."""
+    if name == "woodland ferns":
+        points, triangles = fern()
+        return small_fern() if vertices is points and faces is triangles else None
     species = _source_shoot(name, vertices, faces)
     if species is None:
         return None

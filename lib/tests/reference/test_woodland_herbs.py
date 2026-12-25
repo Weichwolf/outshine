@@ -6,10 +6,26 @@ from outshine.vegetation.open_ground import small_shoot
 from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
 from outshine.vegetation.plants.oxalis._leaflet import leaflet
+from outshine.vegetation.understory import fern
 from outshine.vegetation.woodland_herbs import woodland_herb_mixture
 
 
 class WoodlandHerbTest(unittest.TestCase):
+    def test_fern_preserves_coverage_and_extent_in_side_and_overhead_views(self):
+        def projected_area(points, faces):
+            a, b, c = points[faces].transpose(1, 0, 2)
+            return np.abs(np.cross(b - a, c - a)).sum(axis=0) / 2.
+
+        vertices, faces = fern()
+        small = small_shoot("woodland ferns", vertices, faces)
+        self.assertIsNone(small_shoot("woodland ferns", vertices, faces[:-1]))
+        self.assertLess(len(small.faces), len(faces) / 3)
+        np.testing.assert_allclose(
+            projected_area(small.vertices, small.faces), projected_area(vertices, faces), rtol=.02,
+        )
+        for bound in (np.min, np.max):
+            np.testing.assert_allclose(bound(small.vertices, axis=0), bound(vertices, axis=0), atol=.001)
+
     def test_distant_herbs_keep_each_blades_oriented_area(self):
         def area(points, indices, fan):
             a, b, c = points[indices].transpose(1, 0, 2)

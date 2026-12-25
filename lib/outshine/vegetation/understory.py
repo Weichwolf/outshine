@@ -11,16 +11,37 @@ from outshine.vegetation import Blade, FrondGuide, PinnatePattern
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
+from outshine.vegetation.shoot_proxy import SmallShoot
 
 UNDERSTORY_REACH_M = 35.0
 LOW_COVER_REACH_M = 20.0
 LOW_COVER_MAX_SCALE = 1.16
 
 
-@cache
-def fern():
+def _leaflet_strips(frond):
+    """Keep both ends and two width samples of each five-segment leaflet."""
+    blades = frond["vertices"].reshape(-1, 16, 3)
+    points = np.ascontiguousarray(blades[:, (1, 3, 5, 9, 11, 15)])
+    faces = np.array(((0, 2, 1), (1, 2, 4), (1, 4, 3), (3, 4, 5)), dtype=np.int32)
+
+    def area(triangles):
+        a, b, c = np.moveaxis(triangles, 2, 0)
+        return np.linalg.norm(np.cross(b - a, c - a), axis=2).sum(axis=1)
+
+    # Compensate for lost area at the curved margins without moving the midrib.
+    original = frond["vertices"][frond["faces"]].reshape(len(blades), -1, 3, 3)
+    gain = area(original) / area(points[:, faces])
+    margins = points[:, 1:5].reshape(-1, 2, 2, 3)
+    margins += (margins - margins.mean(axis=2, keepdims=True)) * (gain - 1.)[:, None, None, None]
+    width = np.linalg.norm(margins[:, :, 1] - margins[:, :, 0], axis=2).max()
+    indices = faces + 6 * np.arange(len(points), dtype=np.int32)[:, None, None]
+    return {"vertices": points.reshape(-1, 3), "faces": indices.reshape(-1, 3)}, width
+
+
+def _fern(reduced):
     vertices, faces = [], []
     start = 0
+    width = 0.
     for i in range(7):
         length = 0.64 + 0.11 * np.sin(3 * i + 0.7)
         bend = -1.13
@@ -34,14 +55,30 @@ def fern():
         frond = FrondGuide(length=length, bend=bend, fold_per_m=1.2).deform(
             pattern.mesh(5, 1)
         )
-        rachis = axis_mesh(length, bend, 0.0033, 0.0007, 7, 5)
+        if reduced:
+            frond, leaf_width = _leaflet_strips(frond)
+            width = max(width, leaf_width)
+        segments, sides = (4, 3) if reduced else (7, 5)
+        rachis = axis_mesh(length, bend, 0.0033, 0.0007, segments, sides)
         heading, lean = i * 2.4, 0.95 + 0.23 * np.sin(i * 4.1)
         rotation = Rotation.from_euler("ZX", (heading, lean))
         for part in (frond, rachis):
             vertices.append(rotation.apply(part["vertices"]))
             faces.append(part["faces"] + start)
             start += len(part["vertices"])
-    return np.concatenate(vertices), np.concatenate(faces)
+    return np.concatenate(vertices), np.concatenate(faces), width
+
+
+@cache
+def fern():
+    return _fern(False)[:2]
+
+
+@cache
+def small_fern():
+    vertices, faces, width = _fern(True)
+    # The folded margins become visible above eight pixels across a leaflet.
+    return SmallShoot(vertices.astype("f4"), faces.astype("i4"), float(width) / 4.)
 
 
 @cache
@@ -81,7 +118,7 @@ def low_cover_tuft():
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def woodland_low_cover(mesh, source, domain, eye, seed, *, exclude=None):
+def woodland_low_cover(mesh, source, domain, eye, seed, *, exclude=None, scatter=scatter_mesh):
     centre = eye[:2]
     template = low_cover_tuft()
     reach = np.linalg.norm(template[0][:, :2], axis=1).max() * LOW_COVER_MAX_SCALE
@@ -117,17 +154,18 @@ def woodland_low_cover(mesh, source, domain, eye, seed, *, exclude=None):
         sizes = 0.64 + (LOW_COVER_MAX_SCALE - 0.64) * marks[:, 1]
         yield (
             "woodland low leaves",
-            *scatter_mesh(template, anchors, marks[:, 0] * (2 * np.pi), sizes),
+            *scatter(template, anchors, marks[:, 0] * (2 * np.pi), sizes),
         )
 
 
 def woodland_cover(
-    mesh, source, domain, eye, seed, *, exclude=None, fern_exclude=None, grasses=True, low_cover=True,
+    mesh, source, domain, eye, seed, *, exclude=None, fern_exclude=None, grasses=True, low_cover=True, scatter=None,
 ):
     if domain is None:
         return
+    scatter = scatter or scatter_mesh
     if low_cover:
-        yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude)
+        yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude, scatter=scatter)
     centre = eye[:2]
     window = shapely.Point(centre).buffer(UNDERSTORY_REACH_M)
     planting = domain.intersection(window.buffer(1))
@@ -179,5 +217,5 @@ def woodland_cover(
         if len(keep):
             yield (
                 name,
-                *scatter_mesh(template, anchors[keep], angles[keep], scales[keep]),
+                *scatter(template, anchors[keep], angles[keep], scales[keep]),
             )

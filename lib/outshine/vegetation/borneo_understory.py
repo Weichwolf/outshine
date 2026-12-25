@@ -83,7 +83,8 @@ def broad_sedge():
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def understory_batches(cover, mesh, domain, eye, seed):
+def understory_batches(cover, mesh, domain, eye, seed, *, scatter=None):
+    scatter = scatter or scatter_mesh
     if domain is None or domain.is_empty:
         return
     window = shapely.Point(eye[:2]).buffer(REACH_M + 1.6)
@@ -124,4 +125,4 @@ def understory_batches(cover, mesh, domain, eye, seed):
         uses = (forms == form) & np.isfinite(heights) & (clearance > reach * scale)
         if uses.any():
             roots = np.column_stack((xy[uses], heights[uses] - 0.006))
-            yield name, *scatter_mesh(template, roots, angles[uses], scale[uses])
+            yield name, *scatter(template, roots, angles[uses], scale[uses])
