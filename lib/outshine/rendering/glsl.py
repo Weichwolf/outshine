@@ -2341,7 +2341,14 @@ def cover_demand(
             with ExitStack() as resources:
                 depth = ctx.depth_renderbuffer(size)
                 resources.callback(depth.release)
-                frame = ctx.framebuffer(depth_attachment=depth)
+                # A depth-only pass can lose helper samples on Apple GL.
+                # Regional demand reads derivatives even at a one-pixel silhouette.
+                colours = []
+                if regional and not bounds_only and window is not None:
+                    scratch = ctx.renderbuffer(size, components=1)
+                    resources.callback(scratch.release)
+                    colours.append(scratch)
+                frame = ctx.framebuffer(colours, depth)
                 resources.callback(frame.release)
                 frame.use()
                 frame.clear(depth=1)
