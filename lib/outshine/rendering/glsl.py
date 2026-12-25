@@ -124,6 +124,7 @@ from outshine.rendering.lunar import (
     visible_lunar_image,
 )
 from outshine.rendering.material_block import MATERIAL_BINDING, MaterialBlock
+from outshine.rendering.near_geometry import blade_material
 from outshine.rendering.pane_reflection import (
     MIN_SCREEN_FRACTION,
     PANE_TRAVEL_M,
@@ -3647,7 +3648,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
         if capturing and draws[-1] is not None and (
-            draws[-1].indices.size // 4 >= MIN_PART_INDICES or is_ground(n)
+            draws[-1].indices.size // 4 >= MIN_PART_INDICES or is_ground(n) or blade_material(n)
         ):
             view_parts[draws[-1].indices] = v, f
     finish_stage("surface_upload")
@@ -3659,7 +3660,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         if rotating and batch is not None:
             # A scattered patch can span the whole view. Cull contiguous
             # ranges while keeping the fitted vertex positions and draw order.
-            if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+            if (batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES) or (
+                capturing and blade_material(name)
+            ):
                 view_parts[batch.indices] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
             if capturing and (small := small_shoot(name, vertices, faces)):
@@ -3685,7 +3688,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name), templates=templates,
             )
             draws.append(batch)
-            if rotating and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+            if rotating and batch is not None and (
+                batch.indices.size // 4 >= MIN_PART_INDICES or (capturing and blade_material(name))
+            ):
                 view_parts[batch.indices] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
@@ -3707,7 +3712,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
-            if capturing and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
+            if capturing and batch is not None and (batch.indices.size // 4 >= MIN_PART_INDICES or blade_material(name)):
                 view_parts[batch.indices] = vertices, faces
             if batch is not None and family is not None and name == "foliage":
                 probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))

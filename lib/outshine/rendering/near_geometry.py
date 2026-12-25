@@ -12,6 +12,27 @@ from .shoot_impostors import ShootImage
 from .view_instances import PART_CORNERS, part_bounds
 
 
+def blade_material(name):
+    return name == "foliage" or name.endswith(" leaves")
+
+
+@dataclass(slots=True)
+class _BladeLevel:
+    indices: object
+    corners: int
+    span: float
+
+    @classmethod
+    def prepare(cls, ctx, own, mesh):
+        vertices, faces = mesh
+        outline = blade_outline_faces(vertices, faces)
+        if outline is faces:
+            return None
+        axis = vertices[outline[3::4, 2]] - vertices[outline[::4, 0]]
+        length = float(np.linalg.norm(axis, axis=1).max())
+        return cls(own(ctx.buffer(outline)), faces.size // (len(outline) // 4), length)
+
+
 def _near(centres, half, eye, radius):
     d = np.maximum(0., np.abs(centres - eye) - half)
     return np.einsum("ij,ij->i", d, d) <= radius**2
@@ -61,7 +82,7 @@ def _draw_boundaries(ranges):
     return np.fromiter((separate(a, b) for a, b in pairwise(ranges)), dtype=bool)
 
 
-def _pieces(batch, mesh, corners, origin, reach, own, ctx):
+def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS):
     """Emit boxes and intervals, using the original vertex and triangle streams."""
     if batch.fixed_box is not None:
         low, high = batch.fixed_box.T
@@ -77,13 +98,13 @@ def _pieces(batch, mesh, corners, origin, reach, own, ctx):
     ids = np.flatnonzero(_near(centres, half, origin, reach))
     if not len(ids):
         return
-    if mesh is not None and corners > PART_CORNERS:
-        centres, axes = part_bounds(mesh, batch.placements[ids])
+    if mesh is not None and corners > part:
+        centres, axes = part_bounds(mesh, batch.placements[ids], part_corners=part)
         half = np.abs(axes).sum(axis=1)
-        parts = ceil(corners / PART_CORNERS)
+        parts = ceil(corners / part)
         for i in np.flatnonzero(_near(centres, half, origin, reach)):
-            start = int(i % parts) * PART_CORNERS
-            count = min(corners - start, PART_CORNERS)
+            start = int(i % parts) * part
+            count = min(corners - start, part)
             yield centres[i], half[i], batch.instances, start, count, int(ids[i // parts]), 1
         return
     if len(ids) == 1:
@@ -102,7 +123,7 @@ class NearGeometry:
 
     def __init__(
         self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *,
-        variants=None, magnification=None, impostors=None,
+        variants=None, magnification=None, impostors=None, focal=None,
     ):
         self.origin = origin
         self.reach = reach
@@ -123,22 +144,25 @@ class NearGeometry:
 
         bounds = []
         coarse, images, cells, distance = [], [], [], []
-        crowns = {}
+        outlines = {}
         for batch in batches:
             vao = None
             variant = variants.get(id(batch)) if variants else None
             mesh = None if variant else meshes.get(batch.indices)
             index_buffer = batch.indices
-            if mesh is not None and batch.name == "foliage":
-                # Share one outline index buffer across placements and stem variants.
-                if index_buffer not in crowns:
-                    vertices, faces = mesh
-                    outline = blade_outline_faces(vertices, faces)
-                    buffer = index_buffer if outline is faces else own(ctx.buffer(outline))
-                    crowns[index_buffer] = (vertices, outline), buffer
-                mesh, index_buffer = crowns[index_buffer]
+            blade = None
+            part = PART_CORNERS
+            if mesh is not None and focal and blade_material(batch.name):
+                if index_buffer not in outlines:
+                    outlines[index_buffer] = _BladeLevel.prepare(ctx, own, mesh)
+                blade = outlines[index_buffer]
+                if blade:
+                    # Bound whole leaves in the original mesh. Each has 12 outline indices.
+                    part = (PART_CORNERS // 12) * blade.corners
+                    # Keep folds while a leaf spans more than 12 display pixels.
+                    detail = blade.span * float(np.abs(batch.placements[:, 4]).max()) * focal / 12.
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx,
+                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx, part=part,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
@@ -152,11 +176,19 @@ class NearGeometry:
                         proxy = ctx.vertex_array(program, [(points, "3f", "position")], indices)
                         resources.callback(proxy.release)
                         image = impostors.capture(batch, variant.sphere)
+                    elif blade:
+                        proxy = ctx.vertex_array(program, content, blade.indices)
+                        resources.callback(proxy.release)
                 if variant:
                     cells.append(len(bounds))
                     distance.append((variant.detail_range, variant.image_range))
                     coarse.append(_Range(proxy, rows, surface, 0, variant.faces.size, offset, number))
                     images.append(_Range(image.vao, rows, surface, 0, 6, offset, number, image))
+                elif blade:
+                    cells.append(len(bounds))
+                    distance.append((detail, np.inf))
+                    start, size = first // blade.corners * 12, count // blade.corners * 12
+                    coarse.append(_Range(proxy, rows, surface, start, size, offset, number))
                 bounds.append((centre, half))
                 self.ranges.append(_Range(vao, rows, surface, first, count, offset, number))
         boxes = np.asarray(bounds, dtype="f4").reshape(-1, 2, 3)
@@ -165,8 +197,11 @@ class NearGeometry:
         self.variants = None
         if cells:
             ids = np.asarray(cells)
+            switch = np.asarray(distance)
+            # Only shoots have a third level. Keep all three streams in draw order.
+            image_ids = len(bounds) + len(cells) - 1 + np.cumsum(np.isfinite(switch[:, 1]))
             self.variants = (
-                ids, self.centres[ids], self.half[ids], np.asarray(distance), len(bounds) + np.arange(len(cells)),
+                ids, self.centres[ids], self.half[ids], switch, len(bounds) + np.arange(len(cells)), image_ids,
             )
             self.ranges.extend(coarse)
             self.ranges.extend(images)
@@ -188,14 +223,14 @@ class NearGeometry:
         visible = mask & (distance.min(axis=1) >= -.001)
         if self.variants is None:
             return np.flatnonzero(visible)
-        ids, centres, half, switch, coarse = self.variants
+        ids, centres, half, switch, coarse, images = self.variants
         # All three representations address the same sorted instance rows.
         # Use the closest point of the cell when testing projected size.
         use_coarse = visible[ids] & ~_near(centres, half, eye, switch[:, 0])
         use_image = use_coarse & ~_near(centres, half, eye, switch[:, 1])
         visible[ids[use_coarse]] = False
         return np.concatenate((
-            np.flatnonzero(visible), coarse[use_coarse & ~use_image], coarse[use_image] + len(ids),
+            np.flatnonzero(visible), coarse[use_coarse & ~use_image], images[use_image],
         ))
 
     def submit(self, clip, eye):

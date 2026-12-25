@@ -13,6 +13,18 @@ from outshine.vegetation.blade_surface import (
 
 
 class BladeTests(unittest.TestCase):
+    def test_outline_keeps_attachments_across_understory_and_crown_grids(self):
+        for sections, across, stalk in ((3, 1, 0.), (4, 1, .01), (5, 1, .01), (8, 2, .01), (10, 2, .01)):
+            with self.subTest(sections=sections):
+                mesh = Blade(petiole=stalk, base_fill=.4, bend=0., twist=0.).mesh(sections, across)
+                vertices = mesh["vertices"]
+                outline = blade_outline_faces(vertices, mesh["faces"])
+                self.assertEqual(outline.shape, (4, 3))
+                self.assertEqual(outline[0, 0], (2 * across + 1 if stalk else 0) + across)
+                self.assertEqual(outline[-1, -1], len(vertices) - 1)
+                a, b, c = vertices[outline].transpose(1, 0, 2)
+                self.assertTrue(np.all(np.cross(b - a, c - a)[:, 2] > 0))
+
     def test_crown_outline_preserves_separate_blades_and_winding(self):
         blade = Blade().mesh(4)
         points, triangles = blade["vertices"], blade["faces"]

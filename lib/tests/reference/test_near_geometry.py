@@ -11,6 +11,7 @@ from outshine.rendering.near_geometry import NearGeometry
 from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
+from outshine.vegetation import Blade
 
 
 class NearbyGeometryTest(unittest.TestCase):
@@ -32,10 +33,10 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None):
+    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None, name="markers"):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
         batch = SimpleNamespace(
-            name="markers", fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
+            name=name, fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
             indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
             placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
         )
@@ -43,7 +44,7 @@ class NearbyGeometryTest(unittest.TestCase):
             self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
             variants={id(batch): variant} if variant else None, magnification=magnification,
-            impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None,
+            impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None, focal=120.,
         )
 
     def _draw(self, scene, x, *, span=1., height=.5):
@@ -97,6 +98,21 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 2 * PART_CORNERS // 3 + 1))
         self.assertEqual(red[30, 15], 255)
         self.assertEqual(red[30, 105], 255)
+
+    def test_walk_towards_last_leaf_block_and_back(self):
+        blade = Blade(petiole=.01, base_fill=.4, bend=0., twist=0.).mesh(5)
+        vertices, faces = blade["vertices"], blade["faces"]
+        count = PART_CORNERS // 12 + 1
+        plants = np.tile(vertices, (count, 1)).astype("f4")
+        plants[:-len(vertices), 0] -= .35
+        plants[-len(vertices):, 0] += .35
+        indices = faces + len(vertices) * np.arange(count, dtype="i4")[:, None, None]
+        scene = self._prepare(plants, indices.reshape(-1, 3), [0.], name="shrub leaves")
+        for height, triangles in ((5., 4), (.5, len(faces)), (5., 4)):
+            counts, red = self._draw(scene, .35, span=.15, height=height)
+            self.assertEqual(counts, (1, triangles))
+            self.assertEqual(red.max(), 255)
+        self.assertEqual(self._draw(scene, 0., height=5.)[0], (1, count * 4))
 
     def test_move_away_from_a_shoot_and_return_without_drawing_two_levels(self):
         detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
