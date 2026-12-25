@@ -15,14 +15,15 @@ uniform mat4 skyFrame[skyTaps];
 uniform ivec3 skyTile[skyTaps];
 uniform vec3 skyCentre;
 uniform vec2 skyFade;
-uniform float skyBias;
+uniform float skyTexelDepth;
 
 #include "sky_irradiance.glsl"
 
-float visibleFraction(ivec3 tile, vec3 uv, float bias) {
+float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
   vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
   vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
-  q = step(uv.z - bias, q);
+  if (softness > 0.) q = smoothstep(-softness, softness, q - (uv.z - bias));
+  else q = step(uv.z - bias, q);
   vec2 f = fract(px);
   return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
 }
@@ -37,7 +38,7 @@ float visibility(vec3 point) {
     bias = shadowBias.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
-  return visibleFraction(tile, uv, bias);
+  return visibleFraction(tile, uv, bias, 0.);
 }
 
 float skyVisibility(vec3 point, vec3 n, float transmission) {
@@ -54,7 +55,9 @@ float skyVisibility(vec3 point, vec3 n, float transmission) {
     vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
     float edge = max(abs(uv.x - .5), abs(uv.y - .5));
     if (edge >= .5 || uv.z <= 0. || uv.z >= 1. || w == 0.) continue;
-    float lit = visibleFraction(skyTile[i], uv, skyBias);
+    // A broad sky sample covers many incident directions. Fade the
+    // contact over one texel instead of switching an entire sector off.
+    float lit = visibleFraction(skyTile[i], uv, .4 * skyTexelDepth, skyTexelDepth);
     blocked += w * (1. - lit) * (1. - smoothstep(.4, .5, edge));
   }
   return 1. - weight * min(.97, blocked / max(total, 1.e-6));
@@ -69,15 +72,35 @@ vec4 capturedLight(vec3 point) {
   for (int i = 0; i < PANEL_COUNT; ++i) {
     vec3 q = lookup[i] * point;
     if (q.z <= max(abs(q.x), abs(q.y))) continue;
-    vec2 uv = clamp((.5 + .5 * q.xy / q.z) * size, vec2(.5), size - .5);
-    vec2 tile = vec2(i % grid.x, i / grid.x);
-    vec4 lamp = textureLod(field, (tile + uv / size) / vec2(grid), 0.);
-    float w = 1. - smoothstep(.003, .015, abs(q.z * lamp.w - 1.));
-    rgb += w * lamp.rgb;
-    sum += w;
-    confidence = max(confidence, w);
+    vec2 uv = clamp((.5 + .5 * q.xy / q.z) * size - .5, vec2(0.), size - 1.);
+    ivec2 tile = ivec2(i % grid.x, i / grid.x) * ivec2(size);
+    // Compare before filtering. The average depth across a silhouette
+    // can agree with a receiver that neither surface actually covers.
+    float amount = 0.;
+    for (int j = 0; j < 4; ++j) {
+      ivec2 offset = ivec2(j & 1, j >> 1);
+      vec2 f = mix(1. - fract(uv), fract(uv), vec2(offset));
+      ivec2 cell = min(ivec2(uv) + offset, ivec2(size) - 1);
+      vec4 lamp = texelFetch(field, tile + cell, 0);
+      float w = f.x * f.y * (1. - smoothstep(.003, .015, abs(q.z * lamp.w - 1.)));
+      rgb += w * lamp.rgb;
+      amount += w;
+    }
+    sum += amount;
+    confidence = max(confidence, amount);
   }
   return vec4(rgb / max(1e-6, sum), confidence);
+}
+
+// Approximate the lower hemisphere at a newly exposed opaque receiver
+// with the coarse outgoing light of the fitted ground on its facing side.
+vec3 groundBounce(vec3 point, vec3 n) {
+  vec2 uv = .5 + (point.xy + n.xy) / groundSpan;
+  if (any(greaterThan(abs(uv - .5), vec2(.5)))) return vec3(0.);
+  float lod = log2(3. * float(textureSize(ground, 0).x) / groundSpan);
+  vec4 light = textureLod(ground, uv, lod);
+  float valid = smoothstep(-.5 * groundSpan, -.25 * groundSpan, light.a);
+  return light.rgb * (.5 * (1. - n.z) * valid);
 }
 
 vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
@@ -141,7 +164,13 @@ void main() {
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
-  if (family < 2 && captured.a < 1.) sky *= skyVisibility(eye + rel, n, surface.a);
+  if (family == 1) {
+    captured.a *= smoothstep(.16, .35, dot(n, -normalize(point)));
+    if (captured.a < 1.) {
+      sky *= skyVisibility(eye + rel, n, surface.a);
+      if (surface.a == 0.) sky += groundBounce(point, n);
+    }
+  }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
   vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);

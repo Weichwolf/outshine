@@ -1707,7 +1707,7 @@ class SkylightMaps:
         prog["skyCentre"].value = self.window_key
         prog["skyFade"].value = self.volume.fade
         width, depth = self.volume.span
-        prog["skyBias"].value = .4 * width / (self.side * depth)
+        prog["skyTexelDepth"].value = width / (self.side * depth)
 
     def bind(self, prog, centre, volume):
         # The coverage fade follows the continuous camera between grid updates.

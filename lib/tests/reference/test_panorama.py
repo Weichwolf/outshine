@@ -57,6 +57,28 @@ class PanoramaTest(unittest.TestCase):
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
 
+    def test_trunk_edge_never_borrows_a_depth_between_bark_and_background(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  colour = capturedLight(vec3(0., 0., gl_FragCoord.x < 1. ? 1. : 2.));
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        panel = ctx.texture((2, 1), 4, np.array([[1., 0., 0., 1.5], [0., 1., 0., .5]], "f4"), dtype="f4")
+        self.addCleanup(panel.release)
+        program["grid"].value = (1, 1)
+        program["lookup"].write(np.eye(3, dtype="f4"))
+        target.use()
+        panel.use(0)
+        screen.render(vertices=3)
+        pixels = target.read(viewport=(0, 0, 2, 1), components=4, dtype="f4")
+        np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0., 0., 0., 0., 0., 1., 0., .5], atol=1e-6)
+
     def test_newly_visible_surfaces_inherit_shelter_inside_the_sky_window(self):
         ctx, target, _ = self._station()
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
