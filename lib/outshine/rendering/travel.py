@@ -143,14 +143,6 @@ class Travel:
             "sun", "directSunRadiance", "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
             p[key].value = program[key].value
-        width, depth = program["localShadowSpan"].value
-        bias = []
-        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
-            tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
-            p[tile].value = program[tile].value
-            p[matrix].write(program[matrix].read())
-            bias.append(.8 * extent / (program[tile].value[2] * depth))
-        p["shadowBias"].value = tuple(bias)
         self.shadow = shadow
         bind_ground()
         self.light = GroundLight(
@@ -164,6 +156,22 @@ class Travel:
         self.station.target.use()
         self.ctx.finish()
         self.capture_s = perf_counter() - start
+
+    def bind_shadows(self, program, sky_maps):
+        """Track the atlas windows after a full geometry draw moves them."""
+        p = self.program
+        width, depth = program["localShadowSpan"].value
+        bias = []
+        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
+            tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
+            p[tile].value = program[tile].value
+            p[matrix].write(program[matrix].read())
+            bias.append(.8 * extent / (program[tile].value[2] * depth))
+        p["shadowBias"].value = tuple(bias)
+        if sky_maps is None:
+            p["skyFade"].value = (-2., -1.)
+        else:
+            sky_maps.bind_travel(p)
 
     def project(self, world, clip, delta, measure):
         ctx = self.ctx

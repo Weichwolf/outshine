@@ -4295,6 +4295,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             sky_maps = None
             # All nonnegative distances are outside this fade interval.
             prog["skylightFade"].value = (-2., -1.)
+        if station is not None:
+            travel.bind_shadows(prog, sky_maps)
         shadow_atlas.use(SHADOW_TEXTURE_UNIT)
         shadow_maps = ()
         if fixed_lights:
@@ -4500,8 +4502,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         travel.capture(
             world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, bind_ground, bed_map,
         )
-        if sky_maps is not None:
-            sky_maps.bind_travel(travel.program)
+        travel.bind_shadows(prog, sky_maps)
         travel.project(world, projection(world)[0], np.zeros(3), nullcontext)
         capturing_backdrop = False
         station = field
