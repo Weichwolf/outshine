@@ -3,12 +3,15 @@
 import unittest
 from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
+from outshine.rendering import glsl
 from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.glsl import projection, shader, upload
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
+    PANEL_FOCAL,
     PANEL_LOOKS,
     SHADERS,
     StationPanorama,
@@ -53,6 +56,58 @@ class PanoramaTest(unittest.TestCase):
         self.addCleanup(target.release)
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
+
+    def test_trunk_edge_never_borrows_a_depth_between_bark_and_background(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  colour = capturedLight(vec3(0., 0., gl_FragCoord.x < 1. ? 1. : 2.));
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        panel = ctx.texture((2, 1), 4, np.array([[1., 0., 0., 1.5], [0., 1., 0., .5]], "f4"), dtype="f4")
+        self.addCleanup(panel.release)
+        program["grid"].value = (1, 1)
+        program["lookup"].write(np.eye(3, dtype="f4"))
+        target.use()
+        panel.use(0)
+        screen.render(vertices=3)
+        pixels = target.read(viewport=(0, 0, 2, 1), components=4, dtype="f4")
+        np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0., 0., 0., 0., 0., 1., 0., .5], atol=1e-6)
+
+    def test_newly_visible_surfaces_inherit_shelter_inside_the_sky_window(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  vec3 point = skyCentre + vec3(gl_FragCoord.x < 1. ? 0. : 20., 0., 0.);
+  colour = vec4(skyVisibility(point, vec3(0., 0., 1.), 0.));
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        centre = np.array([53., -72., 1.7])
+        volume = glsl.SkylightVolume(centre, (32., 64.), (8., 10.))
+        world = SimpleNamespace(look=direction(0, 0))
+        with patch.object(glsl, "SKYLIGHT_TILE", 8):
+            maps = glsl.SkylightMaps(world, volume, 0, False)
+            maps.window_key = tuple(centre)
+            maps.bind_travel(program)
+        depth = ctx.texture((64, 32), 1)
+        self.addCleanup(depth.release)
+        target.use()
+        depth.use(0)
+        for value, expected in ((0, .03), (255, 1.)):
+            depth.write(bytes([value]) * 64 * 32)
+            screen.render(vertices=3)
+            first = target.read(viewport=(0, 0, 2, 1), components=1, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, 1.], atol=1e-6)
 
     def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
         ctx, target, pixels = self._station()
@@ -107,10 +162,10 @@ class PanoramaTest(unittest.TestCase):
         self.addCleanup(trunk.release)
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
-            trip = Travel(station, resources, world, 9., [pavement, trunk], {}, shader)
+            trip = Travel(station, resources, world, 24., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
-            trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+            trip.view = DepthReprojection(trip.distant, resources)
             trip.shadow = ctx.texture((1, 1), 1)
             resources.callback(trip.shadow.release)
             side = trip.ground.width
@@ -159,7 +214,7 @@ class PanoramaTest(unittest.TestCase):
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             for dx in (0., 5., -4., 0.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
@@ -168,6 +223,28 @@ class PanoramaTest(unittest.TestCase):
                 self.assertAlmostEqual(columns.mean(), expected, delta=1.)
                 self.assertGreater(frame[height // 2 + 3:, :, 2].min(), .98)
                 self.assertGreater(frame[:height // 2 - 3, :, 1].min(), .98)
+                self.assertLess(frame[height // 2 + 3:, :, 3].max(), .001)
+                np.testing.assert_allclose(frame[height // 4, :, 3], 1. / 24., atol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_approaching_an_oblique_wall_covers_the_screen_before_hole_filling(self):
+        ctx, target, pixels = self._station()
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            distance = 32. / np.maximum(.0001, rays[:, :, 1] + rays[:, :, 0])
+            target.use()
+            target.clear(1., 1., 1., 1.)
+            target.depth_attachment.write((np.log1p(distance) / np.log(240001.)).astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            view = DepthReprojection(station, resources)
+            view.project(world.look, world.focal, np.array([9., 11., 0.]))
+            samples = np.frombuffer(view.samples.read(), "f2").reshape(*target.size[::-1], 4)
+            self.assertTrue(np.all(samples[5:-5, 46:-46, 3] > 0.))
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_reflection_stays_upright_while_the_shore_moves(self):
@@ -188,7 +265,7 @@ class PanoramaTest(unittest.TestCase):
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             for dx in (-4., 4.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
@@ -196,6 +273,62 @@ class PanoramaTest(unittest.TestCase):
                     reflection = np.nonzero(frame[row, :, 0] > .5)[0]
                     self.assertGreater(len(reflection), 20)
                     self.assertAlmostEqual(reflection.mean(), 95.5, delta=2.)
+
+    def test_an_isolated_blade_over_water_does_not_expand_into_a_solid_patch(self):
+        ctx, target, _ = self._station()
+        width, height = target.size
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            atlas = np.empty((*station.atlas.size[::-1], 4), dtype="f2")
+            atlas[:] = (0., 0., 1., -1. / 75.)
+            atlas[35, 97] = (1., 0., 0., 1. / 24.)
+            atlas[28:42, 116:134] = (0., 1., 0., 1. / 24.)
+            station.atlas.write(atlas)
+            view = DepthReprojection(station, resources)
+            view.project(PANEL_LOOKS[0], 700., np.array([5., 0., 0.]))
+            frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
+            self.assertLess(frame[:, :, 0].max(), .01)
+            # The solid 18 by 14 bank must still dominate its projected
+            # footprint, even where water samples project behind it.
+            area = 18 * 14 * (700. / PANEL_FOCAL) ** 2
+            self.assertGreater(np.count_nonzero(frame[:, :, 1] > .5), .75 * area)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_rounding_a_bank_exposes_water_without_painting_over_the_far_shore(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, 0))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+        water = upload(
+            ctx, program, "water", [(-5., 30., 0.), (5., 30., 0.), (5., 70., 0.), (-5., 70., 0.)],
+            [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+        )
+        self.addCleanup(water.release)
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 24., [water], {}, shader)
+            trip.bed = ctx.texture((1, 1), 4, bytes(4))
+            resources.callback(trip.bed.release)
+            trip.shadow = trip.bed
+            trip.program["waterIor"].value = 1.333
+            trip.program["waterWaveFilter"].value = (.5, 1., .01, 1. / world.focal)
+            trip.program["sun"].value = (0., 0., 1.)
+            trip.program["directSunRadiance"].value = (10., 10., 10.)
+            for distance in (240000., 26.):
+                depth = np.log1p(distance) / np.log(240001.)
+                trip.distant.capture(world, lambda _, z=depth: target.clear(1., 0., 0., 1., depth=z))
+                trip.view = DepthReprojection(trip.distant, resources)
+                world.eye[0] = 3.
+                trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+                if distance > 70.:
+                    self.assertGreater(frame[49, 96, 2], .01)
+                else:
+                    np.testing.assert_allclose(frame[49, 96, :3], [1., 0., 0.], atol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_walk_moves_a_near_post_over_a_distant_wall_and_back(self):
         ctx, target, pixels = self._station()
@@ -216,8 +349,6 @@ class PanoramaTest(unittest.TestCase):
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
             view = DepthReprojection(station, resources)
-            self.assertGreater(view.selection.radius, 1.5)
-            self.assertLessEqual(view.selection.radius, 2.01)
             frames = []
             for dx in (0., .6, -.6, 0.):
                 samples, upload = view.project(world.look, world.focal, np.array([dx, 0., 0.]))

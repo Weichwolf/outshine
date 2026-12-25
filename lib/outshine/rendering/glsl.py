@@ -108,7 +108,6 @@ from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering import portal_irradiance
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.compute import compute_program
-from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.display import (
     DAYLIGHT_BANDS,
     DISPLAY_EXPOSURE_EV,
@@ -179,7 +178,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel, tall_occluder
+from outshine.rendering.travel import Travel
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -239,6 +238,7 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
+from outshine.vegetation.open_ground import small_shoot
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
@@ -353,15 +353,16 @@ def shader(path, *, material_block=None, directives=()):
             f"const int skySamples = {columns * rows};\n"
             f"const int skyWindowSize = {SKYLIGHT_TILE};\n" + src
         )
-    if path.name == "reference.frag":
-        version = "#version 410 core\n"
-        waves = (
+    if path.name == "water_waves.glsl":
+        return (
             f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
             f"#define GRAVITY_WAVE_START {GRAVITY_WAVE_START}\n"
-        )
+        ) + src
+    if path.name == "reference.frag":
+        version = "#version 410 core\n"
         surface_maps = "\n".join(atlas_defines()) + "\n"
         src = src.replace(
-            version, version + waves + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
+            version, version + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
 
     if directives:
@@ -1616,6 +1617,14 @@ def sky_transmission(batch):
     return float(np.clip(diffuse * np.dot(colour, V_LUMA), 0, 1))
 
 
+def _skylight_directions(count):
+    strata = np.arange(count) + 0.5
+    vertical = strata / count
+    azimuth = strata * np.pi * (3 - np.sqrt(5))
+    radius = np.sqrt(1 - vertical**2)
+    return np.column_stack((radius * np.cos(azimuth), radius * np.sin(azimuth), vertical))
+
+
 class SkylightMaps:
     """Sample moving windows of a fixed set of orthographic depth maps."""
 
@@ -1625,14 +1634,7 @@ class SkylightMaps:
         self.window_key = None
         self.origin_y = origin_y
         self.columns = columns
-        count = np.prod(SKYLIGHT_ATLAS_TILES)
-        strata = np.arange(count) + 0.5
-        vertical = strata / count
-        azimuth = strata * np.pi * (3 - np.sqrt(5))
-        radius = np.sqrt(1 - vertical**2)
-        self.directions = np.column_stack(
-            (radius * np.cos(azimuth), radius * np.sin(azimuth), vertical)
-        )
+        self.directions = _skylight_directions(np.prod(SKYLIGHT_ATLAS_TILES))
         self.projections = np.array([
             shadow_projection(
                 world,
@@ -1690,7 +1692,21 @@ class SkylightMaps:
             tiles[:, 2] = SKYLIGHT_TILE
             matrices[:, :2, :3] = axes * (2 / SKYLIGHT_TILE)
             matrices[:, :2, 3] = sample * (2 / SKYLIGHT_TILE)
+        # Both shading paths use the spare row for the incident direction.
+        matrices[:, 3, :3] = self.directions
         return matrices, tiles
+
+    def bind_travel(self, prog):
+        """Pick the closest resident shadow view per equal-area hemisphere sample."""
+        directions = _skylight_directions(prog["skyFrame"].array_length)
+        ids = np.argmax(directions @ self.directions.T, axis=1)
+        matrices, tiles = self.windows(np.asarray(self.window_key))
+        prog["skyFrame"].write(np.ascontiguousarray(matrices[ids].transpose(0, 2, 1), dtype="f4"))
+        prog["skyTile"].write(tiles[ids])
+        prog["skyCentre"].value = self.window_key
+        prog["skyFade"].value = self.volume.fade
+        width, depth = self.volume.span
+        prog["skyTexelDepth"].value = width / (self.side * depth)
 
     def bind(self, prog, centre, volume):
         # The coverage fade follows the continuous camera between grid updates.
@@ -1702,8 +1718,6 @@ class SkylightMaps:
         self.window_key = key
         matrices, tiles = self.windows(centre)
         prog["skylightShadowTile"].write(tiles.tobytes())
-        # Store the incident direction in the spare row of each transform.
-        matrices[:, 3, :3] = self.directions
         prog["skylightFrame"].write(matrices.transpose(0, 2, 1).astype("f4").tobytes())
 
 
@@ -2069,7 +2083,6 @@ class SurfaceMaterials:
     def _prepare(self, batch):
         values, bindings = _surface_parameters(self.texture, *self.inputs, batch)
         if self.block is not None:
-            values["tallOccluder"] = tall_occluder(batch.name)
             return self.block.upload(values), tuple(bindings.items())
         packed = {}
         for name, value in values.items():
@@ -3621,6 +3634,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             view_parts[id(draws[-1])] = v, f
     finish_stage("surface_upload")
     herb_proxies = {}
+    travel_variants = {}
     for name, vertices, faces, placements in world.understory_batches():
         batch = upload(ctx, prog, name, vertices, faces, placements, world_detail=True)
         draws.append(batch)
@@ -3630,6 +3644,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
                 view_parts[id(batch)] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
+            if capturing and (small := small_shoot(name, vertices, faces)):
+                # Preserve resolvable detail even on the largest shoot in a batch.
+                extent = small.detail_m * np.max(np.abs(batch.placements[:, 4]))
+                travel_variants[id(batch)] = small.vertices, small.faces, world.focal * extent
             if reduced is not faces:
                 indices = ctx.buffer(reduced)
                 resources.callback(indices.release)
@@ -4086,13 +4104,17 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prepare_turn = rotating
     rear_probe = None
     station = None
-    walk = None
     travel = None
     capturing_backdrop = False
     if capturing:
         field = StationPanorama(ctx, target, resources)
-        local = (herb_proxies.get(id(batch), batch) for batch in colour_draws)
-        travel = Travel(field, resources, world, NEAR_SHADOW_WIDTH * .5, local, view_parts, shader)
+        local = (
+            batch if id(batch) in travel_variants or batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
+            for batch in colour_draws
+        )
+        travel = Travel(
+            field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader, variants=travel_variants,
+        )
     view_parts.clear()
 
     def draw_frame(look, *, offset_east_north_m=None):
@@ -4121,18 +4143,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         world.look = look
         delta = world.eye - origin_eye if station is not None else None
         distance = np.linalg.norm(delta) if station is not None else None
-        if station is not None and distance <= max(walk.selection.radius, travel.radius):
-            samples = tile_bytes = calls = triangles = 0
-            if distance > walk.selection.radius:
+        if station is not None and distance <= travel.radius:
+            if world.eye is origin_eye:
+                representation = "panorama"
+                samples = tile_bytes = calls = triangles = 0
+                with measure(representation):
+                    station.project(look, world.focal)
+            else:
                 representation = "travel"
                 samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
-            else:
-                representation = "panorama" if world.eye is origin_eye else "reprojection"
-                with measure(representation):
-                    if world.eye is origin_eye:
-                        station.project(look, world.focal)
-                    else:
-                        samples, tile_bytes = walk.project(look, world.focal, delta)
             with measure("display"):
                 display = resolve()
             return display, {
@@ -4145,8 +4164,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "representation": representation,
                 "panorama_bytes": station.bytes,
                 "panorama_capture_s": station.capture_s,
-                "reprojection_bytes": walk.bytes,
-                "reprojection_radius_m": walk.selection.radius,
                 "reprojection_samples": samples,
                 "reprojection_tile_bytes": tile_bytes,
                 "travel_bytes": travel.bytes,
@@ -4284,14 +4301,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 prog["diffuseProbe"].value = 0 if primary else (1 if wide_probe else 2)
             clear = capturing_backdrop and primary
             if clear:
-                prog["apertureSquared"].value = travel.cutout_squared
+                prog["apertureSquared"].value = travel.aperture**2
             glazing = materials.draw_view(
                 ctx, colour_draws if primary else light_draws, matrix,
                 prepass=prepass if primary and not clear and volume is not None else None, probe=not primary,
                 measure=measure if primary else nullcontext,
             )
             if clear:
-                prog["apertureSquared"].value = 0., 0.
+                prog["apertureSquared"].value = 0.
             return glazing
 
         surroundings = rear = ()
@@ -4421,10 +4438,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     finish_stage("atlas_and_pass_setup")
     if capturing:
         field.capture(world, draw_frame)
-        walk = DepthReprojection(field, resources, getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M))
-        walk.project(world.look, world.focal, np.zeros(3))
         capturing_backdrop = True
-        travel.capture(world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil)
+        travel.capture(
+            world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil, bed_map,
+        )
+        if sky_maps is not None:
+            sky_maps.bind_travel(travel.program)
         travel.project(world, projection(world)[0], np.zeros(3), nullcontext)
         capturing_backdrop = False
         station = field

@@ -9,9 +9,24 @@ uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
-uniform float reach, solidReach, groundSpan;
+uniform float reach, groundSpan, bladeMagnification;
+const int skyTaps = 8;
+uniform mat4 skyFrame[skyTaps];
+uniform ivec3 skyTile[skyTaps];
+uniform vec3 skyCentre;
+uniform vec2 skyFade;
+uniform float skyTexelDepth;
 
 #include "sky_irradiance.glsl"
+
+float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
+  vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
+  vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
+  if (softness > 0.) q = smoothstep(-softness, softness, q - (uv.z - bias));
+  else q = step(uv.z - bias, q);
+  vec2 f = fract(px);
+  return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
+}
 
 float visibility(vec3 point) {
   vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
@@ -23,11 +38,29 @@ float visibility(vec3 point) {
     bias = shadowBias.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
-  vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
-  vec4 q = textureGather(shadowDepth, (floor(px) + 1.) / vec2(textureSize(shadowDepth, 0)), 0);
-  q = step(uv.z - bias, q);
-  vec2 f = fract(px);
-  return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
+  return visibleFraction(tile, uv, bias, 0.);
+}
+
+float skyVisibility(vec3 point, vec3 n, float transmission) {
+  if (skyFade.y <= 0.) return 1.;
+  float weight = 1. - smoothstep(skyFade.x, skyFade.y, length(point - skyCentre));
+  if (weight <= 0.) return 1.;
+  float blocked = 0., total = 0.;
+  for (int i = 0; i < skyTaps; ++i) {
+    mat4 frame = skyFrame[i];
+    float side = dot(n.xy, vec2(frame[0].w, frame[1].w));
+    float top = abs(n.z) * frame[2].w;
+    float w = mix(max(top + side, 0.), max(top - side, 0.), transmission);
+    total += w;
+    vec3 uv = (frame * vec4(point, 1.)).xyz * .5 + .5;
+    float edge = max(abs(uv.x - .5), abs(uv.y - .5));
+    if (edge >= .5 || uv.z <= 0. || uv.z >= 1. || w == 0.) continue;
+    // A broad sky sample covers many incident directions. Fade the
+    // contact over one texel instead of switching an entire sector off.
+    float lit = visibleFraction(skyTile[i], uv, .4 * skyTexelDepth, skyTexelDepth);
+    blocked += w * (1. - lit) * (1. - smoothstep(.4, .5, edge));
+  }
+  return 1. - weight * min(.97, blocked / max(total, 1.e-6));
 }
 
 // Keep material detail from the capture only where its depth agrees with
@@ -39,15 +72,35 @@ vec4 capturedLight(vec3 point) {
   for (int i = 0; i < PANEL_COUNT; ++i) {
     vec3 q = lookup[i] * point;
     if (q.z <= max(abs(q.x), abs(q.y))) continue;
-    vec2 uv = clamp((.5 + .5 * q.xy / q.z) * size, vec2(.5), size - .5);
-    vec2 tile = vec2(i % grid.x, i / grid.x);
-    vec4 lamp = textureLod(field, (tile + uv / size) / vec2(grid), 0.);
-    float w = 1. - smoothstep(.003, .015, abs(q.z * lamp.w - 1.));
-    rgb += w * lamp.rgb;
-    sum += w;
-    confidence = max(confidence, w);
+    vec2 uv = clamp((.5 + .5 * q.xy / q.z) * size - .5, vec2(0.), size - 1.);
+    ivec2 tile = ivec2(i % grid.x, i / grid.x) * ivec2(size);
+    // Compare before filtering. The average depth across a silhouette
+    // can agree with a receiver that neither surface actually covers.
+    float amount = 0.;
+    for (int j = 0; j < 4; ++j) {
+      ivec2 offset = ivec2(j & 1, j >> 1);
+      vec2 f = mix(1. - fract(uv), fract(uv), vec2(offset));
+      ivec2 cell = min(ivec2(uv) + offset, ivec2(size) - 1);
+      vec4 lamp = texelFetch(field, tile + cell, 0);
+      float w = f.x * f.y * (1. - smoothstep(.003, .015, abs(q.z * lamp.w - 1.)));
+      rgb += w * lamp.rgb;
+      amount += w;
+    }
+    sum += amount;
+    confidence = max(confidence, amount);
   }
   return vec4(rgb / max(1e-6, sum), confidence);
+}
+
+// Approximate the lower hemisphere at a newly exposed opaque receiver
+// with the coarse outgoing light of the fitted ground on its facing side.
+vec3 groundBounce(vec3 point, vec3 n) {
+  vec2 uv = .5 + (point.xy + n.xy) / groundSpan;
+  if (any(greaterThan(abs(uv - .5), vec2(.5)))) return vec3(0.);
+  float lod = log2(3. * float(textureSize(ground, 0).x) / groundSpan);
+  vec4 light = textureLod(ground, uv, lod);
+  float valid = smoothstep(-.5 * groundSpan, -.25 * groundSpan, light.a);
+  return light.rgb * (.5 * (1. - n.z) * valid);
 }
 
 vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
@@ -64,9 +117,12 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
   return vec4(light.rgb, 1. - smoothstep(.015, .04, dz));
 }
 
+#include "travel_water.glsl"
+
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
-  colour = texelFetch(backdrop, pixel, 0);
+  vec4 farSample = texelFetch(backdrop, pixel, 0);
+  colour = vec4(farSample.rgb, 1.);
   float z = texelFetch(surfaceDepth, pixel, 0).x;
   if (z >= 1.) return;
   float range = clipRange.x * clipRange.y / (clipRange.y - z * (clipRange.y - clipRange.x));
@@ -75,21 +131,53 @@ void main() {
   vec3 point = rel + travel;
   vec4 face = texelFetch(shade, pixel, 0);
   int family = int(round(255. * face.a));
-  if (family == 0) return;
-  float extent = family == 2 ? solidReach : reach;
-  float distance = family == 2 ? length(point) : min(length(rel), length(point));
-  if (distance >= extent) return;
+  float distance = length(point);
+  float occlusion = range * farSample.a;
+  if (family == 0) {
+    colour.rgb = waterLight(colour.rgb, pixel, rel, distance, occlusion);
+    // At small baselines keep the original reflection on matching
+    // water. Hand over to the live mirror as its viewing angle changes.
+    float baseline = length(travel) / max(.001, -rel.z);
+    if (baseline < 2.) {
+      vec4 source = capturedLight(point);
+      colour.rgb = mix(colour.rgb, source.rgb, source.a * (1. - smoothstep(.5, 2., baseline)));
+    }
+    return;
+  }
+  // Keep the continuous route through the overlap. Ordinary soil must
+  // yield to the captured grass and shrubs at the edge of live cover.
+  float extent = family == 3 ? 1.5 * reach : reach;
+  float fade = smoothstep(.9 * extent, extent, distance);
+  if (family == 4) {
+    // Match the magnification sphere used to select grass cells. Leave
+    // nearer captured occluders in front of this extra band of geometry.
+    float magnified = smoothstep(bladeMagnification, bladeMagnification + .25, distance / length(rel));
+    fade = min(fade, 1. - magnified * (1. - smoothstep(1.2, 1.4, occlusion)));
+    family = 1;
+  }
+  // A near bank or road can become visible over a gap in the capture.
+  // Ignore extrapolated colour until its depth agrees again.
+  if (family >= 2)
+    fade *= max(smoothstep(.75, 1., occlusion), smoothstep(.5, .65, distance / waterReach));
+  if (fade >= 1.) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
   vec4 captured = capturedLight(point);
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
+  if (family == 1) {
+    captured.a *= smoothstep(.16, .35, dot(n, -normalize(point)));
+    if (captured.a < 1.) {
+      sky *= skyVisibility(eye + rel, n, surface.a);
+      if (surface.a == 0.) sky += groundBounce(point, n);
+    }
+  }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
   vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
-  if (family == 3) {
+  if (family >= 2) {
     vec4 detail = groundLight(point, ray, range, n);
     radiance = mix(radiance, detail.rgb, detail.a);
   }
-  colour = vec4(mix(radiance, colour.rgb, smoothstep(.9 * extent, extent, distance)), 1.);
+  colour.rgb = mix(radiance, colour.rgb, fade);
 }

@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 from outshine.geometry.geodesy import ecef
+from outshine.vegetation.open_ground import small_shoot
 from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
 from outshine.vegetation.plants.oxalis._leaflet import leaflet
@@ -9,6 +10,25 @@ from outshine.vegetation.woodland_herbs import woodland_herb_mixture
 
 
 class WoodlandHerbTest(unittest.TestCase):
+    def test_distant_herbs_keep_each_blades_oriented_area(self):
+        def area(points, indices, fan):
+            a, b, c = points[indices].transpose(1, 0, 2)
+            return np.cross(b - a, c - a).reshape(-1, fan, 3).sum(axis=1)
+
+        for species in (odoratum, acetosella):
+            for name, (points, faces) in species.geometry().items():
+                with self.subTest(material=name):
+                    small = small_shoot(name, points, faces)
+                    self.assertIsNone(small_shoot(name, points, faces.copy()))
+                    self.assertLessEqual(len(small.faces), len(faces) // 4)
+                    self.assertEqual(small.faces.dtype, np.int32)
+                    self.assertTrue(np.isfinite(small.vertices[small.faces]).all())
+                    if name == species.LEAF:
+                        detailed = area(points, faces, 8)
+                        folded = area(small.vertices, small.faces, 2)
+                        error = np.linalg.norm(detailed - folded, axis=1)
+                        self.assertTrue(np.all(error < 3e-6 * np.linalg.norm(detailed, axis=1)))
+
     def test_named_herbs_keep_whorls_and_basal_leaflets(self):
         leaves = odoratum.geometry()[odoratum.LEAF][0].reshape(-1, len(odoratum.LEAF_POINTS), 3)
         origins, whorls = np.unique(leaves[:, 0], axis=0, return_counts=True)

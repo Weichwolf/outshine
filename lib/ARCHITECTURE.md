@@ -342,23 +342,25 @@ sizes use geometry. Use `panorama=False` for direct comparisons. The
 panorama belongs to this session and must expire with its lighting and
 geometry. [Image-based rendering](../doc/references/geometry/image-based-distance.md)
 
-For short steps, `DepthTiles` reads one reciprocal depth bound per tile at
-capture. Cull overlapping panels and offscreen ray bundles, then stream the
-visible tile list. `DepthReprojection` projects the corresponding samples
-from their original world positions, tests visibility, accumulates weighted
-colour and filters gaps along the epipolar line. Reuse stops when a sample
-could move closer than half its original range. This bounds magnification.
-It cannot recover hidden surfaces or reshade reflections at a new eye.
+For any translation, `Travel` draws nearby surfaces with live depth and
+normals. `NearGeometry` selects resident index and placement ranges by
+frustum and distance. A shoot can switch templates when its detail falls
+below a pixel. Both templates share the original roots. An approaching
+eye also requests grass cells where a magnified capture loses fine cover.
+That distance ratio defines a sphere ahead of the eye.
 
-On longer walks, `Travel` draws nearby surfaces with live depth and normals.
-`NearGeometry` selects resident index and placement ranges by frustum and
-distance. A plan view of the same materials carries ground light and height.
-Other surfaces reuse depth-matched radiance and fall back to sky and shadow
-lighting where the camera exposes new points. A second capture looks
-through the near geometry to cover disocclusions. Small patches share a
-parallax estimate while sampling the full colour field. Water keeps its
-physical depth and uses the reflected direction at grazing angles. Beyond
-the overlap, the geometry renderer takes over. The physical ground and
+A plan view carries ground light and height. Other surfaces reuse radiance
+only from texels whose depth agrees with the receiver. Newly exposed points
+sample direct shadows, sky visibility and diffuse ground return.
+
+A second capture sees past the foreground. `DepthTiles` reads one reciprocal
+depth bound per tile at capture. Cull overlapping panels and offscreen ray
+bundles, then stream the visible tile list. `DepthReprojection` projects
+each patch with a local inverse-depth plane, accumulates weighted colour
+and filters gaps along the epipolar line. Its depth
+controls where the live shoreline, water and routes meet the background.
+Water uses the same wave and Fresnel functions as the full geometry pass.
+Beyond the overlap, the geometry renderer takes over. Physical ground and
 route queries always use the fitted surfaces.
 
 Resident frames resolve a 1920 × 1080 linear image to 1280 × 720. Each

@@ -34,8 +34,10 @@ from outshine.vegetation.grass_season import sward_response
 from outshine.vegetation.meadow import coarse_tuft, meadow_tuft, short_tuft
 from outshine.vegetation.observed_low import forb_clump
 from outshine.vegetation.plant_sites import earth_patterns
+from outshine.vegetation.shoot_proxy import grass_strips
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
+    small_herb,
     woodland_herb_mixture,
     woodland_herb_template,
 )
@@ -355,6 +357,14 @@ def basal_tuft():
         lean_rad=(0.18, 0.63), bend_rad=(-1.35, -0.55),
     )
     return blades["vertices"], blades["faces"]
+
+
+def small_shoot(name, vertices, faces):
+    """Only substitute a template when the original geometry is still intact."""
+    points, triangles = basal_tuft()
+    if vertices is points and faces is triangles:
+        return grass_strips(points)
+    return small_herb(name, vertices, faces)
 
 
 @cache

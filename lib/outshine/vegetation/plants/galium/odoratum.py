@@ -27,6 +27,7 @@ OUTLINE = np.array([
 ])
 LEAF_POINTS = np.vstack((OUTLINE, (0.0, 0.52, 0.049)))
 LEAF_FACES = np.column_stack((np.full(8, 8), np.arange(8), np.roll(np.arange(8), -1)))
+LEAF_FOLD = {"root": 0, "tip": 4, "length": 1., "shoulder": .50, "bend": .5}
 PROBE_OUTLINE = (0, 2, 3, 4, 5, 6)
 
 

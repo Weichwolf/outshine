@@ -87,7 +87,7 @@ uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform int glazingPass;
 #ifdef OUTSHINE_TRAVEL
-uniform vec2 apertureSquared;
+uniform float apertureSquared;
 uniform bool groundChart;
 #endif
 #ifdef OUTSHINE_DIFFUSE_PROBES
@@ -111,9 +111,6 @@ uniform bool submergedView;
 uniform vec3 waterExtinction, waterDownwelling, waterScatter, waterHorizon, waterZenith;
 uniform vec2 waterSurfaceSlope;
 uniform float waterEyeDepth;
-uniform vec4 waterWaves[WATER_WAVE_COUNT];
-uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
-uniform vec3 waterWhitecaps;    // Mean coverage, crest threshold, transition width.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform vec2 beddingAngular, beddingAmplitude;
@@ -470,56 +467,11 @@ vec3 underwaterSegment(vec3 light, float distance, float startDepth, float hitDe
   return light * end + waterScatter * tau * mean;
 }
 
-float dielectricFresnel(float cosine, float iorRatio) {
-  float nv = clamp(cosine, 0., 1.);
-  float ct2 = 1. - (1. - nv * nv) / (iorRatio * iorRatio);
-  if (ct2 <= 0.) return 1.;
-  float nt = sqrt(ct2);
-  float s = (nv - iorRatio * nt) / (nv + iorRatio * nt);
-  float p = (iorRatio * nv - nt) / (iorRatio * nv + nt);
-  return .5 * (s * s + p * p);
-}
+#include "water_waves.glsl"
 
 // Incoherent internal reflections between two air/glass interfaces.
 float paneReflectance(float interfaceFresnel) {
   return 2. * interfaceFresnel / (1. + interfaceFresnel);
-}
-
-vec3 waveNormal(vec3 base, vec3 view, float amplitude, vec2 swell, out float unresolved, out float foam) {
-  float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
-  vec3 normalOverIncidence = base / incidence;
-  float pixelWidth = length(point-eye) * waterWaveFilter.w;
-  vec2 gradient = vec2(0.);
-  float variance = 0.;
-  float lostVariance = 0.;
-  float crest = 0., crestVariance = 0., crestResolved = 0.;
-  bool whitecaps = !submergedView && waterWhitecaps.x > 0.;
-  for (int i=0; i<waterWaves.length(); ++i) {
-    vec4 wave = waterWaves[i];
-    // Project the phase gradient onto the viewing plane along the water contact.
-    vec3 projected = vec3(wave.xy, 0.) - normalOverIncidence * dot(wave.xy, view.xy);
-    float pixelPhase = length(projected) * pixelWidth;
-    float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, pixelPhase);
-    float phase = dot(wave.xy, point.xy) + wave.z;
-    gradient += wave.xy * (wave.w * weight * cos(phase));
-    float slopeVariance = dot(wave.xy, wave.xy) * wave.w * wave.w;
-    variance += slopeVariance;
-    lostVariance += (1. - weight * weight) * slopeVariance;
-    if (whitecaps && i >= GRAVITY_WAVE_START) {
-      crest += sqrt(slopeVariance) * weight * sin(phase);
-      crestVariance += slopeVariance;
-      crestResolved += slopeVariance * weight * weight;
-    }
-  }
-  unresolved = variance > 0. ? amplitude * amplitude * lostVariance / variance : 0.;
-  foam = 0.;
-  if (crestVariance > 0.) {
-    float resolved = crestResolved / crestVariance;
-    float threshold = waterWhitecaps.y, width = waterWhitecaps.z;
-    float bright = smoothstep(threshold-width, threshold+width, crest * amplitude);
-    foam = mix(waterWhitecaps.x, bright, resolved) * amplitude * amplitude;
-  }
-  return normalize(base - sign(base.z) * vec3(amplitude * gradient + swell, 0.));
 }
 
 vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
@@ -630,6 +582,11 @@ void main(){
     return;
   }
   vec3 view=normalize(-eyeOffset);
+#ifdef OUTSHINE_TRAVEL
+  // The plan-view rays are parallel. Using an eye at the chart centre can
+  // flip whole hillside triangles as soon as the terrain rises above it.
+  if (groundChart) view=vec3(0.,0.,1.);
+#endif
   vec3 dx=dFdx(eyeOffset),dy=dFdy(eyeOffset);
   vec3 n=normalize(cross(dx,dy));
   if(dot(n,view)<0.) n=-n;
@@ -672,7 +629,7 @@ void main(){
     vec2 surfUv = (point.xy - coastalSurfTransform.xy) * coastalSurfTransform.zw;
     vec3 surf = sampleSurfaceMap(SURFACE_MAP_COASTAL_SURF, surfUv, coastalSurfTransform, dx.xy, dy.xy).rgb;
     coastalFoam = surf.r;
-    n = waveNormal(n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
+    n = waveNormal(point, n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
   }
   float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
   float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
@@ -1014,8 +971,7 @@ void main(){
 #endif
 #ifdef OUTSHINE_TRAVEL
   // Keep the entire quad live through the last material derivative.
-  float cutout = tallOccluder ? apertureSquared.y : apertureSquared.x;
-  if (!waterSurface && dot(eyeOffset, eyeOffset) < cutout) discard;
+  if (dot(eyeOffset, eyeOffset) < apertureSquared) discard;
 #endif
   float visibility = celestialVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
@@ -1184,7 +1140,7 @@ void main(){
   colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001, throughput), 1.);
 #ifdef OUTSHINE_TRAVEL
   if (groundChart) colour.a = eyeOffset.z;
-  else if (waterSurface && apertureSquared.x > 0.) colour.a = -1.;
+  else if (waterSurface && apertureSquared > 0.) colour.a = -1.;
 #endif
   outgoing = vec4(0.);
   if (!waterSurface) {

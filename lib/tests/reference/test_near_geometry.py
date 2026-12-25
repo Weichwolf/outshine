@@ -30,7 +30,7 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets):
+    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
         batch = SimpleNamespace(
             name="markers", fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
@@ -40,13 +40,15 @@ class NearbyGeometryTest(unittest.TestCase):
         return NearGeometry(
             self.ctx, self.stack, self.program, [batch], {id(batch): (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
+            variants={id(batch): variant} if variant else None, magnification=magnification,
         )
 
-    def _draw(self, scene, x):
+    def _draw(self, scene, x, *, span=1.):
         self.frame.use()
         self.frame.clear()
         clip = np.eye(4, dtype="f4")
-        clip[0, 3] = -x
+        clip[0, 0] = 1. / span
+        clip[0, 3] = -x / span
         eye = np.array([x, 0., .5])
         self.program["viewProjection"].write(clip.T.copy())
         self.program["eye"].value = tuple(eye)
@@ -63,6 +65,18 @@ class NearbyGeometryTest(unittest.TestCase):
             self.assertEqual(red[30, 60], 255)
         self.assertLess(scene.bytes, 4 * 20)
 
+    def test_approaching_fine_cover_revisits_only_magnified_cells(self):
+        scene = self._prepare(
+            self.base, np.array([[0, 1, 2]], "i4"), [-7., -5., 0., 5., 7.], magnification=1.5,
+        )
+        # From x=2 the patch at x=5 grows by 5/3, the one at x=7 by 7/5.
+        # Both and their opposite-side counterparts fit in the frame.
+        for eye, visible in ((0, [0]), (2, [0, 5]), (-2, [-5, 0]), (0, [0])):
+            (_, count), red = self._draw(scene, eye, span=10.)
+            self.assertEqual(count, len(visible))
+            for x in visible:
+                self.assertEqual(red[22, 60 + (x - eye) * 6], 255)
+
     def test_return_to_last_partial_index_block_of_a_template(self):
         points = np.concatenate((self.base, self.base + np.float32([6., 0., 0.])))
         faces = np.array([[3, 4, 5]] * (PART_CORNERS // 3) + [[0, 1, 2]], "i4")
@@ -71,3 +85,24 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 1 + PART_CORNERS // 3))
         self.assertEqual(red[30, 60], 255)
         self.assertEqual(scene.bytes, 0)
+
+    def test_only_one_of_two_placements_needs_the_last_block(self):
+        points = np.concatenate((self.base, self.base + np.float32([3., 0., 0.])))
+        faces = np.array([[0, 1, 2]] * (PART_CORNERS // 3) + [[3, 4, 5]], "i4")
+        scene = self._prepare(points, faces, [1.5, -1.5])
+        counts, red = self._draw(scene, 0., span=2.)
+        self.assertEqual(counts, (2, 2 * PART_CORNERS // 3 + 1))
+        self.assertEqual(red[30, 15], 255)
+        self.assertEqual(red[30, 105], 255)
+
+    def test_move_away_from_a_shoot_and_return_without_drawing_both_templates(self):
+        detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
+        scene = self._prepare(self.base, detailed, [0., 1.5], variant=(self.base, detailed[:1], .7))
+        for x in (0., .75, 1.5, 0.):
+            counts, red = self._draw(scene, x)
+            self.assertEqual(counts, (1, 2))
+            self.assertEqual(red.max(), 255)
+            if x == .75:
+                # Both small placements are visible and share one instanced draw.
+                self.assertEqual(red[30, 15], 255)
+                self.assertEqual(red[30, 105], 255)
