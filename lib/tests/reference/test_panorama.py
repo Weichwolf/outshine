@@ -200,21 +200,24 @@ void main() {
             np.testing.assert_array_equal(frames[0], frames[-1])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
-    def test_passing_a_tree_reveals_sky_beside_a_narrow_tower(self):
+    def _pass_tree(self, *, wall):
         ctx, target, pixels = self._station()
         world = SimpleNamespace(focal=700, look=direction(0, 0))
 
         def draw(look):
             rays = pixels @ ray_basis(look, world.focal)
             forward = rays[:, :, 1]
-            x = rays[:, :, 0] / np.maximum(.001, forward)
-            trunk = (forward > 0) & (abs(x) < .24)
-            tower = (forward > 0) & (abs(x - .32) < .04)
+            x = rays[:, :, 0]
+            trunk = abs(x) < .24 * forward
+            if wall:
+                building = (forward > 0) & (rays[:, :, 2] < .6 * forward)
+            else:
+                building = abs(x - .32 * forward) < .04 * forward
             depth = np.where(trunk, 40., 240.) / np.maximum(.001, forward)
             target.use()
-            depth = np.where(trunk | tower, depth, 240000.)
+            depth = np.where(trunk | building, depth, 240000.)
             target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
-            colour = np.dstack((tower, trunk, ~(trunk | tower), np.ones_like(trunk)))
+            colour = np.dstack((building & ~trunk, trunk, ~(trunk | building), np.ones_like(trunk)))
             target.color_attachments[0].write(colour.astype("f4"))
 
         with ExitStack() as resources:
@@ -225,12 +228,20 @@ void main() {
             view = DepthReprojection(station, resources, shader, sky=sky)
             view.project(world.look, world.focal, np.array([18., 0., 0.]))
             frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
-            # The post has moved left of the centre while the tower is still on the right.
             self.assertGreater(frame[85, 58, 1], .75)
             self.assertGreater(frame[85, 121, 0], .75)
-            self.assertGreater(frame[85, 88:107, 2].min(), .95)
-            self.assertLess(frame[85, 88:107, 3].max(), .0001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
+            return frame[85, 88:107]
+
+    def test_passing_a_tree_reveals_sky_beside_a_narrow_tower(self):
+        gap = self._pass_tree(wall=False)
+        self.assertGreater(gap[:, 2].min(), .95)
+        self.assertLess(gap[:, 3].max(), .0001)
+
+    def test_passing_a_tree_in_front_of_a_wall_does_not_expose_sky(self):
+        gap = self._pass_tree(wall=True)
+        self.assertGreater(gap[:, 0].min(), .9)
+        self.assertLess(gap[:, 2].max(), .05)
 
     def test_walk_shifts_the_distant_bank_independently_of_the_sky(self):
         ctx, target, pixels = self._station()
