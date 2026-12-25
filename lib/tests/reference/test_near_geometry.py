@@ -73,17 +73,20 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None, name="markers", material=None):
+    def _prepare(
+        self, points, faces, offsets, *, variant=None, magnification=None, name="markers", material=None, window=None,
+    ):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
+        box = np.stack((points.min(axis=0), points.max(axis=0)), axis=1) if offsets == [0.] else None
         batch = SimpleNamespace(
-            name=name, fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
+            name=name, fixed_box=box, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
             indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
             placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
         )
         return NearGeometry(
             self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
             material or (lambda _: NearMaterial((1., 0., 0., 0.), 0)), np.zeros(3), 2., 2.,
-            variants={id(batch): variant} if variant else None, magnification=magnification,
+            variants={id(batch): variant} if variant else None, magnification=magnification, window=window,
             impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None, focal=120.,
         )
 
@@ -168,6 +171,15 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 1 + PART_CORNERS // 3))
         self.assertEqual(red[30, 60], 255)
         self.assertEqual(scene.bytes, 0)
+
+    def test_skip_empty_terrain_ring_but_keep_a_crossing_with_all_vertices_outside(self):
+        points = np.concatenate((self.base - [8., 0., 0.], self.base + [8., 0., 0.], [[0., 9., 0.]])).astype("f4")
+        faces = np.array([[0, 1, 2], [3, 4, 5]] * (PART_CORNERS // 6) + [[0, 4, 6]], "i4")
+        window = np.array([[-4., -4.], [4., 4.]])
+        scene = self._prepare(points, faces, [0.], window=window)
+        counts, red = self._draw(scene, 0.)
+        self.assertEqual(counts, (1, 1))
+        self.assertEqual(red[30, 60], 255)
 
     def test_only_one_of_two_placements_needs_the_last_block(self):
         points = np.concatenate((self.base, self.base + np.float32([3., 0., 0.])))

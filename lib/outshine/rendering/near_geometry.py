@@ -10,7 +10,7 @@ import numpy as np
 from outshine.vegetation.blade_surface import blade_outline_faces
 
 from .shoot_impostors import ShootImage
-from .view_instances import PART_CORNERS, part_bounds
+from .view_instances import PART_CORNERS, part_bounds, parts_in_window
 
 
 def blade_material(name):
@@ -139,7 +139,7 @@ def _draw_boundaries(ranges):
     return np.fromiter((separate(a, b) for a, b in pairwise(ranges)), dtype=bool)
 
 
-def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS):
+def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS, window=None):
     """Emit boxes and intervals, using the original vertex and triangle streams."""
     if batch.fixed_box is not None:
         low, high = batch.fixed_box.T
@@ -159,7 +159,12 @@ def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS)
         centres, axes = part_bounds(mesh, batch.placements[ids], part_corners=part)
         half = np.abs(axes).sum(axis=1)
         parts = ceil(corners / part)
-        for i in np.flatnonzero(_near(centres, half, origin, reach)):
+        active = _near(centres, half, origin, reach)
+        if window is not None and batch.fixed_box is not None and (
+            np.any(low[:2] < window[0]) or np.any(high[:2] > window[1])
+        ):
+            active &= parts_in_window(mesh, window, part_corners=part)
+        for i in np.flatnonzero(active):
             start = int(i % parts) * part
             count = min(corners - start, part)
             yield centres[i], half[i], batch.instances, start, count, int(ids[i // parts]), 1
@@ -181,7 +186,7 @@ class NearGeometry:
 
     def __init__(
         self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *,
-        variants=None, magnification=None, impostors=None, focal=None,
+        variants=None, magnification=None, impostors=None, focal=None, window=None,
     ):
         self.origin = origin
         self.reach = reach
@@ -220,7 +225,7 @@ class NearGeometry:
                     # Keep folds while a leaf spans more than 12 display pixels.
                     detail = blade.span * float(np.abs(batch.placements[:, 4]).max()) * focal / 12.
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx, part=part,
+                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx, part=part, window=window,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]

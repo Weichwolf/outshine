@@ -100,16 +100,19 @@ class Travel:
             layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
+        # A terrain ring can surround the eye without covering any of the
+        # overlap, even the extended strip of bank visible across water.
+        window = self.origin[:2] - self.water_reach, self.origin[:2] + self.water_reach
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, surface, self.origin, reach, 0., variants=variants,
-            impostors=impostors, focal=world.focal,
+            impostors=impostors, focal=world.focal, window=window,
         )
         self.water = NearGeometry(
-            ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
+            ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0., window=window,
         )
         self.cover = NearGeometry(
             ctx, resources, self.surface, cover, meshes, _material, self.origin, reach, self.radius,
-            variants=variants, magnification=BLADE_MAGNIFICATION, impostors=impostors,
+            variants=variants, magnification=BLADE_MAGNIFICATION, impostors=impostors, window=window,
         )
         station.target.use()
         self.paint = own(ctx.texture(size, 4))

@@ -3,6 +3,7 @@
 import moderngl
 import numpy as np
 
+from outshine.geometry.mesh_crop import window_codes
 from outshine.terrain.ground_surface import terrain_triangles
 
 from .compute import compute_program, supports_compute
@@ -31,12 +32,25 @@ def placed_bounds(lower, upper, placements):
     return centre, half_axes
 
 
-def part_bounds(mesh, placements, *, part_corners=PART_CORNERS):
+def _triangles(mesh):
     vertices, faces = mesh
     faces = np.asarray(faces)
     if faces.shape[1] == 4:
         faces = terrain_triangles(faces)
-    vertices = np.asarray(vertices, dtype="f4")
+    return np.asarray(vertices, dtype="f4"), faces
+
+
+def parts_in_window(mesh, window, *, part_corners=PART_CORNERS):
+    """Reject blocks of disconnected triangles surrounding an empty window."""
+    vertices, faces = _triangles(mesh)
+    codes = window_codes(vertices, *window)
+    a, b, c = faces.T
+    crosses = (codes[a] & codes[b] & codes[c]) == 0
+    return np.logical_or.reduceat(crosses, np.arange(0, len(faces), part_corners // 3))
+
+
+def part_bounds(mesh, placements, *, part_corners=PART_CORNERS):
+    vertices, faces = _triangles(mesh)
     indices = faces.ravel()
     count = (len(indices) + part_corners - 1) // part_corners
     lo = np.empty((count, 3), dtype="f4")
