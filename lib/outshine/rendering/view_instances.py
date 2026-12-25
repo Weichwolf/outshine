@@ -71,7 +71,7 @@ class ViewInstances:
             # order and fall back to whole instances on oversized jobs.
             corners = batch.indices.size // 4
             pieces = 1
-            if meshes and id(batch) in meshes and corners >= MIN_PART_INDICES:
+            if meshes and batch.indices in meshes and corners >= MIN_PART_INDICES:
                 parts = (corners + PART_CORNERS - 1) // PART_CORNERS
                 if len(batch.placements) * parts <= min(32768, (1 << 20) - size):
                     pieces = parts
@@ -110,7 +110,7 @@ class ViewInstances:
             end = start + count
             # Yaw rotates only the two horizontal half axes. Keep the
             # placement stream contiguous for the indirect colour draws.
-            centres, axes = batch.bounds if pieces == 1 else part_bounds(meshes[id(batch)], batch.placements)
+            centres, axes = batch.bounds if pieces == 1 else part_bounds(meshes[batch.indices], batch.placements)
             sites[start:end, :3] = centres
             sites[start:end, 3] = axes[:, 2, 2]
             sites[start:end, 4:9] = batch.placements if pieces == 1 else np.repeat(batch.placements, pieces, axis=0)

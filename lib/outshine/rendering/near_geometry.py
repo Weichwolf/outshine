@@ -127,7 +127,7 @@ class NearGeometry:
         for batch in batches:
             vao = None
             variant = variants.get(id(batch)) if variants else None
-            mesh = None if variant else meshes.get(id(batch))
+            mesh = None if variant else meshes.get(batch.indices)
             index_buffer = batch.indices
             if mesh is not None and batch.name == "foliage":
                 # Share one outline index buffer across placements and stem variants.

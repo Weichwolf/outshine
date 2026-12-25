@@ -171,6 +171,7 @@ from outshine.rendering.surface_atlas import (
     ReservedMipChain,
     SurfaceMap,
     atlas_defines,
+    ground_windows,
     upload_surface_atlas,
 )
 from outshine.rendering.timing import CPU_SCOPE, cpu_time
@@ -179,7 +180,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel
+from outshine.rendering.travel import Travel, is_ground
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -2144,7 +2145,7 @@ class SurfaceMaterials:
                 indirect.finish()
         return glazing
 
-    def draw(self, draws, *, capture=False, indirect=None, probe=False):
+    def draw(self, draws, *, capture=False, indirect=None, probe=False, ranges=None):
         # Other passes can change both textures and uniforms. Start each
         # pass with unknown bindings and preserve the original depth order.
         active = {}
@@ -2193,7 +2194,11 @@ class SurfaceMaterials:
                         texture.use(unit)
                         bound[unit] = texture
                 previous = key
-            self._submit(batch, indirect)
+            if ranges is not None and (span := ranges.get(id(batch))) is not None:
+                array, first, count = span
+                array.render(first=first, vertices=count)
+            else:
+                self._submit(batch, indirect)
         return glazing
 
 
@@ -2337,7 +2342,14 @@ def cover_demand(
             with ExitStack() as resources:
                 depth = ctx.depth_renderbuffer(size)
                 resources.callback(depth.release)
-                frame = ctx.framebuffer(depth_attachment=depth)
+                # A depth-only pass can lose helper samples on Apple GL.
+                # Regional demand reads derivatives even at a one-pixel silhouette.
+                colours = []
+                if regional and not bounds_only and window is not None:
+                    scratch = ctx.renderbuffer(size, components=1)
+                    resources.callback(scratch.release)
+                    colours.append(scratch)
+                frame = ctx.framebuffer(colours, depth)
                 resources.callback(frame.release)
                 frame.use()
                 frame.clear(depth=1)
@@ -2403,7 +2415,7 @@ def cover_demand(
         prog["viewProjection"].write(camera.T.astype("f4").tobytes())
 
 
-def finish_tracks(ctx, prog, target, draws, tracks, views):
+def finish_tracks(ctx, prog, target, draws, tracks, views, *, view_parts=None):
     """Leave hidden wear on the original shadow planes and refine visible panels in place."""
     hidden = {}
     if views is not None:
@@ -2446,6 +2458,8 @@ def finish_tracks(ctx, prog, target, draws, tracks, views):
             detail = upload(ctx, prog, name, vertices, faces, batch.placements, ground_blend=blend)
             if detail is not None:
                 result.append(detail)
+                if view_parts is not None:
+                    view_parts[detail.indices] = vertices, faces
         batch.release()
     return result
 
@@ -3611,6 +3625,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
     )
     finish_stage("surface_meshes")
+    # Floor attributes can replace a draw record. Keep the CPU mesh
+    # attached to the original index buffer through those replacements.
     view_parts = {}
     for n, v, f, blend, rain, normals in surfaces:
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
@@ -3630,8 +3646,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
-        if capturing and draws[-1] is not None and draws[-1].indices.size // 4 >= MIN_PART_INDICES:
-            view_parts[id(draws[-1])] = v, f
+        if capturing and draws[-1] is not None and (
+            draws[-1].indices.size // 4 >= MIN_PART_INDICES or is_ground(n)
+        ):
+            view_parts[draws[-1].indices] = v, f
     finish_stage("surface_upload")
     herb_proxies = {}
     travel_variants = {}
@@ -3642,7 +3660,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             # A scattered patch can span the whole view. Cull contiguous
             # ranges while keeping the fitted vertex positions and draw order.
             if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
             if capturing and (small := small_shoot(name, vertices, faces)):
                 # Preserve resolvable detail even on the largest shoot in a batch.
@@ -3668,7 +3686,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             )
             draws.append(batch)
             if rotating and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
                 if caster is not None:
@@ -3690,7 +3708,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
             if capturing and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             if batch is not None and family is not None and name == "foliage":
                 probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))
             if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):
@@ -3751,7 +3769,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating:
         known_views = False
     if tracks:
-        draws = finish_tracks(ctx, prog, target, draws, tracks, views if known_views else None)
+        draws = finish_tracks(
+            ctx, prog, target, draws, tracks, views if known_views else None,
+            view_parts=view_parts if capturing else None,
+        )
         tracks.clear()
     if known_views:
         # Glazing has a separate blended pass. Other surfaces all use
@@ -3897,19 +3918,33 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))
     finish_stage("cover_and_material_maps")
+    maps = {
+        **cover_maps,
+        SurfaceMap.SOLAR_SKY: sky,
+        SurfaceMap.LUNAR_SKY: lunar_sky or sky,
+        SurfaceMap.COASTAL_SURF: surf_map,
+        **detail_maps,
+        **sward_shadow_maps,
+    }
+    travel_reach = LOCAL_SHADOW_SPAN[0] * .25
+    if capturing:
+        transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
+        if envelope is not None:
+            transforms[SurfaceMap.ROOTED_CANOPY_LIGHT] = envelope.transform
+        if surf is not None:
+            transforms[SurfaceMap.COASTAL_SURF] = surf.transform
+        windows = ground_windows(maps, transforms, origin_eye[:2], travel_reach)
+        ground_atlas, ground_layout = upload_surface_atlas(
+            ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat, windows=windows,
+        )
+        resources.callback(ground_atlas.release)
+        resources.callback(ground_layout.release)
+    # Match the panoramic HDR target. Direct reference views and close
+    # ground pages keep full precision for material evaluation.
     surface_atlas, atlas_layout = upload_surface_atlas(
-        ctx, prog,
-        {
-            **cover_maps,
-            SurfaceMap.SOLAR_SKY: sky,
-            SurfaceMap.LUNAR_SKY: lunar_sky or sky,
-            SurfaceMap.COASTAL_SURF: surf_map,
-            **detail_maps,
-            **sward_shadow_maps,
-        },
-        SURFACE_ATLAS_TEXTURE_UNIT,
-        repeat=repeat,
+        ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat, dtype="f2" if capturing else "f4",
     )
+    atlas_bytes = surface_atlas.width * surface_atlas.height * (8 if capturing else 16) + atlas_layout.size
     for texture in dict.fromkeys((*cover_maps.values(), *sward_shadow_maps.values())):
         if not isinstance(texture, ReservedMipChain):
             texture.release()
@@ -4113,9 +4148,20 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for batch in colour_draws
         )
         travel = Travel(
-            field, resources, world, LOCAL_SHADOW_SPAN[0] * .25, local, view_parts, shader, variants=travel_variants,
+            field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
         )
+        travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
     view_parts.clear()
+
+    def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):
+        defaults[0].use(2)
+        defaults[0].use(REFLECTION_TEXTURE_UNIT)
+        shadow.use(SHADOW_TEXTURE_UNIT)
+        atlas.use(7)
+        brdf.use(8)
+        veil.use(1)
+        surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
+        layout.bind_to_uniform_block(1)
 
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
@@ -4163,12 +4209,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "device": ctx.info["GL_RENDERER"],
                 "representation": representation,
                 "panorama_bytes": station.bytes,
+                "surface_atlas_bytes": atlas_bytes,
                 "panorama_capture_s": station.capture_s,
                 "reprojection_samples": samples,
                 "reprojection_tile_bytes": tile_bytes,
                 "travel_bytes": travel.bytes,
                 "travel_capture_s": travel.capture_s,
                 "travel_radius_m": travel.radius,
+                "ground_page_writes": travel.page_writes if representation == "travel" else 0,
+                "ground_index_bytes": travel.page_bytes if representation == "travel" else 0,
+                "ground_pages_pending": len(travel.pages.window.missing) if travel.pages else 0,
                 "near_draws": calls,
                 "near_triangles": triangles,
                 "static_mesh_bytes": mesh_bytes,
@@ -4196,13 +4246,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             with measure("sky"):
                 stars = star_layer.project(world, environment)
                 redraw(right, up, (lunar, stars, visible_aurora(world, environment)))
-            defaults[0].use(2)
-            defaults[0].use(REFLECTION_TEXTURE_UNIT)
-            defaults[0].use(SHADOW_TEXTURE_UNIT)
-            atlas.use(7)
-            brdf.use(8)
-            veil.use(1)
-            surface_atlas.use(SURFACE_ATLAS_TEXTURE_UNIT)
+            bind_surfaces(defaults[0])
             ctx.enable(moderngl.DEPTH_TEST)
         prog["viewProjection"].write(m.T.astype("f4").tobytes())
         right_axis, up_axis = reflection_axes(world.look, world.focal)
@@ -4395,6 +4439,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "static_mesh_bytes": mesh_bytes,
             "view_instance_bytes": view_bytes,
             "view_storage_bytes": materials.indirect.storage_bytes if materials.indirect else 0,
+            "surface_atlas_bytes": atlas_bytes,
             "new_details": len(textures) - before,
             "new_detail_bytes": sum(
                 texture.width * texture.height * 16 for texture in tuple(textures.values())[before:]
@@ -4439,8 +4484,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if capturing:
         field.capture(world, draw_frame)
         capturing_backdrop = True
+        origin_km = atmospheric_eye_km(world)
+
+        def bind_ground():
+            bind_surfaces(shadow_atlas, ground_atlas, ground_layout)
+            bed_map.use(TRANSMISSION_TEXTURE_UNIT)
+            prog["eyeKm"].value = origin_km
+            set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
+
         travel.capture(
-            world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil, bed_map,
+            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, bind_ground, bed_map,
         )
         if sky_maps is not None:
             sky_maps.bind_travel(travel.program)

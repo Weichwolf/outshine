@@ -6,6 +6,59 @@ from outshine.rendering.image import gl_context
 
 
 class SurfaceAtlasTest(unittest.TestCase):
+    def test_ground_window_keeps_original_mip_coordinates(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.surface_atlas import (
+                SurfaceMap,
+                atlas_defines,
+                ground_windows,
+                upload_surface_atlas,
+            )
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = "\n".join(("#version 410 core", *atlas_defines())) + "\n"
+            fragment += glsl.shader(glsl.HERE / "surface_atlas.glsl")
+            fragment += """
+            uniform vec2 uv;
+            uniform int level;
+            out vec4 colour;
+            void main() { colour = surfaceMapLevel(SURFACE_MAP_HABITAT_ROUGHNESS, uv, level); }
+            """
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
+            target.use()
+            pixels = np.random.default_rng(16).random((137, 257, 4), dtype="f4")
+            texture = ctx.texture((257, 137), 4, pixels, dtype="f4")
+            texture.build_mipmaps()
+            maps = {SurfaceMap.HABITAT_ROUGHNESS: texture}
+            transforms = {SurfaceMap.HABITAT: (-.85, .94, 1., -1.)}
+            window = ground_windows(maps, transforms, (0., 0.), .07)
+            runs = []
+            for bounds, dtype in ((None, "f4"), (window, "f4"), (None, "f2")):
+                atlas, layout = upload_surface_atlas(ctx, program, maps, 1, windows=bounds, dtype=dtype)
+                self.assertEqual(atlas.dtype, dtype)
+                samples = []
+                for level in range(9):
+                    program["level"].value = level
+                    for uv in ((.78, .87), (.85, .94), (.92, 1.01)):
+                        program["uv"].value = uv
+                        quad.render(vertices=3)
+                        samples.append(np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4"))
+                runs.append((atlas.width * atlas.height, samples))
+                atlas.release()
+                layout.release()
+            for resource in (texture, target, quad, program):
+                resource.release()
+            self.assertLess(runs[1][0], runs[0][0] / 8)
+            np.testing.assert_allclose(runs[1][1], runs[0][1], atol=5e-5)
+            np.testing.assert_allclose(runs[2][1], runs[0][1], atol=1e-3)
+
     def test_padded_mip_regions_match_native_sampling(self):
         try:
             from outshine.rendering import glsl

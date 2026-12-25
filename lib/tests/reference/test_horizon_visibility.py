@@ -111,9 +111,16 @@ class HorizonVisibilityTest(unittest.TestCase):
             self.assertEqual(demand(local)[1], glsl.RegionalWindow(1024., 64))
             behind_local = panel("grass", -900., width=1000.)
             self.assertEqual(demand(near, behind_local, reverse=rear)[1], demand(local)[1])
-            coarse = camera.copy()
-            coarse[0] /= 25
-            self.assertIsNone(demand(local, wide=coarse)[1])
+            # A quarter-width probe has a 13.5 px focal length. At 900 m
+            # each horizontal pixel spans 200, 1200 or 1667 m respectively.
+            for scale, window in (
+                (3, glsl.RegionalWindow(1024., 64)),
+                (18, glsl.RegionalWindow(1024., 128)),
+                (25, None),
+            ):
+                coarse = camera.copy()
+                coarse[0] /= scale
+                self.assertEqual(demand(local, wide=coarse)[1], window)
             distant = panel("distant terrain", 5.)
             self.assertTrue(visible(distant))
             self.assertFalse(visible(distant, panel("ground", 2.)))

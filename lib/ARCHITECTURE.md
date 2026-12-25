@@ -357,6 +357,14 @@ receiver. Ground detail fades into a height-checked plan view as the
 baseline grows relative to the viewing distance. Newly exposed points
 sample direct shadows, sky visibility and diffuse ground return.
 
+`GroundIndex` retains the fitted triangle indices and their material order.
+A filtered plan view covers the foreground. `GroundPages` moves a finer
+window with the eye. A worker selects triangles for missing pages while
+the render thread shades one dirty rectangle at a time. It binds only the
+local footprint of each world map, preserving its source coordinates and
+mip scale. Retain the previous window until the new strip is complete.
+Use the filtered view for grazing rays and jumps beyond the overlap.
+
 A second capture sees past the foreground. `DepthTiles` reads one reciprocal
 depth bound per tile at capture. Cull overlapping panels and offscreen ray
 bundles, then stream the visible tile list. `DepthReprojection` projects

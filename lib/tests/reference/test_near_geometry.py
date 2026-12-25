@@ -40,7 +40,7 @@ class NearbyGeometryTest(unittest.TestCase):
             placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
         )
         return NearGeometry(
-            self.ctx, self.stack, self.program, [batch], {id(batch): (points, faces)},
+            self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
             variants={id(batch): variant} if variant else None, magnification=magnification,
             impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None,
