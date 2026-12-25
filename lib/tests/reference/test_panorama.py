@@ -165,7 +165,7 @@ void main() {
             trip = Travel(station, resources, world, 24., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
-            trip.view = DepthReprojection(trip.distant, resources, target=trip.background)
+            trip.view = DepthReprojection(trip.distant, resources, shader, target=trip.background)
             self.assertEqual(trip.view.samples.size, (128, 72))
             self.assertEqual(trip.depth.size, target.size)
             trip.shadow = ctx.texture((1, 1), 1)
@@ -182,7 +182,10 @@ void main() {
             frames = []
             for x in (-1., 0., 1., -1.):
                 world.eye[0] = x
-                _, _, calls, triangles = trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                samples, upload_bytes, calls, triangles = trip.project(
+                    world, projection(world)[0], world.eye - trip.origin, nullcontext,
+                )
+                self.assertEqual((samples, upload_bytes), (0, 0))
                 self.assertEqual((calls, triangles), (2, 4))
                 rgb = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
                 frames.append(rgb)
@@ -196,6 +199,49 @@ void main() {
             self.assertGreater(np.nonzero(frames[0][20, :, 0] > .5)[0].mean(), 96)
             np.testing.assert_array_equal(frames[0], frames[-1])
             self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def _pass_tree(self, *, wall):
+        ctx, target, pixels = self._station()
+        world = SimpleNamespace(focal=700, look=direction(0, 0))
+
+        def draw(look):
+            rays = pixels @ ray_basis(look, world.focal)
+            forward = rays[:, :, 1]
+            x = rays[:, :, 0]
+            trunk = abs(x) < .24 * forward
+            if wall:
+                building = (forward > 0) & (rays[:, :, 2] < .6 * forward)
+            else:
+                building = abs(x - .32 * forward) < .04 * forward
+            depth = np.where(trunk, 40., 240.) / np.maximum(.001, forward)
+            target.use()
+            depth = np.where(trunk | building, depth, 240000.)
+            target.depth_attachment.write((np.log1p(depth) / np.log(240001.)).astype("f4"))
+            colour = np.dstack((building & ~trunk, trunk, ~(trunk | building), np.ones_like(trunk)))
+            target.color_attachments[0].write(colour.astype("f4"))
+
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            station.capture(world, draw)
+            sky = ctx.texture((1, 1), 3, bytes((0, 0, 255)))
+            resources.callback(sky.release)
+            view = DepthReprojection(station, resources, shader, sky=sky)
+            view.project(world.look, world.focal, np.array([18., 0., 0.]))
+            frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+            self.assertGreater(frame[85, 58, 1], .75)
+            self.assertGreater(frame[85, 121, 0], .75)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+            return frame[85, 88:107]
+
+    def test_passing_a_tree_reveals_sky_beside_a_narrow_tower(self):
+        gap = self._pass_tree(wall=False)
+        self.assertGreater(gap[:, 2].min(), .95)
+        self.assertLess(gap[:, 3].max(), .0001)
+
+    def test_passing_a_tree_in_front_of_a_wall_does_not_expose_sky(self):
+        gap = self._pass_tree(wall=True)
+        self.assertGreater(gap[:, 0].min(), .9)
+        self.assertLess(gap[:, 2].max(), .05)
 
     def test_walk_shifts_the_distant_bank_independently_of_the_sky(self):
         ctx, target, pixels = self._station()
@@ -216,7 +262,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources)
+            view = DepthReprojection(station, resources, shader)
             for dx in (0., 5., -4., 0.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
@@ -243,7 +289,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources)
+            view = DepthReprojection(station, resources, shader)
             view.project(world.look, world.focal, np.array([9., 11., 0.]))
             samples = np.frombuffer(view.samples.read(), "f2").reshape(*target.size[::-1], 4)
             self.assertTrue(np.all(samples[5:-5, 46:-46, 3] > 0.))
@@ -267,7 +313,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources)
+            view = DepthReprojection(station, resources, shader)
             for dx in (-4., 4.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
@@ -286,7 +332,7 @@ void main() {
             atlas[35, 97] = (1., 0., 0., 1. / 24.)
             atlas[28:42, 116:134] = (0., 1., 0., 1. / 24.)
             station.atlas.write(atlas)
-            view = DepthReprojection(station, resources)
+            view = DepthReprojection(station, resources, shader)
             view.project(PANEL_LOOKS[0], 700., np.array([5., 0., 0.]))
             frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
             self.assertLess(frame[:, :, 0].max(), .01)
@@ -322,7 +368,7 @@ void main() {
             for distance in (240000., 26.):
                 depth = np.log1p(distance) / np.log(240001.)
                 trip.distant.capture(world, lambda _, z=depth: target.clear(1., 0., 0., 1., depth=z))
-                trip.view = DepthReprojection(trip.distant, resources, target=trip.background)
+                trip.view = DepthReprojection(trip.distant, resources, shader, target=trip.background)
                 world.eye[0] = 3.
                 trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
@@ -350,7 +396,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources)
+            view = DepthReprojection(station, resources, shader)
             frames = []
             for dx in (0., .6, -.6, 0.):
                 samples, upload = view.project(world.look, world.focal, np.array([dx, 0., 0.]))

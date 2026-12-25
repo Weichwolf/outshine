@@ -344,10 +344,12 @@ geometry. [Image-based rendering](../doc/references/geometry/image-based-distanc
 
 For any translation, `Travel` draws nearby surfaces with live depth and
 normals. `NearGeometry` selects resident index and placement ranges by
-frustum and distance. Regular broadleaf crowns keep their original vertices
-and select a second index stream along each leaf outline. Repeated shoots
-share the same placements across detailed meshes, folded templates and
-directional impostors. The image level fits the projected plant in one tile.
+frustum and distance. Intact blades in dense crowns share spatially ordered
+vertex buffers. Projected blade length selects folds or a second index
+stream along each outline. Repeated shoots share fitted placements across
+detailed meshes, reduced templates and directional impostors. Fern strips
+preserve the leaflet ends and compensate for lost blade area at the margins.
+The image level fits the projected plant in one tile.
 Its coverage, depth and normals participate in live visibility and shading.
 An approaching eye also requests grass cells where a magnified capture loses
 fine cover. That distance ratio defines a sphere ahead of the eye.
@@ -368,8 +370,10 @@ Use the filtered view for grazing rays and jumps beyond the overlap.
 A second capture sees past the foreground. `DepthTiles` reads one reciprocal
 depth bound per tile at capture. Cull overlapping panels and offscreen ray
 bundles, then stream the visible tile list. `DepthReprojection` projects
-each patch at display resolution with a local inverse-depth plane,
+finite surfaces at display resolution with a local inverse-depth plane,
 accumulates weighted colour and filters gaps along the epipolar line.
+Clear sky is sampled by direction. Newly exposed sky uses the scene's
+sky radiance above the horizon and local silhouette coverage at edges.
 The foreground samples the result on its finer grid. The distant depth
 controls where the live shoreline, water and routes meet the background.
 Water uses the same wave and Fresnel functions as the full geometry pass.

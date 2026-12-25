@@ -11,8 +11,8 @@ from outshine.rendering.screen import SCREEN
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 
-def _nearest(station, side):
-    """Read one depth bound per tile, once. The sample field stays on the GPU."""
+def _nearest(station, side, coverage):
+    """Read one depth bound per tile. The sky coverage stays on the GPU."""
     ctx = station.ctx
     field = station.atlas
     size = field.width // side, field.height // side
@@ -24,7 +24,7 @@ def _nearest(station, side):
         stack.callback(quad.release)
         texture = ctx.texture(size, 1, dtype="f4")
         stack.callback(texture.release)
-        frame = ctx.framebuffer([texture])
+        frame = ctx.framebuffer([texture, coverage])
         stack.callback(frame.release)
         frame.use()
         ctx.disable(gl.DEPTH_TEST)
@@ -53,7 +53,7 @@ def _covered(bases, panels, rays, extent):
 class DepthTiles:
     """Conservative frustum tests over rectangular ray bundles and their depth ranges."""
 
-    def __init__(self, station):
+    def __init__(self, station, resources):
         w, h = station.target.size
         self.side = side = gcd(w, h, 60)
         self.bases = station.bases
@@ -65,7 +65,12 @@ class DepthTiles:
         centres = np.column_stack((ndc, np.ones(len(x))))
         rays = np.einsum("ij,ijk->ik", centres, self.bases[panel])
         valid = ~_covered(self.bases, panel, rays, self.extent)
-        nearest = _nearest(station, side)
+        size = station.atlas.width // side, station.atlas.height // side
+        self.coverage = station.ctx.texture(size, 1)
+        resources.callback(self.coverage.release)
+        nearest = _nearest(station, side, self.coverage)
+        # Clear sky has no parallax. It is read by direction during the resolve.
+        valid &= nearest > 0.
         self.tiles = np.ascontiguousarray(np.column_stack((pixel, panel))[valid], "i4")
         self.rays = np.ascontiguousarray(rays[valid], "f4")
         self.nearest = nearest[valid]
@@ -84,11 +89,12 @@ class DepthTiles:
 class DepthReprojection:
     """Project depth patches, accumulate radiance and reconstruct gaps."""
 
-    def __init__(self, station, resources, near_clip=DEFAULT_CLIP_NEAR_M, *, target=None):
+    def __init__(self, station, resources, shader, near_clip=DEFAULT_CLIP_NEAR_M, *, target=None, sky=None):
         self.station = station
+        self.sky = sky
         self.ctx = ctx = station.ctx
         self.target = station.target if target is None else target
-        self.selection = tiles = DepthTiles(station)
+        self.selection = tiles = DepthTiles(station, resources)
         # A backdrop patch shares one parallax estimate across 2 x 2 samples.
         self.stride = 2 if tiles.side % 2 == 0 else 1
         size = self.target.size
@@ -98,10 +104,10 @@ class DepthReprojection:
             return obj
 
         def source(name):
-            text = (SHADERS / name).read_text()
+            text = shader(SHADERS / name)
             return text.replace("PANEL_COUNT", str(len(station.bases))).replace("PATCH_SIDE", str(self.stride))
 
-        self.buffer = own(ctx.buffer(reserve=tiles.tiles.nbytes, dynamic=True))
+        self.buffer = own(ctx.buffer(reserve=max(3 * tiles.tiles.itemsize, tiles.tiles.nbytes), dynamic=True))
         program = self.gather_program = own(ctx.program(
             vertex_shader=source("depth_sample.vert"), fragment_shader=source("depth_sample.frag"),
         ))
@@ -116,20 +122,26 @@ class DepthReprojection:
         self.inverse_depth_sum = own(ctx.texture(size, 1, dtype="f2"))
         self.gather = own(ctx.framebuffer([self.samples, self.inverse_depth_sum]))
         self.level = min(size).bit_length() - 1
-        shader = (SHADERS / "depth_resolve.frag").read_text()
-        resolve = own(ctx.program(vertex_shader=SCREEN, fragment_shader=shader))
+        resolve = own(ctx.program(vertex_shader=SCREEN, fragment_shader=source("depth_resolve.frag")))
+        resolve["lookup"].write(np.linalg.inv(tiles.bases).astype("f4"))
+        resolve["grid"].value = station.grid
+        resolve["field"].value = 2
+        resolve["sky"].value = 3 if sky is not None else 2
+        resolve["coverage"].value = 4
+        resolve["hasSky"].value = sky is not None
+        self.ray = resolve["camera"]
         resolve["inverseDepthSum"].value = 1
         resolve["lastLevel"].value = self.level
         self.travel = resolve["travel"]
         self.resolve = own(ctx.vertex_array(resolve, []))
         w, h = size
         mip_texels = sum((w >> i) * (h >> i) for i in range(self.level + 1))
-        self.bytes = self.buffer.size + w * h * 2 + mip_texels * 8
+        self.bytes = self.buffer.size + w * h * 2 + mip_texels * 8 + tiles.coverage.width * tiles.coverage.height
 
     def project(self, look, focal, delta):
-        camera = np.linalg.inv(ray_basis(look, focal)).T
+        basis = ray_basis(look, focal)
+        camera = np.linalg.inv(basis).T
         tiles = self.selection.visible(camera, delta)
-        self.buffer.write(tiles)
         count = (self.selection.side // self.stride)**2
         self.gather_program["camera"].write(camera.T.astype("f4"))
         self.gather_program["delta"].value = tuple(delta)
@@ -142,13 +154,20 @@ class DepthReprojection:
         ctx.enable(gl.BLEND)
         ctx.blend_func = gl.ONE, gl.ONE
         self.gather.clear()
-        self.gather_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
+        if len(tiles):
+            self.buffer.write(tiles)
+            self.gather_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
         ctx.disable(gl.BLEND | gl.PROGRAM_POINT_SIZE)
 
         self.target.use()
         self.samples.build_mipmaps(max_level=self.level)
         self.samples.use(0)
         self.inverse_depth_sum.use(1)
+        self.station.atlas.use(2)
+        if self.sky is not None:
+            self.sky.use(3)
+        self.selection.coverage.use(4)
+        self.ray.write(basis.astype("f4"))
         self.travel.value = tuple(camera @ delta)
         self.resolve.render(vertices=3)
         return count * len(tiles), tiles.nbytes

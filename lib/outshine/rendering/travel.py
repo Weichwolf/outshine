@@ -10,6 +10,12 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
+    PAVEMENT_MARGIN,
+)
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, SOIL_MATERIALS
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
@@ -23,8 +29,10 @@ from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
 from .shoot_impostors import ShootImpostors
 
-ROUTES = frozenset((*ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck"))
-GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
+ROUTES = frozenset((
+    *ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck", PAVEMENT_MARGIN, OCHRE_PAVEMENT_MARGIN,
+))
+GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS, FOREST_ROADSIDE, OCHRE_ROADSIDE))
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
 
@@ -52,6 +60,7 @@ class Travel:
 
     def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None):
         self.ctx = ctx = station.ctx
+        self.shader = shader
         self.station = station
         self.origin = world.eye.copy()
         self.reach = reach
@@ -83,7 +92,7 @@ class Travel:
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
-            impostors=impostors,
+            impostors=impostors, focal=world.focal,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
@@ -130,10 +139,12 @@ class Travel:
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
-    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, bind_ground, bed):
+    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, bind_ground, bed, radiance):
         start = perf_counter()
         self.distant.capture(world, draw)
-        self.view = DepthReprojection(self.distant, resources, self.near, target=self.background)
+        self.view = DepthReprojection(
+            self.distant, resources, self.shader, self.near, target=self.background, sky=radiance,
+        )
         self.bytes += self.view.bytes
         p = self.program
         p["skyIrradiance"].write(sky)
@@ -143,14 +154,6 @@ class Travel:
             "sun", "directSunRadiance", "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
             p[key].value = program[key].value
-        width, depth = program["localShadowSpan"].value
-        bias = []
-        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
-            tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
-            p[tile].value = program[tile].value
-            p[matrix].write(program[matrix].read())
-            bias.append(.8 * extent / (program[tile].value[2] * depth))
-        p["shadowBias"].value = tuple(bias)
         self.shadow = shadow
         bind_ground()
         self.light = GroundLight(
@@ -164,6 +167,22 @@ class Travel:
         self.station.target.use()
         self.ctx.finish()
         self.capture_s = perf_counter() - start
+
+    def bind_shadows(self, program, sky_maps):
+        """Track the atlas windows after a full geometry draw moves them."""
+        p = self.program
+        width, depth = program["localShadowSpan"].value
+        bias = []
+        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
+            tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
+            p[tile].value = program[tile].value
+            p[matrix].write(program[matrix].read())
+            bias.append(.8 * extent / (program[tile].value[2] * depth))
+        p["shadowBias"].value = tuple(bias)
+        if sky_maps is None:
+            p["skyFade"].value = (-2., -1.)
+        else:
+            sky_maps.bind_travel(p)
 
     def project(self, world, clip, delta, measure):
         ctx = self.ctx

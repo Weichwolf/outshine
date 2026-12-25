@@ -11,6 +11,7 @@ from outshine.rendering.ground_pages import (
     GroundIndex,
     GroundWindow,
 )
+from outshine.rendering.travel import _material, is_ground
 
 
 def _surface(tx=0.):
@@ -18,6 +19,16 @@ def _surface(tx=0.):
 
 
 class GroundIndexTest(unittest.TestCase):
+    def test_pavement_edges_and_soil_shoulders_use_their_ground_layer(self):
+        for parent, surfaces in (
+            ("road", ("mineral pavement margin", "ochre pavement margin")),
+            ("forest floor", ("forest roadside", "ochre roadside")),
+        ):
+            for name in surfaces:
+                with self.subTest(name=name):
+                    self.assertTrue(is_ground(name))
+                    self.assertEqual(_material(name)[1], _material(parent)[1])
+
     def test_selects_crossing_faces_without_moving_vertices_or_reordering_materials(self):
         road, bank, verge = _surface(), _surface(1.), _surface()
         vertices = np.array([

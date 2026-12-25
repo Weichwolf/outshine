@@ -31,21 +31,22 @@ def placed_bounds(lower, upper, placements):
     return centre, half_axes
 
 
-def part_bounds(mesh, placements):
+def part_bounds(mesh, placements, *, part_corners=PART_CORNERS):
     vertices, faces = mesh
     faces = np.asarray(faces)
     if faces.shape[1] == 4:
         faces = terrain_triangles(faces)
     vertices = np.asarray(vertices, dtype="f4")
     indices = faces.ravel()
-    count = (len(indices) + PART_CORNERS - 1) // PART_CORNERS
+    count = (len(indices) + part_corners - 1) // part_corners
     lo = np.empty((count, 3), dtype="f4")
     hi = np.empty_like(lo)
     # Bound the temporary corner expansion even on very large crowns.
-    for start in range(0, count, GROUP_SIZE):
-        end = start + GROUP_SIZE
-        points = vertices.take(indices[start * PART_CORNERS:end * PART_CORNERS], axis=0)
-        starts = np.arange(0, len(points), PART_CORNERS)
+    group = max(1, GROUP_SIZE * PART_CORNERS // part_corners)
+    for start in range(0, count, group):
+        end = start + group
+        points = vertices.take(indices[start * part_corners:end * part_corners], axis=0)
+        starts = np.arange(0, len(points), part_corners)
         lo[start:end] = np.minimum.reduceat(points, starts, axis=0)
         hi[start:end] = np.maximum.reduceat(points, starts, axis=0)
     return placed_bounds(lo, hi, placements)

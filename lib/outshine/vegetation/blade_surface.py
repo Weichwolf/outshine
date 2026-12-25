@@ -288,18 +288,27 @@ def _blade_grid(segments, across, petiole, pointed):
 
 
 def blade_outline_faces(vertices, faces):
-    """Keep the base, two pairs of margins and the tip of each four-section blade."""
-    _, _, _, _, samples, grid, _ = _blade_grid(4, 1, True, False)
-    count, remainder = divmod(len(vertices), len(samples))
-    if remainder or not count or faces.shape != (count * len(grid), 3):
-        return faces
-    offsets = len(samples) * np.arange(count, dtype=np.int32)[:, None, None]
-    # Compound leaves and other crown templates can share a material.
-    # Reuse the original stream unless every leaf has the expected connectivity.
-    if not np.array_equal(faces.reshape(count, -1, 3), grid + offsets):
-        return faces
-    outline = np.array(((4, 8, 6), (6, 8, 14), (6, 14, 12), (12, 14, 15)), dtype=np.int32)
-    return (outline + offsets).reshape(-1, 3)
+    """Keep the base, two pairs of margins and the tip of each intact blade."""
+    for segments, across, petiole in ((4, 1, True), (5, 1, True), (3, 1, False), (8, 2, True), (10, 2, True)):
+        _, _, _, _, samples, grid, _ = _blade_grid(segments, across, petiole, False)
+        count, remainder = divmod(len(vertices), len(samples))
+        if remainder or not count or faces.shape != (count * len(grid), 3):
+            continue
+        offsets = len(samples) * np.arange(count, dtype=np.int32)[:, None, None]
+        # Compound leaves and clipped templates can share the same material.
+        if not np.array_equal(faces.reshape(count, -1, 3), grid + offsets):
+            continue
+        stride = 2 * across + 1
+        root = stride if petiole else 0
+        quarter = round(segments / 4)
+        a = root + quarter * stride
+        b = root + (segments - quarter) * stride
+        c, d = a + 2 * across, b + 2 * across
+        outline = np.array((
+            (root + across, c, a), (a, c, d), (a, d, b), (b, d, len(samples) - 1),
+        ), dtype=np.int32)
+        return (outline + offsets).reshape(-1, 3)
+    return faces
 
 
 def _validate_mesh(mesh):

@@ -104,16 +104,21 @@ class WoodlandShrubsTest(unittest.TestCase):
             "outshine.vegetation.understory.tile_sites",
             return_value=[(candidates, marks)],
         ):
-            (batch,) = woodland_cover(
-                mesh,
-                source,
-                shapely.box(-5, -5, 0, 5),
-                np.array([0, 0, 1.7]),
-                4,
-                low_cover=False,
-            )
-        name, points, _ = batch
+            def batch(scatter=None):
+                result, = woodland_cover(
+                    mesh, source, shapely.box(-5, -5, 0, 5), np.array([0, 0, 1.7]), 4,
+                    low_cover=False, scatter=scatter,
+                )
+                return result
+
+            name, points, faces = batch()
+            _, template, anchors, yaw, scale = batch(lambda *args: args)
         self.assertEqual(name, "woodland ferns")
+        self.assertIs(template, fern())
+        self.assertEqual(len(anchors), 1)
+        placed, indices = scatter_mesh(template, anchors, yaw, scale)
+        np.testing.assert_array_equal(placed, points)
+        np.testing.assert_array_equal(indices, faces)
         self.assertEqual(len(points), len(fern()[0]))
         self.assertTrue((points[:, :2] < 0).all())
 

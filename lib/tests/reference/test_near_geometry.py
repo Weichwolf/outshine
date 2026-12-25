@@ -7,10 +7,32 @@ from types import SimpleNamespace
 import numpy as np
 from outshine.rendering.glsl import shader
 from outshine.rendering.image import gl_context
-from outshine.rendering.near_geometry import NearGeometry
+from outshine.rendering.near_geometry import NearGeometry, cluster_leaves
 from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
+from outshine.vegetation import Blade
+from outshine.vegetation.open_ground import small_shoot
+from outshine.vegetation.understory import fern
+
+
+class LeafPackingTest(unittest.TestCase):
+    def test_interleaved_branches_keep_each_blade_and_tighten_bounds(self):
+        blade = Blade(petiole=.01, base_fill=.4).mesh(4, 1)
+        n = len(blade["vertices"])
+        count = 2 * (PART_CORNERS // 12)
+        offsets = np.zeros((count, 1, 3))
+        offsets[1::2, :, 0] = 8.
+        offsets[:, :, 2] = np.arange(count)[:, None] / count
+        vertices = (blade["vertices"] + offsets).reshape(-1, 3)
+        faces = (blade["faces"] + n * np.arange(count)[:, None, None]).reshape(-1, 3)
+        blocks = cluster_leaves(vertices, faces).reshape(count, n, 3)
+        self.assertLess(np.ptp(blocks[:count // 2, :, 0]), 1.)
+        self.assertLess(np.ptp(blocks[count // 2:, :, 0]), 1.)
+        restored = blocks[np.argsort(blocks[:, 0, 2])]
+        np.testing.assert_array_equal(restored.reshape(-1, 3), vertices)
+        # A clipped blade invalidates the whole fixed-stride layout.
+        self.assertIs(cluster_leaves(vertices, faces[:-1]), vertices)
 
 
 class NearbyGeometryTest(unittest.TestCase):
@@ -32,10 +54,10 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None):
+    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None, name="markers"):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
         batch = SimpleNamespace(
-            name="markers", fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
+            name=name, fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
             indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
             placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
         )
@@ -43,7 +65,7 @@ class NearbyGeometryTest(unittest.TestCase):
             self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
             variants={id(batch): variant} if variant else None, magnification=magnification,
-            impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None,
+            impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None, focal=120.,
         )
 
     def _draw(self, scene, x, *, span=1., height=.5):
@@ -97,6 +119,34 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 2 * PART_CORNERS // 3 + 1))
         self.assertEqual(red[30, 15], 255)
         self.assertEqual(red[30, 105], 255)
+
+    def test_walk_towards_last_leaf_block_and_back(self):
+        blade = Blade(petiole=.01, base_fill=.4, bend=0., twist=0.).mesh(5)
+        vertices, faces = blade["vertices"], blade["faces"]
+        count = PART_CORNERS // 12 + 1
+        plants = np.tile(vertices, (count, 1)).astype("f4")
+        plants[:-len(vertices), 0] -= .35
+        plants[-len(vertices):, 0] += .35
+        indices = faces + len(vertices) * np.arange(count, dtype="i4")[:, None, None]
+        scene = self._prepare(plants, indices.reshape(-1, 3), [0.], name="shrub leaves")
+        for height, triangles in ((5., 4), (.5, len(faces)), (5., 4)):
+            counts, red = self._draw(scene, .35, span=.15, height=height)
+            self.assertEqual(counts, (1, triangles))
+            self.assertEqual(red.max(), 255)
+        self.assertEqual(self._draw(scene, 0., height=5.)[0], (1, count * 4))
+
+    def test_fern_draws_in_all_three_levels_and_returns_to_full_detail(self):
+        points, faces = fern()
+        reduced = small_shoot("woodland ferns", points, faces)
+        levels = ShootLevels.from_template(points, reduced, 120.)
+        scene = self._prepare(
+            np.ascontiguousarray(points, "f4"), np.ascontiguousarray(faces, "i4"),
+            [0.], variant=levels, name="woodland ferns",
+        )
+        for height, count in ((.5, len(faces)), (3., len(reduced.faces)), (9., 2), (.5, len(faces))):
+            counts, red = self._draw(scene, 0., height=height)
+            self.assertEqual(counts, (1, count))
+            self.assertTrue(red.any())
 
     def test_move_away_from_a_shoot_and_return_without_drawing_two_levels(self):
         detailed = np.array([[0, 1, 2], [0, 2, 1]], "i4")
