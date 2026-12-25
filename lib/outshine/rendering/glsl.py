@@ -140,7 +140,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.render_metadata import record_render, render_parameters
-from outshine.rendering.screen import SCREEN
+from outshine.rendering.screen import SCREEN, display_size
 from outshine.rendering.shadow_instances import ShadowInstances
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
@@ -2915,8 +2915,7 @@ def save_display(display, path):
 
 @contextmanager
 def display_pass(ctx, target, exposure_ev, daylight, *, resident=False):
-    width, height = target.size
-    size = (width * 2 // 3, height * 2 // 3) if resident else (width // 2, height // 2)
+    size = display_size(target.size, resident=resident)
     display = ctx.simple_framebuffer(size, components=4)
     lut = ctx.texture(
         (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"

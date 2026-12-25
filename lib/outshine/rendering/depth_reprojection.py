@@ -84,13 +84,14 @@ class DepthTiles:
 class DepthReprojection:
     """Project depth patches, accumulate radiance and reconstruct gaps."""
 
-    def __init__(self, station, resources, near_clip=DEFAULT_CLIP_NEAR_M):
+    def __init__(self, station, resources, near_clip=DEFAULT_CLIP_NEAR_M, *, target=None):
         self.station = station
         self.ctx = ctx = station.ctx
+        self.target = station.target if target is None else target
         self.selection = tiles = DepthTiles(station)
         # A backdrop patch shares one parallax estimate across 2 x 2 samples.
         self.stride = 2 if tiles.side % 2 == 0 else 1
-        size = station.target.size
+        size = self.target.size
 
         def own(obj):
             resources.callback(obj.release)
@@ -108,6 +109,7 @@ class DepthReprojection:
         program["grid"].value = station.grid
         program["side"].value = tiles.side
         program["nearClip"].value = near_clip
+        program["outputScale"].value = self.target.width / station.target.width
         self.gather_draw = own(ctx.vertex_array(program, [(self.buffer, "3i /i", "tile")]))
         self.samples = own(ctx.texture(size, 4, dtype="f2"))
         self.samples.repeat_x = self.samples.repeat_y = False
@@ -124,7 +126,7 @@ class DepthReprojection:
         mip_texels = sum((w >> i) * (h >> i) for i in range(self.level + 1))
         self.bytes = self.buffer.size + w * h * 2 + mip_texels * 8
 
-    def project(self, look, focal, delta, *, target=None):
+    def project(self, look, focal, delta):
         camera = np.linalg.inv(ray_basis(look, focal)).T
         tiles = self.selection.visible(camera, delta)
         self.buffer.write(tiles)
@@ -143,7 +145,7 @@ class DepthReprojection:
         self.gather_draw.render(gl.POINTS, vertices=count, instances=len(tiles))
         ctx.disable(gl.BLEND | gl.PROGRAM_POINT_SIZE)
 
-        (self.station.target if target is None else target).use()
+        self.target.use()
         self.samples.build_mipmaps(max_level=self.level)
         self.samples.use(0)
         self.inverse_depth_sum.use(1)

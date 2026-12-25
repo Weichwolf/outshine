@@ -121,7 +121,7 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
 
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
-  vec4 farSample = texelFetch(backdrop, pixel, 0);
+  vec4 farSample = textureLod(backdrop, ndc * .5 + .5, 0.);
   colour = vec4(farSample.rgb, 1.);
   float z = texelFetch(surfaceDepth, pixel, 0).x;
   if (z >= 1.) return;
