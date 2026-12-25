@@ -24,7 +24,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, MOSS_MAT
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
-from .ground_pages import GroundIndex, GroundLight, GroundPages
+from .ground_pages import GROUND_DETAIL_RADIUS, GroundIndex, GroundLight, GroundPages
 from .near_geometry import NearGeometry, NearMaterial
 from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
@@ -62,6 +62,11 @@ def _material(name, box_detail=None):
 class Travel:
     """One lighting capture and one resident set of spatial batches for a local trip."""
 
+    @staticmethod
+    def reach_for(local_shadow_width):
+        """Reserve room for fine ground pages inside the local light field."""
+        return .5 * local_shadow_width - GROUND_DETAIL_RADIUS
+
     def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, box_detail=None):
         self.ctx = ctx = station.ctx
         self.shader = shader
@@ -72,6 +77,7 @@ class Travel:
         # inside it even with a 3x magnification of the closest far samples.
         self.aperture = .9 * reach
         self.radius = 2 * self.aperture / 3
+        self.shadow_width = 2 * (self.radius + GROUND_DETAIL_RADIUS)
         self.span = 2 * reach
         # Flat water can expose a whole strip behind a bank. Keep the
         # receivers through the local lighting region, without their plants.

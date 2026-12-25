@@ -1288,8 +1288,9 @@ def shadow_passes(world, direction):
 class ShadowTiles:
     """Retain direct-light depth in the fixed scene's shared atlas."""
 
-    def __init__(self, world, direction, target):
+    def __init__(self, world, direction, target, *, station_width=None):
         self.eye = world.eye.copy()
+        self.station_width = station_width
         self.anchors = {tile: matrix[:3, 3].copy() for _, tile, matrix in shadow_passes(world, direction)}
         self.target = target
         self.valid = {}
@@ -1298,6 +1299,12 @@ class ShadowTiles:
     def capture(self, sample, tile, bounds, centre):
         x, y, side = bounds
         if tile == "nearShadowTile":
+            if self.station_width is not None:
+                # All panorama panels and walking views sample one fixed
+                # light field. Use the complete padded tile, including on return.
+                sample[:2, :3] *= NEAR_SHADOW_WIDTH / self.station_width
+                sample[:2, 3] = -sample[:2, :3] @ self.eye
+                return sample, bounds
             base = NEAR_SHADOW_RESOLUTION
         elif tile == "localShadowTile":
             base = LOCAL_SHADOW_RESOLUTION
@@ -1378,7 +1385,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
-    prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
+    width = retained.station_width if retained is not None else None
+    prog["nearShadowWidth"].value = width or NEAR_SHADOW_WIDTH
     caster_lists = [
         shadow_casters(ctx, depth, draws, matrix) for _, _, matrix in passes
     ]
@@ -3194,7 +3202,7 @@ def prepare_room_daylight(ctx, fields, world, camera, right, up, sunlight, shado
             program["right"].value = tuple(right)
             program["up"].value = tuple(up)
             program["floorRadiance"].value = tuple(radiance)
-            texel = NEAR_SHADOW_WIDTH / NEAR_SHADOW_RESOLUTION
+            texel = shadow_program["nearShadowWidth"].value / shadow_program["nearShadowTile"].value[2]
             program["bias"].value = texel / (sun_up * LOCAL_SHADOW_SPAN[1])
             ctx.blend_func = (moderngl.ONE, moderngl.ONE)
             ctx.enable(moderngl.BLEND)
@@ -3956,7 +3964,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    travel_reach = LOCAL_SHADOW_SPAN[0] * .25
+    travel_reach = Travel.reach_for(LOCAL_SHADOW_SPAN[0])
     if capturing:
         transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
         if envelope is not None:
@@ -4143,7 +4151,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         sky_anchor[2] = sky_volume.centre[2]
     sky_maps = None
     shadow_direction = moon.direction if shadow_moon else beam
-    direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     water_receivers = None
@@ -4184,6 +4191,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
     view_parts.clear()
+    direct_tiles = None
+    if rotating:
+        width = travel.shadow_width if travel is not None and padded_sky else None
+        direct_tiles = ShadowTiles(world, shadow_direction, shadow_target, station_width=width)
 
     def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):
         defaults[0].use(2)
