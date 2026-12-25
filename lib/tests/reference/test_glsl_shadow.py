@@ -1080,7 +1080,7 @@ void main() {
                 return glsl.surface_vao(ctx, program, batch.points, batch.indices, stream, batch.attributes)
 
             draws = [tree, stem]
-            selector = glsl.ViewInstances(ctx, stack, draws, vao, {id(tree): (points, faces)})
+            selector = glsl.ViewInstances(ctx, stack, draws, vao, {tree.indices: (points, faces)})
             if not selector.jobs:
                 self.skipTest("No compute or indirect draw support")
             self.assertEqual(selector.jobs[id(stem)][1:], (153, 1))
@@ -1105,7 +1105,7 @@ void main() {
             stack.callback(single.release)
             stack.callback(trunk.release)
             draws = [trunk, single]
-            selector = glsl.ViewInstances(ctx, stack, draws, vao, {id(single): (points, faces)})
+            selector = glsl.ViewInstances(ctx, stack, draws, vao, {single.indices: (points, faces)})
             self.assertEqual(set(selector.jobs), {id(single)})
             matrix = np.eye(4, dtype="f4")
             list(glsl.view_batches(ctx, program, draws, matrix, indirect=selector))
@@ -1121,7 +1121,7 @@ void main() {
             ferns = glsl.upload(ctx, program, "woodland ferns", points, faces, places[:1], world_detail=True)
             stack.callback(ferns.release)
             self.assertIsNotNone(ferns.fixed_box)
-            selector = glsl.ViewInstances(ctx, stack, [ferns], vao, {id(ferns): (points, faces)})
+            selector = glsl.ViewInstances(ctx, stack, [ferns], vao, {ferns.indices: (points, faces)})
             for shift in (0., 30., -8., 0.):
                 matrix[0, 3] = shift
                 visible = list(glsl.view_batches(ctx, program, [ferns], matrix, indirect=selector))

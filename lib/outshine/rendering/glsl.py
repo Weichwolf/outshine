@@ -179,7 +179,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel
+from outshine.rendering.travel import Travel, is_ground
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -2144,7 +2144,7 @@ class SurfaceMaterials:
                 indirect.finish()
         return glazing
 
-    def draw(self, draws, *, capture=False, indirect=None, probe=False):
+    def draw(self, draws, *, capture=False, indirect=None, probe=False, ranges=None):
         # Other passes can change both textures and uniforms. Start each
         # pass with unknown bindings and preserve the original depth order.
         active = {}
@@ -2193,7 +2193,11 @@ class SurfaceMaterials:
                         texture.use(unit)
                         bound[unit] = texture
                 previous = key
-            self._submit(batch, indirect)
+            if ranges is not None and (span := ranges.get(id(batch))) is not None:
+                array, first, count = span
+                array.render(first=first, vertices=count)
+            else:
+                self._submit(batch, indirect)
         return glazing
 
 
@@ -3611,6 +3615,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         deferred_floor=deferred_floor, deferred_tracks=deferred_tracks,
     )
     finish_stage("surface_meshes")
+    # Floor attributes can replace a draw record. Keep the CPU mesh
+    # attached to the original index buffer through those replacements.
     view_parts = {}
     for n, v, f, blend, rain, normals in surfaces:
         if world.submerged is None and n in (WINDOW_GLAZING, "glass"):
@@ -3630,8 +3636,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         if n == "unpaved road" and (finish := deferred_tracks.pop(id(f), None)) is not None:
             tracks[id(draws[-1])] = v, f, finish
-        if capturing and draws[-1] is not None and draws[-1].indices.size // 4 >= MIN_PART_INDICES:
-            view_parts[id(draws[-1])] = v, f
+        if capturing and draws[-1] is not None and (
+            draws[-1].indices.size // 4 >= MIN_PART_INDICES or is_ground(n)
+        ):
+            view_parts[draws[-1].indices] = v, f
     finish_stage("surface_upload")
     herb_proxies = {}
     travel_variants = {}
@@ -3642,7 +3650,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             # A scattered patch can span the whole view. Cull contiguous
             # ranges while keeping the fitted vertex positions and draw order.
             if batch.fixed_box is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             reduced = probe_herb_faces(name, vertices, faces)
             if capturing and (small := small_shoot(name, vertices, faces)):
                 # Preserve resolvable detail even on the largest shoot in a batch.
@@ -3668,7 +3676,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             )
             draws.append(batch)
             if rotating and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             if batch is not None and grouped is not None and name == grouped[0]:
                 caster = upload(ctx, prog, name, *grouped[1], plants, templates=templates)
                 if caster is not None:
@@ -3690,7 +3698,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
             draws.append(batch)
             if capturing and batch is not None and batch.indices.size // 4 >= MIN_PART_INDICES:
-                view_parts[id(batch)] = vertices, faces
+                view_parts[batch.indices] = vertices, faces
             if batch is not None and family is not None and name == "foliage":
                 probe_families.setdefault((family, name), []).append((meshes.probe_step, batch, vertices, None))
             if rotating and batch is not None and (name.endswith(" bark") or name in PROBE_SPRAYS):
@@ -4440,7 +4448,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         field.capture(world, draw_frame)
         capturing_backdrop = True
         travel.capture(
-            world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil, bed_map,
+            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, veil, bed_map,
         )
         if sky_maps is not None:
             sky_maps.bind_travel(travel.program)

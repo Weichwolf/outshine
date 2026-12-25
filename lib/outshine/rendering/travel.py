@@ -1,6 +1,5 @@
 """Reconstruct the distant field behind depth-tested local meshes during travel."""
 
-from contextlib import ExitStack
 from time import perf_counter
 
 import moderngl as gl
@@ -18,6 +17,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, MOSS_MAT
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
+from .ground_pages import GroundIndex, GroundLight
 from .near_geometry import NearGeometry
 from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
@@ -29,7 +29,7 @@ GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
 BLADE_MAGNIFICATION = 1.2
 
 
-def _ground(name):
+def is_ground(name):
     return name in GROUND or surface_properties(name)[0] in GROUND
 
 
@@ -45,33 +45,6 @@ def _material(name):
     elif name.endswith((" blades", " straw")):
         family = 4
     return (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.)), family
-
-
-def _ground_light(ctx, texture, program, origin, span, batches, materials):
-    """Reuse the actual PBR program on a plan view, storing height for overpass rejection."""
-    side = texture.width
-    clip = np.diag([2 / span, 2 / span, -2 / span, 1.])
-    clip[:3, 3] = -clip[:3, :3] @ origin
-    program["viewProjection"].write(np.ascontiguousarray(clip.T, dtype="f4"))
-    program["eye"].value = tuple(origin)
-    program["diffuseProbe"].value = 0
-    program["groundChart"].value = True
-    program["glazingPass"].value = 0
-    with ExitStack() as stack:
-        depth = ctx.depth_renderbuffer((side, side))
-        stack.callback(depth.release)
-        target = ctx.framebuffer([texture], depth)
-        stack.callback(target.release)
-        target.use()
-        ctx.enable(gl.DEPTH_TEST)
-        target.clear(alpha=-span, depth=1.)
-        try:
-            ground = (batch for batch in batches if _ground(batch.name))
-            materials.draw(ground, capture=False, indirect=None, probe=False)
-        finally:
-            program["groundChart"].value = False
-    texture.repeat_x = texture.repeat_y = False
-    texture.build_mipmaps()
 
 
 class Travel:
@@ -106,6 +79,7 @@ class Travel:
         layers = {0: water, 4: cover}
         for batch in batches:
             layers.get(_material(batch.name)[1], local).append(batch)
+        self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
@@ -153,7 +127,7 @@ class Travel:
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
-    def capture(self, world, draw, resources, program, shadow, batches, materials, sky, veil, bed):
+    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, veil, bed):
         start = perf_counter()
         self.distant.capture(world, draw)
         self.view = DepthReprojection(self.distant, resources, self.near, target=self.background)
@@ -177,7 +151,11 @@ class Travel:
         self.shadow = shadow
         # The panel writer bound the depth texture over atmospheric transmission.
         veil.use(program["veil"].value)
-        _ground_light(self.ctx, self.ground, program, self.origin, self.span, batches, materials)
+        self.light = GroundLight(
+            self.ctx, resources, self.ground_index, materials, self.origin, self.span, vertex_array,
+        )
+        self.bytes += self.light.indices.size
+        self.light.capture(self.ground)
         self.station.target.use()
         self.ctx.finish()
         self.capture_s = perf_counter() - start
