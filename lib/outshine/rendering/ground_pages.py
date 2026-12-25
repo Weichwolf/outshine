@@ -1,8 +1,10 @@
 """Plan-view lighting reuses the fitted surfaces and their material order."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
 from itertools import pairwise
+from math import floor
 
 import moderngl as gl
 import numpy as np
@@ -137,3 +139,103 @@ class GroundLight:
             self.render(target, self.index.patch((0., 0.), self.span))
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
+
+
+# Two metres at the previous 48 m chart's texel density. One texel on
+# either side lets bilinear filtering cross a page boundary.
+PAGE_M = 2.
+PAGE_PIXELS = 160
+PITCH = PAGE_PIXELS + 2
+PAGE_SPAN = PAGE_M * PITCH / PAGE_PIXELS
+SLOTS = 8
+HALF = 3
+
+
+class GroundWindow:
+    """Keep the previous square readable until the approaching strip is ready."""
+
+    def __init__(self):
+        self.slots = {}
+        self.live = self.requested = None
+        self.missing = []
+
+    @staticmethod
+    def slot(cell):
+        return cell[0] % SLOTS, cell[1] % SLOTS
+
+    def request(self, xy):
+        cell = tuple(floor(x / PAGE_M + .5) for x in xy)
+        if cell == self.requested:
+            return
+        self.requested = cell
+        if self.live and any(abs(a - b) > SLOTS - 2 * HALF for a, b in zip(self.live, cell, strict=True)):
+            # An abrupt move can overwrite slots needed by the last square.
+            self.live = None
+        x, y = cell
+        self.missing = []
+        for j in range(y - HALF, y + HALF):
+            for i in range(x - HALF, x + HALF):
+                key = i, j
+                if self.slots.get(self.slot(key)) != key:
+                    self.missing.append(key)
+        if not self.missing:
+            self.live = cell
+
+    def store(self, key):
+        self.slots[self.slot(key)] = key
+        self.missing.remove(key)
+        if not self.missing:
+            self.live = self.requested
+
+
+class GroundPages:
+    """Prepare a missing index list off-thread. Shade one dirty rectangle on the GL thread."""
+
+    def __init__(self, resources, light, bind, program):
+        self.light, self.bind, self.program = light, bind, program
+        self.worker = resources.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="ground"))
+        self.pending = None
+        self.window = GroundWindow()
+        size = (PITCH * SLOTS,) * 2
+        ctx = light.ctx
+        self.texture = ctx.texture(size, 4, dtype="f2")
+        resources.callback(self.texture.release)
+        self.texture.filter = gl.LINEAR, gl.LINEAR
+        depth = ctx.depth_renderbuffer(size)
+        resources.callback(depth.release)
+        self.target = ctx.framebuffer([self.texture], depth)
+        resources.callback(self.target.release)
+        self.nbytes = size[0] ** 2 * 12
+        self.program["pageGrid"].value = PAGE_M, SLOTS, PITCH
+        self.program["fineGround"].value = 9
+        self.window.request((0., 0.))
+        for key in tuple(self.window.missing):
+            self._write(key, self._patch(key))
+
+    def _patch(self, key):
+        centre = tuple((k + .5) * PAGE_M for k in key)
+        return self.light.index.patch(centre, PAGE_SPAN)
+
+    def _write(self, key, patch):
+        i, j = self.window.slot(key)
+        self.bind()
+        self.light.render(self.target, patch, (i * PITCH, j * PITCH, PITCH, PITCH))
+        self.window.store(key)
+
+    def update(self, xy, measure):
+        self.window.request(xy)
+        written = size = 0
+        if self.pending is not None:
+            key, future = self.pending
+            if future.done():
+                self.pending = None
+                patch = future.result()
+                if key in self.window.missing:
+                    with measure("ground_page"):
+                        self._write(key, patch)
+                    written, size = 1, patch.indices.nbytes
+        if self.pending is None and self.window.missing:
+            key = self.window.missing[0]
+            self.pending = key, self.worker.submit(self._patch, key)
+        self.program["groundClip"].value = (*self.window.live, HALF) if self.window.live else (0., 0., 0.)
+        return written, size

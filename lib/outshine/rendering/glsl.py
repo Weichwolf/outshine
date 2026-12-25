@@ -2414,7 +2414,7 @@ def cover_demand(
         prog["viewProjection"].write(camera.T.astype("f4").tobytes())
 
 
-def finish_tracks(ctx, prog, target, draws, tracks, views):
+def finish_tracks(ctx, prog, target, draws, tracks, views, *, view_parts=None):
     """Leave hidden wear on the original shadow planes and refine visible panels in place."""
     hidden = {}
     if views is not None:
@@ -2457,6 +2457,8 @@ def finish_tracks(ctx, prog, target, draws, tracks, views):
             detail = upload(ctx, prog, name, vertices, faces, batch.placements, ground_blend=blend)
             if detail is not None:
                 result.append(detail)
+                if view_parts is not None:
+                    view_parts[detail.indices] = vertices, faces
         batch.release()
     return result
 
@@ -3766,7 +3768,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating:
         known_views = False
     if tracks:
-        draws = finish_tracks(ctx, prog, target, draws, tracks, views if known_views else None)
+        draws = finish_tracks(
+            ctx, prog, target, draws, tracks, views if known_views else None,
+            view_parts=view_parts if capturing else None,
+        )
         tracks.clear()
     if known_views:
         # Glazing has a separate blended pass. Other surfaces all use
@@ -4132,6 +4137,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
     view_parts.clear()
 
+    def bind_surfaces(shadow):
+        defaults[0].use(2)
+        defaults[0].use(REFLECTION_TEXTURE_UNIT)
+        shadow.use(SHADOW_TEXTURE_UNIT)
+        atlas.use(7)
+        brdf.use(8)
+        veil.use(1)
+        surface_atlas.use(SURFACE_ATLAS_TEXTURE_UNIT)
+
     def draw_frame(look, *, offset_east_north_m=None):
         nonlocal sky_maps, prepare_turn, rear_probe
         # A skipped or ineligible rear pass invalidates the capture.
@@ -4184,6 +4198,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "travel_bytes": travel.bytes,
                 "travel_capture_s": travel.capture_s,
                 "travel_radius_m": travel.radius,
+                "ground_page_writes": travel.page_writes if representation == "travel" else 0,
+                "ground_index_bytes": travel.page_bytes if representation == "travel" else 0,
+                "ground_pages_pending": len(travel.pages.window.missing) if travel.pages else 0,
                 "near_draws": calls,
                 "near_triangles": triangles,
                 "static_mesh_bytes": mesh_bytes,
@@ -4211,13 +4228,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             with measure("sky"):
                 stars = star_layer.project(world, environment)
                 redraw(right, up, (lunar, stars, visible_aurora(world, environment)))
-            defaults[0].use(2)
-            defaults[0].use(REFLECTION_TEXTURE_UNIT)
-            defaults[0].use(SHADOW_TEXTURE_UNIT)
-            atlas.use(7)
-            brdf.use(8)
-            veil.use(1)
-            surface_atlas.use(SURFACE_ATLAS_TEXTURE_UNIT)
+            bind_surfaces(defaults[0])
             ctx.enable(moderngl.DEPTH_TEST)
         prog["viewProjection"].write(m.T.astype("f4").tobytes())
         right_axis, up_axis = reflection_axes(world.look, world.focal)
@@ -4454,8 +4465,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if capturing:
         field.capture(world, draw_frame)
         capturing_backdrop = True
+        origin_km = atmospheric_eye_km(world)
+
+        def bind_ground():
+            bind_surfaces(shadow_atlas)
+            bed_map.use(TRANSMISSION_TEXTURE_UNIT)
+            prog["eyeKm"].value = origin_km
+            set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
+
         travel.capture(
-            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, veil, bed_map,
+            world, draw_frame, resources, prog, shadow_atlas, surface_vao, materials, sky_irradiance, bind_ground, bed_map,
         )
         if sky_maps is not None:
             sky_maps.bind_travel(travel.program)

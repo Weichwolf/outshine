@@ -17,7 +17,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, MOSS_MAT
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
-from .ground_pages import GroundIndex, GroundLight
+from .ground_pages import GroundIndex, GroundLight, GroundPages
 from .near_geometry import NearGeometry
 from .panorama import SHADERS, StationPanorama, ray_basis
 from .screen import SCREEN, display_size
@@ -117,8 +117,11 @@ class Travel:
         p["groundSpan"].value = self.span
         p["clipRange"].value = self.near, self.far
         self.distant = StationPanorama(ctx, station.target, resources)
-        # Reserve one image width per radius across the ground.
-        side = 2 * size[0]
+        # One image width across the coarse field. Pages supply fine detail near the eye.
+        side = size[0]
+        self.pages = None
+        self.page_writes = self.page_bytes = 0
+        p["pageGrid"].value = 1., 1., 3.
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes
         if impostors:
@@ -127,7 +130,7 @@ class Travel:
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
-    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, veil, bed):
+    def capture(self, world, draw, resources, program, shadow, vertex_array, materials, sky, bind_ground, bed):
         start = perf_counter()
         self.distant.capture(world, draw)
         self.view = DepthReprojection(self.distant, resources, self.near, target=self.background)
@@ -149,19 +152,23 @@ class Travel:
             bias.append(.8 * extent / (program[tile].value[2] * depth))
         p["shadowBias"].value = tuple(bias)
         self.shadow = shadow
-        # The panel writer bound the depth texture over atmospheric transmission.
-        veil.use(program["veil"].value)
+        bind_ground()
         self.light = GroundLight(
             self.ctx, resources, self.ground_index, materials, self.origin, self.span, vertex_array,
         )
         self.bytes += self.light.indices.size
         self.light.capture(self.ground)
+        if self.ground_index.batches:
+            self.pages = GroundPages(resources, self.light, bind_ground, self.program)
+            self.bytes += self.pages.nbytes
         self.station.target.use()
         self.ctx.finish()
         self.capture_s = perf_counter() - start
 
     def project(self, world, clip, delta, measure):
         ctx = self.ctx
+        if self.pages:
+            self.page_writes, self.page_bytes = self.pages.update(delta[:2], measure)
         with measure("background"):
             samples, upload = self.view.project(world.look, world.focal, delta)
         with measure("near_geometry"):
@@ -180,7 +187,7 @@ class Travel:
             ctx.disable(gl.DEPTH_TEST)
             for unit, tex in enumerate((
                 self.station.atlas, self.backdrop, self.paint, self.shade, self.depth, self.shadow, self.ground,
-                self.bed or self.ground, self.distant.atlas,
+                self.bed or self.ground, self.distant.atlas, self.pages.texture if self.pages else self.ground,
             )):
                 tex.use(unit)
             self.program["eye"].value = tuple(world.eye)

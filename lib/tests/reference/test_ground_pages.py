@@ -4,7 +4,13 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.rendering.ground_pages import GroundIndex
+from outshine.rendering.ground_pages import (
+    HALF,
+    PAGE_M,
+    SLOTS,
+    GroundIndex,
+    GroundWindow,
+)
 
 
 def _surface(tx=0.):
@@ -59,3 +65,53 @@ class GroundIndexTest(unittest.TestCase):
             patch = index.patch((0., 0.), 16.)
             self.assertEqual(patch.ranges, ())
             self.assertEqual(patch.indices.shape, (0, 3))
+
+
+class GroundWindowTest(unittest.TestCase):
+    @staticmethod
+    def _fill(window):
+        for key in tuple(window.missing):
+            window.store(key)
+
+    def test_out_and_back_reuses_both_sides_of_a_seam(self):
+        window = GroundWindow()
+        window.request((0., 0.))
+        self.assertIsNone(window.live)
+        self.assertEqual(len(window.missing), (2 * HALF)**2)
+        self._fill(window)
+        self.assertEqual(window.live, (0, 0))
+
+        for direction in (1, -1):
+            window.request((PAGE_M * direction, 0.))
+            self.assertEqual(len(window.missing), 2 * HALF)
+            old = window.live
+            for key in tuple(window.missing)[:-1]:
+                window.store(key)
+                self.assertEqual(window.live, old)
+            window.store(window.missing[0])
+            self.assertEqual(window.live, (direction, 0))
+            window.request((0., 0.))
+            self.assertFalse(window.missing)
+            self.assertEqual(window.live, (0, 0))
+
+    def test_diagonal_travel_never_aliases_a_visible_cell(self):
+        window = GroundWindow()
+        for x in range(-20, 20):
+            window.request((x * PAGE_M, -x * PAGE_M))
+            self._fill(window)
+            self.assertLessEqual(len(window.slots), SLOTS**2)
+            for i in range(-HALF, HALF):
+                for j in range(-HALF, HALF):
+                    key = x + i, -x + j
+                    self.assertEqual(window.slots[window.slot(key)], key)
+
+    def test_jump_exposes_the_fallback_until_the_square_is_complete(self):
+        window = GroundWindow()
+        window.request((-PAGE_M, 0.))
+        self._fill(window)
+        window.request((0., PAGE_M))
+        window.store(window.missing[0])
+        window.request((SLOTS * PAGE_M, 0.))
+        self.assertIsNone(window.live)
+        self._fill(window)
+        self.assertEqual(window.live, (SLOTS, 0))
