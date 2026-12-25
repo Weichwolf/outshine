@@ -165,7 +165,7 @@ void main() {
             trip = Travel(station, resources, world, 24., [pavement, trunk], {}, shader)
             for field in (station, trip.distant):
                 field.capture(world, lambda _: target.clear(0., 0., 1., 1., depth=1.))
-            trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+            trip.view = DepthReprojection(trip.distant, resources)
             trip.shadow = ctx.texture((1, 1), 1)
             resources.callback(trip.shadow.release)
             side = trip.ground.width
@@ -214,7 +214,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             for dx in (0., 5., -4., 0.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
@@ -241,7 +241,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             view.project(world.look, world.focal, np.array([9., 11., 0.]))
             samples = np.frombuffer(view.samples.read(), "f2").reshape(*target.size[::-1], 4)
             self.assertTrue(np.all(samples[5:-5, 46:-46, 3] > 0.))
@@ -265,7 +265,7 @@ void main() {
         with ExitStack() as resources:
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             for dx in (-4., 4.):
                 view.project(world.look, world.focal, np.array([dx, 0., 0.]))
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
@@ -284,7 +284,7 @@ void main() {
             atlas[35, 97] = (1., 0., 0., 1. / 24.)
             atlas[28:42, 116:134] = (0., 1., 0., 1. / 24.)
             station.atlas.write(atlas)
-            view = DepthReprojection(station, resources, backdrop=True)
+            view = DepthReprojection(station, resources)
             view.project(PANEL_LOOKS[0], 700., np.array([5., 0., 0.]))
             frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(height, width, 4)
             self.assertLess(frame[:, :, 0].max(), .01)
@@ -320,7 +320,7 @@ void main() {
             for distance in (240000., 26.):
                 depth = np.log1p(distance) / np.log(240001.)
                 trip.distant.capture(world, lambda _, z=depth: target.clear(1., 0., 0., 1., depth=z))
-                trip.view = DepthReprojection(trip.distant, resources, backdrop=True)
+                trip.view = DepthReprojection(trip.distant, resources)
                 world.eye[0] = 3.
                 trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
                 frame = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
@@ -349,8 +349,6 @@ void main() {
             station = StationPanorama(ctx, target, resources)
             station.capture(world, draw)
             view = DepthReprojection(station, resources)
-            self.assertGreater(view.selection.radius, 1.5)
-            self.assertLessEqual(view.selection.radius, 2.01)
             frames = []
             for dx in (0., .6, -.6, 0.):
                 samples, upload = view.project(world.look, world.focal, np.array([dx, 0., 0.]))

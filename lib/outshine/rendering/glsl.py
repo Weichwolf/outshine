@@ -108,7 +108,6 @@ from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering import portal_irradiance
 from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.compute import compute_program
-from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.display import (
     DAYLIGHT_BANDS,
     DISPLAY_EXPOSURE_EV,
@@ -4105,7 +4104,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prepare_turn = rotating
     rear_probe = None
     station = None
-    walk = None
     travel = None
     capturing_backdrop = False
     if capturing:
@@ -4145,18 +4143,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         world.look = look
         delta = world.eye - origin_eye if station is not None else None
         distance = np.linalg.norm(delta) if station is not None else None
-        if station is not None and distance <= max(walk.selection.radius, travel.radius):
-            samples = tile_bytes = calls = triangles = 0
-            if distance > walk.selection.radius:
+        if station is not None and distance <= travel.radius:
+            if world.eye is origin_eye:
+                representation = "panorama"
+                samples = tile_bytes = calls = triangles = 0
+                with measure(representation):
+                    station.project(look, world.focal)
+            else:
                 representation = "travel"
                 samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
-            else:
-                representation = "panorama" if world.eye is origin_eye else "reprojection"
-                with measure(representation):
-                    if world.eye is origin_eye:
-                        station.project(look, world.focal)
-                    else:
-                        samples, tile_bytes = walk.project(look, world.focal, delta)
             with measure("display"):
                 display = resolve()
             return display, {
@@ -4169,8 +4164,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "representation": representation,
                 "panorama_bytes": station.bytes,
                 "panorama_capture_s": station.capture_s,
-                "reprojection_bytes": walk.bytes,
-                "reprojection_radius_m": walk.selection.radius,
                 "reprojection_samples": samples,
                 "reprojection_tile_bytes": tile_bytes,
                 "travel_bytes": travel.bytes,
@@ -4445,8 +4438,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     finish_stage("atlas_and_pass_setup")
     if capturing:
         field.capture(world, draw_frame)
-        walk = DepthReprojection(field, resources, getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M))
-        walk.project(world.look, world.focal, np.zeros(3))
         capturing_backdrop = True
         travel.capture(
             world, draw_frame, resources, prog, shadow_atlas, colour_draws, materials, sky_irradiance, veil, bed_map,

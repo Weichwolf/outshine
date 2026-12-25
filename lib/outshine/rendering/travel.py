@@ -148,7 +148,7 @@ class Travel:
     def capture(self, world, draw, resources, program, shadow, batches, materials, sky, veil, bed):
         start = perf_counter()
         self.distant.capture(world, draw)
-        self.view = DepthReprojection(self.distant, resources, self.near, backdrop=True)
+        self.view = DepthReprojection(self.distant, resources, self.near)
         self.bytes += self.view.bytes
         p = self.program
         p["skyIrradiance"].write(sky)
