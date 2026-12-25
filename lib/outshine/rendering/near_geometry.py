@@ -14,6 +14,12 @@ def _near(centres, half, eye, radius):
     return np.einsum("ij,ij->i", d, d) <= radius**2
 
 
+def _magnified(origin, eye, ratio):
+    """Sphere where |point - origin| >= ratio * |point - eye|, for ratio > 1."""
+    offset = (eye - origin) / (ratio * ratio - 1.)
+    return eye + offset, ratio * np.linalg.norm(offset)
+
+
 def _groups(centres, half, side):
     # Sort once. Keep adjacent cells in runs so that a turn changes only
     # the instance offsets and counts, never the contents of the buffers.
@@ -91,10 +97,17 @@ def _pieces(batch, mesh, origin, reach, own, ctx):
 class NearGeometry:
     """Cull static packets against both the actual eye and the capture cutout."""
 
-    def __init__(self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *, variants=None):
+    def __init__(
+        self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *,
+        variants=None, magnification=None,
+    ):
         self.origin = origin
         self.reach = reach
         self.mobile = radius > 0.
+        self.magnification = magnification
+        extent = reach + radius
+        if magnification is not None:
+            extent = max(reach, radius * magnification / (magnification - 1.))
         self.program = program
         self.ranges = []
         self.bytes = 0
@@ -110,7 +123,7 @@ class NearGeometry:
             vao = None
             variant = variants.get(id(batch)) if variants else None
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, None if variant else meshes.get(id(batch)), origin, reach + radius, own, ctx,
+                batch, None if variant else meshes.get(id(batch)), origin, extent, own, ctx,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
@@ -150,7 +163,10 @@ class NearGeometry:
         distance = self.centres @ axes + self.half @ np.abs(axes) + planes[:, 3]
         mask = self.base
         if self.mobile and eye is not self.origin:
-            mask = mask | _near(self.centres, self.half, eye, self.reach)
+            centre, radius = (eye, self.reach) if self.magnification is None else _magnified(
+                self.origin, eye, self.magnification,
+            )
+            mask = mask | _near(self.centres, self.half, centre, radius)
         # Allow for shader rounding at cell and frustum boundaries.
         visible = mask & (distance.min(axis=1) >= -.001)
         if self.variants is None:

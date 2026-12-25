@@ -9,7 +9,7 @@ uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
-uniform float reach, groundSpan;
+uniform float reach, groundSpan, bladeMagnification;
 const int skyTaps = 8;
 uniform mat4 skyFrame[skyTaps];
 uniform ivec3 skyTile[skyTaps];
@@ -125,6 +125,13 @@ void main() {
   // yield to the captured grass and shrubs at the edge of live cover.
   float extent = family == 3 ? 1.5 * reach : reach;
   float fade = smoothstep(.9 * extent, extent, distance);
+  if (family == 4) {
+    // Match the magnification sphere used to select grass cells. Leave
+    // nearer captured occluders in front of this extra band of geometry.
+    float magnified = smoothstep(bladeMagnification, bladeMagnification + .25, distance / length(rel));
+    fade = min(fade, 1. - magnified * (1. - smoothstep(1.2, 1.4, occlusion)));
+    family = 1;
+  }
   // A near bank or road can become visible over a gap in the capture.
   // Ignore extrapolated colour until its depth agrees again.
   if (family >= 2)

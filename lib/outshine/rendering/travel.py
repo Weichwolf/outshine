@@ -24,6 +24,8 @@ from .screen import SCREEN
 
 ROUTES = frozenset((*ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck"))
 GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS))
+# Restore the live blades as their projected width grows by 20%.
+BLADE_MAGNIFICATION = 1.2
 
 
 def _ground(name):
@@ -39,6 +41,8 @@ def _material(name):
         family = 3
     elif name in GROUND or base in GROUND:
         family = 2
+    elif name.endswith((" blades", " straw")):
+        family = 4
     return (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.)), family
 
 
@@ -97,14 +101,19 @@ class Travel:
             vertex_shader=shader(SHADERS / "near_surface.vert"),
             fragment_shader=shader(SHADERS / "near_surface.frag"),
         ))
-        local, water = [], []
+        local, water, cover = [], [], []
+        layers = {0: water, 4: cover}
         for batch in batches:
-            (water if batch.name in WATER_MATERIALS else local).append(batch)
+            layers.get(_material(batch.name)[1], local).append(batch)
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, _material, self.origin, reach, 0., variants=variants,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0.,
+        )
+        self.cover = NearGeometry(
+            ctx, resources, self.surface, cover, meshes, _material, self.origin, reach, self.radius,
+            variants=variants, magnification=BLADE_MAGNIFICATION,
         )
         self.paint = own(ctx.texture(size, 4))
         self.shade = own(ctx.texture(size, 4))
@@ -121,6 +130,7 @@ class Travel:
         p["grid"].value = station.grid
         p["lookup"].write(np.linalg.inv(station.bases).astype("f4"))
         p["reach"].value = reach
+        p["bladeMagnification"].value = BLADE_MAGNIFICATION
         p["waterReach"].value = self.water_reach
         p["waterBed"].value = 7
         p["surroundings"].value = 8
@@ -130,7 +140,8 @@ class Travel:
         # Reserve one image width per radius across the ground.
         side = 2 * size[0]
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
-        self.bytes = self.geometry.bytes + self.water.bytes + self.distant.bytes + size[0] * size[1] * 20
+        self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes
+        self.bytes += self.distant.bytes + size[0] * size[1] * 20
         self.bytes += side**2 * 8 * 4 // 3
         self.bed = None
 
@@ -177,6 +188,7 @@ class Travel:
             self.surface["eye"].value = tuple(world.eye)
             water_calls, water_triangles = self.water.submit(clip, self.origin)
             calls, triangles = self.geometry.submit(clip, world.eye)
+            cover_calls, cover_triangles = self.cover.submit(clip, world.eye)
         with measure("near_lighting"):
             self.station.target.use()
             ctx.disable(gl.DEPTH_TEST)
@@ -189,4 +201,4 @@ class Travel:
             self.program["travel"].value = tuple(delta)
             self.program["camera"].write(ray_basis(world.look, world.focal).astype("f4"))
             self.quad.render(vertices=3)
-        return samples, upload, calls + water_calls, triangles + water_triangles
+        return samples, upload, calls + water_calls + cover_calls, triangles + water_triangles + cover_triangles

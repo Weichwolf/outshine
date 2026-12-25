@@ -30,7 +30,7 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets, *, variant=None):
+    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
         batch = SimpleNamespace(
             name="markers", fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
@@ -40,7 +40,7 @@ class NearbyGeometryTest(unittest.TestCase):
         return NearGeometry(
             self.ctx, self.stack, self.program, [batch], {id(batch): (points, faces)},
             lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
-            variants={id(batch): variant} if variant else None,
+            variants={id(batch): variant} if variant else None, magnification=magnification,
         )
 
     def _draw(self, scene, x, *, span=1.):
@@ -64,6 +64,18 @@ class NearbyGeometryTest(unittest.TestCase):
             self.assertEqual(counts, (1, 1))
             self.assertEqual(red[30, 60], 255)
         self.assertLess(scene.bytes, 4 * 20)
+
+    def test_approaching_fine_cover_revisits_only_magnified_cells(self):
+        scene = self._prepare(
+            self.base, np.array([[0, 1, 2]], "i4"), [-7., -5., 0., 5., 7.], magnification=1.5,
+        )
+        # From x=2 the patch at x=5 grows by 5/3, the one at x=7 by 7/5.
+        # Both and their opposite-side counterparts fit in the frame.
+        for eye, visible in ((0, [0]), (2, [0, 5]), (-2, [-5, 0]), (0, [0])):
+            (_, count), red = self._draw(scene, eye, span=10.)
+            self.assertEqual(count, len(visible))
+            for x in visible:
+                self.assertEqual(red[22, 60 + (x - eye) * 6], 255)
 
     def test_return_to_last_partial_index_block_of_a_template(self):
         points = np.concatenate((self.base, self.base + np.float32([6., 0., 0.])))
