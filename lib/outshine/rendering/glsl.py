@@ -3939,9 +3939,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         resources.callback(ground_atlas.release)
         resources.callback(ground_layout.release)
+    # Match the panoramic HDR target. Direct reference views and close
+    # ground pages keep full precision for material evaluation.
     surface_atlas, atlas_layout = upload_surface_atlas(
-        ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat,
+        ctx, prog, maps, SURFACE_ATLAS_TEXTURE_UNIT, repeat=repeat, dtype="f2" if capturing else "f4",
     )
+    atlas_bytes = surface_atlas.width * surface_atlas.height * (8 if capturing else 16) + atlas_layout.size
     for texture in dict.fromkeys((*cover_maps.values(), *sward_shadow_maps.values())):
         if not isinstance(texture, ReservedMipChain):
             texture.release()
@@ -4206,6 +4209,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 "device": ctx.info["GL_RENDERER"],
                 "representation": representation,
                 "panorama_bytes": station.bytes,
+                "surface_atlas_bytes": atlas_bytes,
                 "panorama_capture_s": station.capture_s,
                 "reprojection_samples": samples,
                 "reprojection_tile_bytes": tile_bytes,
@@ -4435,6 +4439,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             "static_mesh_bytes": mesh_bytes,
             "view_instance_bytes": view_bytes,
             "view_storage_bytes": materials.indirect.storage_bytes if materials.indirect else 0,
+            "surface_atlas_bytes": atlas_bytes,
             "new_details": len(textures) - before,
             "new_detail_bytes": sum(
                 texture.width * texture.height * 16 for texture in tuple(textures.values())[before:]

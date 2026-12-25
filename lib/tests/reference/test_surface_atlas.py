@@ -40,8 +40,9 @@ class SurfaceAtlasTest(unittest.TestCase):
             transforms = {SurfaceMap.HABITAT: (-.85, .94, 1., -1.)}
             window = ground_windows(maps, transforms, (0., 0.), .07)
             runs = []
-            for bounds in (None, window):
-                atlas, layout = upload_surface_atlas(ctx, program, maps, 1, windows=bounds)
+            for bounds, dtype in ((None, "f4"), (window, "f4"), (None, "f2")):
+                atlas, layout = upload_surface_atlas(ctx, program, maps, 1, windows=bounds, dtype=dtype)
+                self.assertEqual(atlas.dtype, dtype)
                 samples = []
                 for level in range(9):
                     program["level"].value = level
@@ -56,6 +57,7 @@ class SurfaceAtlasTest(unittest.TestCase):
                 resource.release()
             self.assertLess(runs[1][0], runs[0][0] / 8)
             np.testing.assert_allclose(runs[1][1], runs[0][1], atol=5e-5)
+            np.testing.assert_allclose(runs[2][1], runs[0][1], atol=1e-3)
 
     def test_padded_mip_regions_match_native_sampling(self):
         try:

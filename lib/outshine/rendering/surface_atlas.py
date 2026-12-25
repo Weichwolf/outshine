@@ -183,7 +183,7 @@ def _pack_levels(ctx, atlas, levels, rects, wrapped, unit):
             triangle.render(vertices=3)
 
 
-def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=(), windows=None):
+def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=(), windows=None, dtype="f4"):
     """Keep the driver-generated mip texels and filter them within padded regions."""
     wrapped = {maps[role] for role in repeat}
     chains = {}
@@ -205,7 +205,7 @@ def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=(), windows=None):
     (width, height), rects = pack_regions(
         [level[-1] for level in levels], ctx.info["GL_MAX_TEXTURE_SIZE"]
     )
-    atlas = ctx.texture((width, height), 4, dtype="f4")
+    atlas = ctx.texture((width, height), 4, dtype=dtype)
     atlas.repeat_x = atlas.repeat_y = False
     atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
     _pack_levels(ctx, atlas, levels, rects, wrapped, unit)
