@@ -321,6 +321,27 @@ class GroundSurfaceTest(unittest.TestCase):
             np.testing.assert_array_equal(result, np.full(len(probes), .75))
             indexed.assert_called_once()
 
+    def test_fitted_paving_requires_opposite_support_at_the_same_level(self):
+        points = np.array([[0, -0.5], [0, 0], [0, 0.5]])
+        faces = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+
+        def crossing(gap, step=0):
+            left = shapely.get_coordinates(shapely.box(-1, -1, -gap / 2, 1))[:-1]
+            right = shapely.get_coordinates(shapely.box(gap / 2, -1, 1, 1))[:-1]
+            xy = np.vstack((left, right))
+            z = 2 + 0.04 * xy[:, 0] + step * (xy[:, 0] > 0)
+            return np.c_[xy, z], faces
+
+        snapped = crossing(1e-6)
+        self.assertTrue(np.isneginf(indexed_surface_elevations(snapped)(points)).all())
+        fit = indexed_surface_elevations(snapped, fitted_seams=True)
+        np.testing.assert_allclose(fit(points), 2)
+        self.assertTrue(np.isneginf(fit(points, ceiling=1)).all())
+        edge = snapped[0], faces[:2]
+        for mesh in (edge, crossing(1e-6, 0.01), crossing(3e-6)):
+            sample = indexed_surface_elevations(mesh, fitted_seams=True)
+            self.assertTrue(np.isneginf(sample(points)).all())
+
     def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):
         def panel(lo, hi, z):
             xy = shapely.get_coordinates(shapely.box(lo, -1, hi, 1))[:-1]

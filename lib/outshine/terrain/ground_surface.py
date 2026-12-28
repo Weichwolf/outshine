@@ -1103,13 +1103,14 @@ def _grid_heights(vertices, triangles, grid):
     return result
 
 
-def indexed_surface_elevations(mesh, *, local_probes=False):
+def indexed_surface_elevations(mesh, *, local_probes=False, fitted_seams=False):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
     footprints = face_polygons(triangles[..., :2])
     valid = shapely.area(footprints) > MIN_SUPPORT_AREA_M2
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
+    probe_limit = CONTACT_TOLERANCE_M / 2 if fitted_seams else MAX_SEAM_PROBE_M
 
     def covered(xy, points, ceiling):
         site, triangle = index.query(points, predicate="covered_by")
@@ -1130,8 +1131,8 @@ def indexed_surface_elevations(mesh, *, local_probes=False):
         if local_probes and 16 <= len(xy) <= 256:
             x, y = np.asarray(xy, dtype=float).T
             bounds = shapely.box(
-                x.min() - MAX_SEAM_PROBE_M, y.min() - MAX_SEAM_PROBE_M,
-                x.max() + MAX_SEAM_PROBE_M, y.max() + MAX_SEAM_PROBE_M,
+                x.min() - probe_limit, y.min() - probe_limit,
+                x.max() + probe_limit, y.max() + probe_limit,
             )
             if not index.query(bounds).size:
                 return np.full(len(xy), -np.inf)
@@ -1141,12 +1142,14 @@ def indexed_surface_elevations(mesh, *, local_probes=False):
         if not len(missing):
             return heights
 
-        # Independently clipped triangles can disagree by a few ulps on
-        # their shared edge. Require support at matching elevations on
-        # opposite sides. Never extend an isolated edge across a void.
+        # Snapped paving can separate by more than floating-point roundoff.
+        # Bound the entire span between matching, opposite supports.
         points = np.asarray(xy[missing], dtype=float)
-        scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
-        radius = np.minimum(64 * np.spacing(scale), MAX_SEAM_PROBE_M)
+        if fitted_seams:
+            radius = np.full(len(points), probe_limit)
+        else:
+            scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
+            radius = np.minimum(64 * np.spacing(scale), probe_limit)
         near, _ = index.query(sites[missing], "dwithin", distance=radius)
         possible = np.flatnonzero(np.bincount(near) >= 2)
         if not len(possible):

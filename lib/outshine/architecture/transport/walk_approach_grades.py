@@ -42,7 +42,9 @@ def approach_regrade(approach, line, native):
     if layout is None:
         return None
     index = surface_index(native)
-    height = indexed_surface_elevations((native.vertices, native.triangles))
+    height = indexed_surface_elevations(
+        (native.vertices, native.triangles), fitted_seams=True
+    )
     floor = _fit_profile(
         approach, course, layout, native, index, height, (), prefer_low_edge=True
     )
