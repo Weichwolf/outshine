@@ -70,21 +70,21 @@ reference supports one PNG per geodetic camera. Develop continuous motion
 through the same GLSL path. Use tests and fixtures in `lib/tests/`.
 [Python module and interface contract](lib/ARCHITECTURE.md)
 
-Make the current scenes efficient before adding visual detail. Follow the
-[target architecture](lib/ARCHITECTURE.md#realtime-reuse) in Python.
-First meet [#3491](https://github.com/Weichwolf/outshine/issues/3491).
-Each 1280 × 720 GLSL PNG on the benchmark views must take less than 60 seconds
-from process launch with local sources. Check a fresh build, a camera step
-and a return separately. Preserve current image quality. Compare with the
-same camera, settings and source data. Inspect differences and reject visual
-regressions. Keep this time limit as visual quality improves.
+Prioritize usable infrastructure, buildings and vegetation in complete
+scenes. Improve the generators and [reuse their products](lib/ARCHITECTURE.md#realtime-reuse)
+in Python. Address measured limits as scene quality grows.
 
-Measure [#3999](https://github.com/Weichwolf/outshine/issues/3999) separately
-with the world and GPU resources resident. Reach sub-second frames, then
-sustain 30 FPS at 1280 × 720 during turns and travel. Time completed frames
-separately from startup and PNG capture. Preserve usable geometry, reach
-and stable coverage in motion. Inspect matched stills and motion and report
-the worst visible change alongside any measured gain.
+Maintain the [#3491](https://github.com/Weichwolf/outshine/issues/3491)
+budget. Each Vienna benchmark must take less than 60 seconds from process
+launch with local sources to a complete 1280 × 720 GLSL PNG. Check fresh
+build, camera step and return separately. Match camera, settings and source
+data. Inspect the images and reject visual regressions.
+
+Track [#3999](https://github.com/Weichwolf/outshine/issues/3999) alongside
+generator work. Time completed frames with the world and GPU resources
+resident. Separate startup and PNG capture. Reach sub-second movement, then
+sustain 30 FPS at 1280 × 720 through turns and travel. Preserve access, reach
+and stable coverage. Report the worst visible change with each gain.
 Start C++ after Python acceptance.
 
 ## Visual acceptance

@@ -13,7 +13,7 @@ from outshine.geometry.triangle_projection import height_on_triangles, project_t
 from outshine.terrain.ground_surface import SOIL_MATERIALS, replace_terrain_patch
 from outshine.terrain.wall_ground import WallGround
 
-from .crossing_grades import clip_grade_cells
+from .crossing_grades import clip_grade_triangles
 from .retaining_contacts import retaining_ground_contacts, split_retaining_edges
 
 
@@ -43,7 +43,7 @@ def refit_ramp(floor, walls, correction, affected):
     triangles = correction.vertices[correction.triangles]
     cells = shapely.polygons(triangles[..., :2])
     native = mesh.vertices[mesh.triangles]
-    hit, source, pieces = clip_grade_cells(shapely.polygons(native[..., :2]), cells)
+    hit, source, pieces = clip_grade_triangles(shapely.polygons(native[..., :2]), cells)
     if not len(pieces):
         return floor, walls
     raised = native[source].copy()

@@ -299,6 +299,15 @@ def walk_terrain_edges(walks, extent, excluded):
     )
 
 
+def trim_walk_terrain_edges(edges, fitted):
+    """Remove former soil margins inside joined pavement, retaining its outer rim."""
+    if edges is None:
+        return None
+    interior = shapely.union_all(fitted, grid_size=1e-6).buffer(-CONTACT_TOLERANCE_M)
+    trimmed = edges.difference(interior)
+    return None if trimmed.is_empty else trimmed
+
+
 def stair_soil_edges(walls, walks, soils):
     """Recover actual soil contacts along landings and their adjoining shoulders."""
     if not walls:
@@ -1103,13 +1112,32 @@ def _grid_heights(vertices, triangles, grid):
     return result
 
 
-def indexed_surface_elevations(mesh, *, local_probes=False):
+def _fitted_seam_probes(index, points, radius):
+    """Find opposing supports even when a narrow joint runs obliquely."""
+    disk = shapely.Point(0, 0).buffer(radius)
+    probes = np.repeat(points[:, None], 2, axis=1)
+    for pair, xy in zip(probes, points, strict=True):
+        faces = index.query(shapely.Point(xy), "dwithin", distance=radius)
+        local = shapely.transform(
+            index.geometries[faces], lambda p, origin=xy: p - origin
+        )
+        patch = shapely.union_all(shapely.intersection(local, disk))
+        # Every offset in this overlap has paving at its reflection too.
+        overlap = patch.intersection(shapely.transform(patch, np.negative))
+        if overlap.area > 0:
+            offset = np.asarray(overlap.representative_point().coords[0])
+            pair[:] = xy + offset, xy - offset
+    return probes
+
+
+def indexed_surface_elevations(mesh, *, local_probes=False, fitted_seams=False):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
     footprints = face_polygons(triangles[..., :2])
     valid = shapely.area(footprints) > MIN_SUPPORT_AREA_M2
     triangles = triangles[valid]
     index = shapely.STRtree(footprints[valid])
+    probe_limit = CONTACT_TOLERANCE_M / 2 if fitted_seams else MAX_SEAM_PROBE_M
 
     def covered(xy, points, ceiling):
         site, triangle = index.query(points, predicate="covered_by")
@@ -1130,8 +1158,8 @@ def indexed_surface_elevations(mesh, *, local_probes=False):
         if local_probes and 16 <= len(xy) <= 256:
             x, y = np.asarray(xy, dtype=float).T
             bounds = shapely.box(
-                x.min() - MAX_SEAM_PROBE_M, y.min() - MAX_SEAM_PROBE_M,
-                x.max() + MAX_SEAM_PROBE_M, y.max() + MAX_SEAM_PROBE_M,
+                x.min() - probe_limit, y.min() - probe_limit,
+                x.max() + probe_limit, y.max() + probe_limit,
             )
             if not index.query(bounds).size:
                 return np.full(len(xy), -np.inf)
@@ -1141,24 +1169,29 @@ def indexed_surface_elevations(mesh, *, local_probes=False):
         if not len(missing):
             return heights
 
-        # Independently clipped triangles can disagree by a few ulps on
-        # their shared edge. Require support at matching elevations on
-        # opposite sides. Never extend an isolated edge across a void.
+        # Snapped paving can separate by more than floating-point roundoff.
+        # Bound the entire span between matching, opposite supports.
         points = np.asarray(xy[missing], dtype=float)
-        scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
-        radius = np.minimum(64 * np.spacing(scale), MAX_SEAM_PROBE_M)
+        if fitted_seams:
+            radius = np.full(len(points), probe_limit)
+        else:
+            scale = np.maximum(1.0, np.max(np.abs(points), axis=1))
+            radius = np.minimum(64 * np.spacing(scale), probe_limit)
         near, _ = index.query(sites[missing], "dwithin", distance=radius)
         possible = np.flatnonzero(np.bincount(near) >= 2)
         if not len(possible):
             return heights
         ids = missing[possible]
-        offsets = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
-        probes = xy[ids, None] + radius[possible, None, None] * offsets
+        if fitted_seams:
+            probes = _fitted_seam_probes(index, points[possible], probe_limit)
+        else:
+            offsets = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
+            probes = xy[ids, None] + radius[possible, None, None] * offsets
         limits = None
         if ceiling is not None:
-            limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], 4)
+            limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], probes.shape[1])
         probes = probes.reshape(-1, 2)
-        pairs = covered(probes, shapely.points(probes), limits).reshape(-1, 2, 2)
+        pairs = covered(probes, shapely.points(probes), limits).reshape(len(ids), -1, 2)
         valid = np.isfinite(pairs).all(axis=2)
         a, b = pairs[valid].T
         match = abs(a - b) <= CONTACT_TOLERANCE_M

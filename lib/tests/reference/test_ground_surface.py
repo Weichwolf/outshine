@@ -76,6 +76,7 @@ from outshine.terrain.ground_surface import (
     stair_soil_edges,
     surface_elevations,
     surface_labels,
+    trim_walk_terrain_edges,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
@@ -320,6 +321,33 @@ class GroundSurfaceTest(unittest.TestCase):
             result = ground_heights([(vertices, stack)], probes)
             np.testing.assert_array_equal(result, np.full(len(probes), .75))
             indexed.assert_called_once()
+
+    def test_fitted_paving_requires_opposite_support_at_the_same_level(self):
+        points = np.array([[0, -0.5], [0, 0], [0, 0.5]])
+        faces = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+
+        def crossing(gap, step=0):
+            left = shapely.get_coordinates(shapely.box(-1, -1, -gap / 2, 1))[:-1]
+            right = shapely.get_coordinates(shapely.box(gap / 2, -1, 1, 1))[:-1]
+            xy = np.vstack((left, right))
+            z = 2 + 0.04 * xy[:, 0] + step * (xy[:, 0] > 0)
+            return np.c_[xy, z], faces
+
+        snapped = crossing(1e-6)
+        self.assertTrue(np.isneginf(indexed_surface_elevations(snapped)(points)).all())
+        fit = indexed_surface_elevations(snapped, fitted_seams=True)
+        np.testing.assert_allclose(fit(points), 2)
+        self.assertTrue(np.isneginf(fit(points, ceiling=1)).all())
+        # Neither cardinal axis reaches both panels after rotating this joint.
+        vertices, _ = crossing(1.8e-6)
+        rotation = np.array([[1, 1], [-1, 1]]) / np.sqrt(2)
+        vertices[:, :2] = vertices[:, :2] @ rotation
+        oblique = indexed_surface_elevations((vertices, faces), fitted_seams=True)
+        np.testing.assert_allclose(oblique(points @ rotation), 2)
+        edge = snapped[0], faces[:2]
+        for mesh in (edge, crossing(1e-6, 0.01), crossing(3e-6)):
+            sample = indexed_surface_elevations(mesh, fitted_seams=True)
+            self.assertTrue(np.isneginf(sample(points)).all())
 
     def test_roundoff_seam_requires_two_matching_sides_below_ceiling(self):
         def panel(lo, hi, z):
@@ -2340,6 +2368,18 @@ class GroundSurfaceTest(unittest.TestCase):
             )
         np.testing.assert_array_equal(draw.vertices[:3], points)
         np.testing.assert_array_equal(draw.faces, np.arange(6).reshape(2, 3))
+
+    def test_fitted_walk_removes_the_old_dust_line_across_the_join(self):
+        old = shapely.LineString([(-3, 0), (3, 0)])
+        rim = shapely.LineString([(-1, -2), (-1, 2)])
+        ramps = [shapely.box(-1, -2, 1, 0), shapely.box(-1, 0, 1, 2)]
+        edges = trim_walk_terrain_edges(old.union(rim), ramps)
+        self.assertTrue(edges.covers(rim))
+        self.assertTrue(edges.covers(shapely.Point(2, 0)))
+        self.assertAlmostEqual(edges.distance(shapely.Point(0, 0)), 1, delta=1e-5)
+        self.assertIsNone(
+            trim_walk_terrain_edges(shapely.LineString([(0, -1), (0, 1)]), ramps)
+        )
 
     def test_paved_entrance_interrupts_the_sidewalk_soil_margin(self):
         site = assemble(
