@@ -11,6 +11,7 @@ from outshine.terrain.wall_ground import WallGround
 from .crossing_approaches import _bands
 from .heights import _face_gradients
 from .passage_pavement import MAXIMUM_GRADE
+from .passage_side_walks import side_opening
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
 from .pavement_links import LINK_SPACING_M, minimum_tie_length
@@ -229,7 +230,13 @@ def fit_retained_bend(
         # across the main path onto each outgoing side walk.
         contacts = np.asarray([link.coords[0] for link in side_links])
         rows.append(contacts)
+        openings = []
         for link in side_links:
+            seam = side_opening(link, area, width)
+            if seam is None:
+                return None
+            openings.append(seam)
+            rows.append(shapely.get_coordinates(seam))
             bands.extend(_bands(link, width / 2 + 0.01))
         # Sample the boundaries of narrow gaps between parallel flights.
         # Otherwise Delaunay can cut across a re-entrant corner.
@@ -272,15 +279,25 @@ def fit_retained_bend(
         pinned |= at
     if not np.isfinite(heights).all():
         return None
+    if maximum_change_m is None:
+        maximum_change_m = width / 2 if full_width else 0.5
     outlets = np.flatnonzero(pinned) if side_links else ()
     if side_links:
-        for contact in contacts:
+        # A fixed centre alone permits a sawtooth at the edge. The side
+        # ramp needs one level section, including both exact corners.
+        for contact, seam in zip(contacts, openings, strict=True):
             knot = np.linalg.norm(xy - contact, axis=1) <= tol
             if not knot.any():
                 return None
+            at = shapely.dwithin(locations, seam, 2 * tol)
+            level = heights[knot][0]
+            if np.any(abs(heights[at] - level) > maximum_change_m) or np.any(
+                abs(heights[at & pinned] - level) > tol
+            ):
+                return None
+            heights[at] = level
+            pinned |= at
             pinned |= knot
-    if maximum_change_m is None:
-        maximum_change_m = width / 2 if full_width else 0.5
     correction = fit_walk_grades(
         Mesh(np.c_[xy, heights], faces),
         area,

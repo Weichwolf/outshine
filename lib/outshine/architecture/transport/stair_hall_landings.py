@@ -1,4 +1,4 @@
-"""Share the lower landing of neighbouring public flights in one hall."""
+"""Fit adjoining flights to shared landings without moving their tread edges."""
 
 from dataclasses import replace
 
@@ -38,27 +38,28 @@ def _join(stair, end, side, seam, level):
     ring = np.vstack((side[0], shoulders[0], seam, shoulders[1], points[1:]))
     treads = stair.treads.copy()
     treads[end] = shapely.set_precision(shapely.Polygon(ring), 1e-6)
-    ports = list(stair.ports)
-    ports[end] = replace(ports[end], elevation=level)
-    # Preserve all riser positions, repeated levels and the opposite port.
-    top = stair.ports[-1 if end == 0 else 0].elevation
-    heights = top + (stair.heights - top) * ((level - top) / (stair.heights[end] - top))
-    heights[stair.heights == stair.heights[end]] = level
     return replace(
-        stair,
+        with_landing_level(stair, end, level),
         treads=treads,
         footprint=shapely.union_all(treads),
-        heights=heights,
-        ports=tuple(ports),
     )
 
 
-def _common_level(stairs):
-    # With fixed upper contacts and proportional riser heights, each stair
-    # permits an interval of toe heights. The maximum displacement increases
-    # with distance from the midpoint, so project it onto the intersection.
-    low, high = -np.inf, np.inf
-    toes = []
+def with_landing_level(stair, end, level):
+    """Scale rises about the locked port, preserving all intermediate rests."""
+    ports = list(stair.ports)
+    ports[end] = replace(ports[end], elevation=level)
+    fixed = ports[-1 if end == 0 else 0].elevation
+    scale = (level - fixed) / (stair.heights[end] - fixed)
+    heights = fixed + (stair.heights - fixed) * scale
+    heights[stair.heights == stair.heights[end]] = level
+    return replace(stair, heights=heights, ports=tuple(ports))
+
+
+def shared_landing_level(stairs, *, upper=False, bounds=(-np.inf, np.inf)):
+    """Minimize the largest end displacement within the shared rise interval."""
+    low, high = bounds
+    levels = []
     for stair in stairs:
         z = stair.heights
         rises = np.diff(z)
@@ -67,14 +68,18 @@ def _common_level(stairs):
             return None
         top, toe = max(z[0], z[-1]), min(z[0], z[-1])
         fractions = abs(rises) / (top - toe)
-        low = max(low, top - 0.20 / fractions.max())
-        high = min(high, top - 0.10 / fractions.min())
-        toes.append(toe)
+        least, most = 0.10 / fractions.min(), 0.20 / fractions.max()
+        if upper:
+            low, high = max(low, toe + least), min(high, toe + most)
+            levels.append(top)
+        else:
+            low, high = max(low, top - most), min(high, top - least)
+            levels.append(toe)
     # A single feasible height can round to opposite sides of a shared bound.
     if high < low <= high + 1e-10:
         return (low + high) / 2
-    if low <= high:
-        return float(np.clip(np.mean(toes), low, high))
+    if low <= high and levels:
+        return float(np.clip((min(levels) + max(levels)) / 2, low, high))
 
 
 def _pair(first, second, hall):
@@ -103,7 +108,7 @@ def _pair(first, second, hall):
     if np.max(np.linalg.norm(rims[0] - rims[1], axis=1)) > 0.001:
         return None
     seam = np.mean(rims, axis=0)
-    level = _common_level(stairs)
+    level = shared_landing_level(stairs)
     if level is None:
         return None
     fitted = [

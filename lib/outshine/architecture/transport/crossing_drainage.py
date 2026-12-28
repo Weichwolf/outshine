@@ -50,6 +50,12 @@ def drain_walk(mesh, change, pinned, outlets, system, rhs, limit, options):
         return change
     rows = np.flatnonzero(flood.receivers != np.arange(len(v)))
     downstream = flood.receivers[rows]
+    # Flow can cross a fixed level section on its way to an outlet. A
+    # strictly positive fall there would prevent grading the entire walk.
+    flat = pinned[rows] & pinned[downstream] & (v[rows, 2] == v[downstream, 2])
+    rows, downstream = rows[~flat], downstream[~flat]
+    if not len(rows):
+        return change
     # One downstream edge per vertex certifies a route to a real gate.
     # A fixed uphill contact may make this particular forest infeasible.
     flow = csr_matrix(
