@@ -74,6 +74,8 @@ def _material(name, travel_detail=None, pavement=PAVEMENT_DRY):
     if travel_detail:
         if base.endswith(" bark") and (detail := travel_detail(base)):
             return NearMaterial(colour, 5, detail)
+        if family == 6 and (detail := travel_detail(base)):
+            return NearMaterial(colour, 8, detail)
         if family == 3 and base in PAVEMENT_MATERIALS and (detail := travel_detail(base)):
             texture, values = detail
             moisture = (*pavement, wet_pavement_roughness(base))
@@ -199,7 +201,8 @@ class Travel:
         self.bed = bed
         p["waterWaves"].write(world.water_waves.astype("f4"))
         for key in (
-            "sun", "directSunRadiance", "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
+            "sun", "sunHalfAngleRad", "moonHalfAngleRad", "shadowMoon", "directSunRadiance",
+            "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
             "cloudSunMapBounds", "cloudSunMapBands",
             "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
@@ -221,14 +224,11 @@ class Travel:
     def bind_shadows(self, program, sky_maps):
         """Track the atlas windows after a full geometry draw moves them."""
         p = self.program
-        width, depth = program["localShadowSpan"].value
-        texel_depth = []
-        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
+        p["shadowSpan"].value = program["nearShadowWidth"].value, *program["localShadowSpan"].value
+        for name in ("near", "local"):
             tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
             p[tile].value = program[tile].value
             p[matrix].write(program[matrix].read())
-            texel_depth.append(extent / (program[tile].value[2] * depth))
-        p["shadowTexelDepth"].value = tuple(texel_depth)
         if sky_maps is None:
             p["skyFade"].value = (-2., -1.)
         else:

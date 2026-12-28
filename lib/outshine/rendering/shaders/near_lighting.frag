@@ -2,13 +2,16 @@
 
 in vec2 ndc;
 out vec4 colour;
-uniform sampler2D field, backdrop, paint, shade, surfaceDepth, shadowDepth, ground;
+uniform sampler2D field, backdrop, paint, shade, surfaceDepth, ground;
 uniform mat3 lookup[PANEL_COUNT], camera;
 uniform ivec2 grid;
 uniform vec3 travel, eye, skyIrradiance[9];
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
-uniform vec2 shadowTexelDepth, clipRange;
+uniform vec3 shadowSpan;
+uniform float sunHalfAngleRad, moonHalfAngleRad;
+uniform bool shadowMoon;
+uniform vec2 clipRange;
 uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
 uniform vec3 groundClip, pageGrid;
@@ -23,6 +26,26 @@ const float kPi = 3.14159265359;
 #include "metalRoughBrdf.glsl"
 #include "sky_irradiance.glsl"
 #include "cloud_sun.glsl"
+#include "shadow_atlas.glsl"
+#include "local_shadow.glsl"
+
+float shellVisibility(vec3 point, vec3 normal) {
+  vec3 nearUV = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
+  float weight = shadowWeight(nearUV);
+  float facing = dot(normal, sun);
+  float slope = sqrt(max(0., 1. - facing * facing)) / max(.1, abs(facing));
+  float lit = 1.;
+  if (weight < 1.) {
+    vec3 uv = (localShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
+    float coverage = shadowWeight(uv);
+    if (coverage > 0.)
+      lit = mix(1., localDepthVisibility(localShadowTile, uv, shadowSpan.yz,
+                                       localShadowMatrix, normal, facing, slope), coverage);
+  }
+  if (weight == 0.) return lit;
+  return mix(lit, localDepthVisibility(nearShadowTile, nearUV, shadowSpan.xz,
+                                       nearShadowMatrix, normal, facing, slope), weight);
+}
 
 float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
   vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
@@ -36,15 +59,16 @@ float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
 float visibility(vec3 point, float nl, bool wideFilter) {
   vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
   ivec3 tile = nearShadowTile;
-  float texel = shadowTexelDepth.x;
+  float width = shadowSpan.x;
   if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) {
     uv = (localShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
     tile = localShadowTile;
-    texel = shadowTexelDepth.y;
+    width = shadowSpan.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
   // A bilinear tap reaches one texel diagonally. Without slope bias a
   // painted stripe can shadow itself at every step of the shadow grid.
+  float texel = width / (float(tile.z) * shadowSpan.z);
   float slope = sqrt(max(0., 1. - nl * nl)) / max(.1, abs(nl));
   if (!wideFilter) return visibleFraction(tile, uv, texel * max(.8, sqrt(2.) * slope), 0.);
   float bias = texel * (.8 + 1.6 * slope);
@@ -199,9 +223,9 @@ void main() {
     }
     return;
   }
-  bool distantShell = family == 6 && distance > reach;
+  bool shell = family == 6;
   float fade = backgroundWeight(family, distance, occlusion);
-  if (family == 6) family = 1;
+  if (shell) family = 1;
   if (family == 4) {
     // Match the magnification sphere used to select grass cells. Leave
     // nearer captured occluders in front of this extra band of geometry.
@@ -216,14 +240,17 @@ void main() {
   if (pavement) surface.a = 0.;
   vec4 detail = vec4(0.);
   float grain = 1.;
-  if (family >= 2) {
+  if (shell) {
+    grain = 1. - smoothstep(.05, .25, length(travel) / max(.1, length(rel)));
+  } else if (family >= 2) {
     detail = groundLight(point, ray, range, n);
     float baseline = length(travel) / max(length(rel), .1);
     grain = 1. - smoothstep(.15, .55, baseline);
   }
   // A reliable plan view supersedes the capture as parallax grows.
-  bool useCapture = grain > 0. || (!pavement && detail.a < 1.);
+  bool useCapture = grain > 0. || (!shell && !pavement && detail.a < 1.);
   vec4 captured = useCapture ? capturedLight(point) : vec4(0.);
+  if (shell) captured.a *= grain;
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
   if (family == 1) {
     captured.a *= smoothstep(.16, .35, dot(n, -normalize(point)));
@@ -234,7 +261,12 @@ void main() {
   }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
-  vec3 direct = transmittedSun(eye + rel) * (visibility(eye + rel, nl, distantShell || pavement) * beam / kPi);
+  // Relief changes the shading normal, not the plane that receives the shadow.
+  vec3 plane = normalize(cross(dFdx(rel), dFdy(rel)));
+  if (dot(plane, n) < 0.) plane = -plane;
+  float lit = shell ? shellVisibility(eye + rel, dot(plane, n) > .9 ? plane : n)
+                    : visibility(eye + rel, nl, pavement);
+  vec3 direct = transmittedSun(eye + rel) * (lit * beam / kPi);
   vec3 radiance = surface.rgb * surface.rgb * (sky + direct);
   float keep = captured.a * grain;
   if (pavement && nl > 0.) {

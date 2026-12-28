@@ -104,7 +104,7 @@ class NearbyGeometryTest(unittest.TestCase):
         red = np.frombuffer(self.frame.read(components=1), dtype="u1").reshape(60, 120)
         return counts, red
 
-    def test_exposed_bark_reuses_the_trunk_texture_after_another_surface(self):
+    def test_exposed_trunks_and_facades_reuse_their_surface_texture(self):
         from outshine.rendering.travel import _material
 
         texture = self._own(self.ctx.texture((1, 1), 4, bytes((64, 0, 128, 128))))
@@ -112,13 +112,17 @@ class NearbyGeometryTest(unittest.TestCase):
             ("detailScale", (1., 2., .01)), ("detailResponse", (1., 0., 0., 0.)),
             ("detailTint", (1., 1., 1.)), ("barkBoxBlend", .35),
         )
-        material = _material("beech bark", lambda _: (texture, values))
-        scene = self._prepare(self.base, np.array([[0, 1, 2]], "i4"), [0.], material=lambda _: material)
         neutral = self._own(self.ctx.texture((1, 1), 4, bytes(4)))
-        for _ in range(2):
-            neutral.use(0)
-            _, red = self._draw(scene, 0.)
-            self.assertAlmostEqual(red[30, 60], 255 * np.sqrt(material.colour[0] * 64 / 255), delta=1)
+        for name in ("beech bark", "wall #adb3b6", "street base #adb3b6"):
+            with self.subTest(name=name):
+                material = _material(name, lambda _: (texture, values))
+                scene = self._prepare(
+                    self.base, np.array([[0, 1, 2]], "i4"), [0.], material=lambda _, m=material: m,
+                )
+                for _ in range(2):
+                    neutral.use(0)
+                    _, red = self._draw(scene, 0.)
+                    self.assertAlmostEqual(red[30, 60], 255 * np.sqrt(material.colour[0] * 64 / 255), delta=1)
 
     def test_bark_variation_stays_on_the_tree_when_the_local_origin_moves(self):
         from outshine.materials.detail_coordinates import DetailFrame
