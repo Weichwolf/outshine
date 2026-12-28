@@ -1396,6 +1396,20 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertIsNone(fit(landing.difference(point.buffer(0.25))))
         self.assertIsNone(fit(landing.union(shapely.box(2, 0.6, 3, 5))))
 
+    def test_shorter_walk_ties_only_retry_bends_they_change(self):
+        course, surfaces, routes, _, _ = self._linked_walks()
+        bends = service_walks._BendSearch(
+            course, 1.8, surfaces, shapely.Polygon(), routes, None
+        )
+        straight = np.array([[-15.3, 0], [15.3, 0]])
+        with patch.object(service_walks, "fit_retained_bend", return_value=None) as fit:
+            for length, expected in ((1.35, {True, False}), (0.9, {False})):
+                ports = straight + [[length, 0], [-length, 0]]
+                self.assertFalse(list(bends.fits(straight, ports)))
+                kinds = {call.kwargs["full_width"] for call in fit.call_args_list}
+                self.assertEqual(kinds, expected)
+                fit.reset_mock()
+
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])

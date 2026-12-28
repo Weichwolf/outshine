@@ -140,11 +140,12 @@ def service_walk_fits(
             yield staged, area, None
     # Try shorter edits first. Each end can stop independently. Reserve
     # half of any extra reach for continuing the full-width walk.
+    bends = _BendSearch(course, width, surfaces, reserved, routes, drainage_paths)
     for factors in sorted(product((1, 2, 3, 4), repeat=2), key=sum):
         retained = _retained_service_walk(course, width, surfaces, reserved, factors)
         if retained is not None:
             yield from _continue_steep_walk(
-                course, width, surfaces, reserved, factors, routes, drainage_paths
+                course, width, surfaces, reserved, factors, bends
             )
             yield retained
     # Preserve the original short, minimum-excess option as a last resort.
@@ -585,75 +586,89 @@ def _full_width_fits(options, straight, width, surfaces, reserved, drainage_path
                         yield repaired
 
 
-def _bend_fits(
-    turns, straight, ports, width, surfaces, reserved, routes=(), drainage_paths=None
-):
-    for (corner, tip), other in turns:
-        distance = np.linalg.norm(straight - corner, axis=1)
-        near = np.argmin(distance)
-        # A blocked extension stops one width plus less than one step
-        # before the bend. Keep another width clear at the next junction.
-        if not width <= distance[near] <= 2.5 * width:
-            continue
-        outer = shapely.LineString([tip, corner])
-        if outer.length <= 2.5 * width:
-            continue
-        start = outer.interpolate(width)
-        tie = shapely.LineString([start.coords[0], corner, straight[1 - near]])
-        through = shapely.LineString(
-            [outer.interpolate(2.5 * width).coords[0], corner, ports[1 - near]]
+class _BendSearch:
+    """Search one service crossing against unchanged pavement and reservations."""
+
+    def __init__(self, course, width, surfaces, reserved, routes, drainage_paths):
+        self.turns = tuple(_mapped_turns(routes, course, width))
+        self.width = width
+        self.surfaces = surfaces
+        self.reserved = reserved
+        self.routes = routes
+        self.drainage_paths = drainage_paths
+        self.tried = set()
+
+    def _full_width(self, tie, walk, tip, opposite_tip):
+        # Both bends replace the variable straight ties. Changing their
+        # lengths can only affect the narrower options below.
+        pair = tie, walk, tuple(tip), tuple(opposite_tip)
+        if pair in self.tried:
+            return
+        self.tried.add(pair)
+        _, corner, turn, end = np.asarray(tie.coords)
+        site = self.width, self.surfaces, self.reserved
+        layouts = _terminal_layouts(self.routes, corner, tip, *site)
+        seams = _next_seams(turn, end, opposite_tip, *site)
+        options = _bend_options(tie, walk, seams, layouts)
+        yield from _full_width_fits(
+            options, shapely.LineString([corner, turn]), *site, self.drainage_paths
         )
-        if not tie.is_simple or _direct_walk(
-            shapely.get_segments(through)[0], surfaces
-        ):
-            continue
-        axis = shapely.LineString(ports)
-        if other is not None:
-            extension = _opposite_turn(
-                other, straight[1 - near], width, surfaces, reserved
+
+    def fits(self, straight, ports):
+        width, surfaces, reserved = self.width, self.surfaces, self.reserved
+        for (corner, tip), other in self.turns:
+            distance = np.linalg.norm(straight - corner, axis=1)
+            near = np.argmin(distance)
+            # A blocked extension stops one width plus less than one step
+            # before the bend. Keep another width clear at the next junction.
+            if not width <= distance[near] <= 2.5 * width:
+                continue
+            outer = shapely.LineString([tip, corner])
+            if outer.length <= 2.5 * width:
+                continue
+            start = outer.interpolate(width)
+            tie = shapely.LineString([start.coords[0], corner, straight[1 - near]])
+            through = shapely.LineString(
+                [outer.interpolate(2.5 * width).coords[0], corner, ports[1 - near]]
             )
-            if extension is not None:
-                turn, end, port = extension
-                longer = shapely.LineString([*tie.coords[:-1], turn, end])
-                if longer.is_simple:
-                    walk = shapely.LineString([*through.coords[:-1], turn, port])
-                    layouts = _terminal_layouts(
-                        routes, corner, tip, width, surfaces, reserved
-                    )
-                    seams = _next_seams(turn, end, other[1], width, surfaces, reserved)
-                    options = _bend_options(longer, walk, seams, layouts)
-                    yield from _full_width_fits(
-                        options,
-                        shapely.LineString([corner, turn]),
-                        width,
-                        surfaces,
-                        reserved,
-                        drainage_paths,
-                    )
-                    fit = _retained_patch(
-                        longer, walk, width, surfaces, reserved, True, straight=axis
-                    )
-                    if fit is not None:
-                        yield fit
-        fit = _retained_patch(
-            tie, through, width, surfaces, reserved, True, straight=axis
-        )
-        if fit is not None:
-            yield fit
+            if not tie.is_simple or _direct_walk(
+                shapely.get_segments(through)[0], surfaces
+            ):
+                continue
+            axis = shapely.LineString(ports)
+            if other is not None:
+                extension = _opposite_turn(
+                    other, straight[1 - near], width, surfaces, reserved
+                )
+                if extension is not None:
+                    turn, end, port = extension
+                    longer = shapely.LineString([*tie.coords[:-1], turn, end])
+                    if longer.is_simple:
+                        walk = shapely.LineString([*through.coords[:-1], turn, port])
+                        yield from self._full_width(longer, walk, tip, other[1])
+                        fit = _retained_patch(
+                            longer, walk, width, surfaces, reserved, True, straight=axis
+                        )
+                        if fit is not None:
+                            yield fit
+            fit = _retained_patch(
+                tie, through, width, surfaces, reserved, True, straight=axis
+            )
+            if fit is not None:
+                yield fit
 
 
-def _continue_steep_walk(
-    course, width, surfaces, reserved, factors, routes, drainage_paths
-):
+def _continue_steep_walk(course, width, surfaces, reserved, factors, bends):
     ends = shapely.get_coordinates(course)
     outward = np.array([[-1], [1]]) * (ends[1] - ends[0]) / course.length
     seams = ends + outward * np.asarray(factors)[:, None] * (1.5 * width)
-    turns = tuple(_mapped_turns(routes, course, width))
 
     def continuation(point, direction):
-        distances = ((corner - point) @ direction for (corner, _), _ in turns)
+        distances = ((corner - point) @ direction for (corner, _), _ in bends.turns)
         limit = min((run for run in distances if run >= 0), default=None)
-        return _blocked_reach(point, direction, width, surfaces, reserved, to_bend=limit)
+        return _blocked_reach(
+            point, direction, width, surfaces, reserved, to_bend=limit
+        )
 
     a, b = map(continuation, seams, outward)
     for extra in sorted(
@@ -666,19 +681,10 @@ def _continue_steep_walk(
             fit = _retained_service_walk(*args, ties=ties)
             if fit is None:
                 continue
-            if turns:
+            if bends.turns:
                 lengths = ties or (np.asarray(factors) + 1) * (0.75 * width)
                 ports = straight - outward * np.asarray(lengths)[:, None]
-                yield from _bend_fits(
-                    turns,
-                    straight,
-                    ports,
-                    width,
-                    surfaces,
-                    reserved,
-                    routes,
-                    drainage_paths,
-                )
+                yield from bends.fits(straight, ports)
             yield fit
 
 
