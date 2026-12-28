@@ -346,9 +346,10 @@ sizes use geometry. Use `panorama=False` for direct comparisons. The
 panorama belongs to this session and must expire with its lighting and
 geometry. [Image-based rendering](../doc/references/geometry/image-based-distance.md)
 
-For any translation, `Travel` draws nearby surfaces with live depth and
-normals. `NearGeometry` selects resident index and placement ranges by
-frustum and distance. Ground instances follow a Hilbert curve so neighbouring
+During local translation, `Travel` draws nearby surfaces with live depth and
+normals. `NearGeometry` selects resident index and placement ranges from
+the visible meshes by frustum and distance. Keep simplified light probes
+out of the camera path. Ground instances follow a Hilbert curve so neighbouring
 cells can share a draw. Test the original faces of large fixed blocks before
 admitting terrain rings whose bounds surround the whole capture.
 Intact blades in dense crowns share spatially ordered
@@ -365,9 +366,11 @@ Surfaces reuse radiance only from texels whose depth agrees with the
 receiver. Ground detail fades into a height-checked plan view as the
 baseline grows relative to the viewing distance. Newly exposed points
 sample direct shadows, sky visibility and diffuse ground return.
-The padded contact shadow tile covers the walking area and its fine ground
-window in every direction. Trunks retain the same texture coordinates and
-relief as the full scene.
+The outer local shadow tile covers the walk and its fine ground pages in
+every direction. The inner tile keeps dense contact shadows near the anchor.
+The light field bounds camera travel. The allowed enlargement of distant
+samples then determines how far the live meshes must extend. Trunks retain
+the same texture coordinates and relief as the full scene.
 
 `GroundIndex` retains the fitted triangle indices and their material order.
 A filtered plan view covers the foreground. `GroundPages` moves a finer

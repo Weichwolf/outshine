@@ -4162,12 +4162,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     capturing_backdrop = False
     if capturing:
         field = StationPanorama(ctx, target, resources)
-        local = (
-            batch if id(batch) in travel_variants or batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
-            for batch in colour_draws
-        )
+        # Let the walking view select its own mesh detail. A light probe can
+        # merge neighbouring sprays into a solid that fails in silhouette.
         travel = Travel(
-            field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
+            field, resources, world, travel_reach, colour_draws, view_parts, shader, variants=travel_variants,
             travel_detail=materials.travel_detail,
         )
         _bind_detail_frame(travel.surface, frame)
