@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
-from outshine.geometry.polygons import polygonal_area, polygons
+from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import project_triangles
 from outshine.terrain.ground_surface import cut_terrain
@@ -22,6 +22,25 @@ class PassageDeck:
     soffit: Mesh
     drainage_floor: Mesh
     thickness_m: float
+
+
+def _drainage_opening(under, area, clearance_m):
+    """Retain only connected gaps with a wide enough mouth at the perimeter."""
+    radius = clearance_m / 2
+    mouths = area.boundary.buffer(radius + CONTACT_TOLERANCE_M)
+    cores = shapely.union_all(
+        [
+            core
+            for core in polygons(under.buffer(-radius))
+            if core.exterior.intersection(mouths).length >= clearance_m
+        ]
+    )
+    # Mitred corners can reach a neighbouring crack. Only reopen gaps
+    # connected to the retained cores, or the crack would need its own piers.
+    restored = cores.buffer(radius, join_style="mitre").intersection(under)
+    return shapely.union_all(
+        [part for part in polygons(restored) if part.intersects(cores)]
+    )
 
 
 def passage_deck(plan, ground, *, thickness_m, clearance_m):
@@ -49,16 +68,7 @@ def passage_deck(plan, ground, *, thickness_m, clearance_m):
         floor, ground.vertices, ground.triangles, area, contact_margin_m=gap
     )
     under = under.difference(blocked, grid_size=1e-7)
-    radius = clearance_m / 2
-    mouths = area.boundary.buffer(radius + CONTACT_TOLERANCE_M)
-    usable = [
-        core
-        for core in polygons(under.buffer(-radius))
-        if core.exterior.intersection(mouths).length >= clearance_m
-    ]
-    opening = polygonal_area(
-        shapely.union_all(usable).buffer(radius, join_style="mitre").intersection(under)
-    )
+    opening = _drainage_opening(under, area, clearance_m)
     if opening.is_empty:
         return None
     panels = shapely.polygons(triangles[:, :, :2])

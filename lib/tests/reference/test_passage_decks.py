@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.passage_decks import (
+    _drainage_opening,
     passage_deck,
     passage_deck_piers,
 )
@@ -61,6 +62,14 @@ class PassageDeckTest(unittest.TestCase):
         )
         self.assertIsNone(deck(bowl))
         self.assertIsNone(deck(patch(0, 6, -0.301, 0)))
+
+    def test_drainage_corner_does_not_reopen_a_detached_crack(self):
+        area = shapely.box(0, 0, 3, 3)
+        channel = area.difference(shapely.box(1, 1, 3, 3))
+        crack = shapely.box(1.0001, 1.0001, 1.02, 1.02)
+        opening = _drainage_opening(channel.union(crack), area, clearance_m=0.2)
+        self.assertTrue(opening.disjoint(crack))
+        self.assertTrue(opening.covers(channel.buffer(-1e-6)))
 
     def test_upper_support_wins_when_pavement_overlaps_soil(self):
         low = patch(-1, 7, -1, -1)

@@ -1315,7 +1315,7 @@ class PavementAssemblyTest(unittest.TestCase):
         surfaces["sidewalk"][0][:, 2] = 0.1 * surfaces["sidewalk"][0][:, 1]
         self.assertEqual(list(service_walks._connected_arms(arms, surfaces)), [()])
 
-    def test_linked_fork_keeps_both_exits_or_stops_before_the_fork(self):
+    def _linked_walks(self, *, rounded=False):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
         tip, corner = np.asarray(path.coords[:2])
@@ -1328,6 +1328,12 @@ class PavementAssemblyTest(unittest.TestCase):
             .union(route_area(side, 1.8))
             .union(route_area(spur, 1.8))
         )
+        if rounded:
+            # The curved return occupies every place where the short link
+            # could terminate in an isolated, straight pavement seam.
+            centre = fork - [2.5, 2.5]
+            square = shapely.box(*centre, *(fork - [0.9, 0.9]))
+            area = area.union(square.difference(shapely.Point(centre).buffer(1.6)))
         ground = shapely.box(-42, -10, 42, 15).difference(area)
         for name, region in [("sidewalk", area), (next(iter(SOIL_MATERIALS)), ground)]:
             v, f = self._sloped_patch(region)
@@ -1337,6 +1343,11 @@ class PavementAssemblyTest(unittest.TestCase):
             (line, {"class": "path", "subclass": "footway"})
             for line in (path, side, spur)
         ]
+        return course, surfaces, routes, node, fork
+
+    def test_linked_fork_keeps_both_exits_or_stops_before_the_fork(self):
+        course, surfaces, routes, node, fork = self._linked_walks()
+        tip, corner = np.asarray(routes[0][0].coords[:2])
         empty = shapely.Polygon()
         staged, patch, _ = next(
             service_walk_fits(course, 1.8, surfaces, empty, routes=routes)
@@ -1355,6 +1366,49 @@ class PavementAssemblyTest(unittest.TestCase):
         (shorter,) = _terminal_layouts(routes, corner, tip, 1.8, surfaces, blocked)
         self.assertEqual(len(shorter), 2)
         self.assertTrue(all(not leg.intersects(blocked) for leg, _ in shorter))
+
+    def test_linked_forks_keep_the_rounded_return_without_an_internal_seam(self):
+        course, surfaces, routes, node, fork = self._linked_walks(rounded=True)
+        staged, area, _ = next(
+            service_walk_fits(course, 1.8, surfaces, shapely.Polygon(), routes=routes)
+        )
+        corner = shapely.Point(fork - [1.1, 1.1])
+        self.assertTrue(area.contains(corner))
+        for end in (fork + [0, 1.8], fork - [1.8, 0]):
+            for leg in shapely.get_segments(shapely.LineString([node, fork, end])):
+                self.assertTrue(_direct_walk(leg, surfaces | staged))
+
+    def test_corner_fill_must_not_close_an_island_or_a_side_access(self):
+        legs = [shapely.LineString([(0, 0), end]) for end in [(5, 0), (0, 5)]]
+        arms = [(leg, leg) for leg in legs]
+        area = route_area(shapely.multilinestrings(legs), 2.0)
+        collar = route_area(shapely.multilinestrings(legs), 4.0)
+        landing = area.union(shapely.box(0.6, 0.6, 1.7, 1.7))
+
+        def fit(paving):
+            return service_walks._rounded_fork(
+                area, collar, paving.intersection(collar), arms, 2.0, {}
+            )
+
+        point = shapely.Point(1.35, 1.35)
+        sliver = shapely.box(1.2, 1.35, 1.5, 1.35 + 1e-12)
+        self.assertTrue(fit(landing.difference(sliver)).covers(point))
+        self.assertIsNone(fit(landing.difference(point.buffer(0.25))))
+        self.assertIsNone(fit(landing.union(shapely.box(2, 0.6, 3, 5))))
+
+    def test_shorter_walk_ties_only_retry_bends_they_change(self):
+        course, surfaces, routes, _, _ = self._linked_walks()
+        bends = service_walks._BendSearch(
+            course, 1.8, surfaces, shapely.Polygon(), routes, None
+        )
+        straight = np.array([[-15.3, 0], [15.3, 0]])
+        with patch.object(service_walks, "fit_retained_bend", return_value=None) as fit:
+            for length, expected in ((1.35, {True, False}), (0.9, {False})):
+                ports = straight + [[length, 0], [-length, 0]]
+                self.assertFalse(list(bends.fits(straight, ports)))
+                kinds = {call.kwargs["full_width"] for call in fit.call_args_list}
+                self.assertEqual(kinds, expected)
+                fit.reset_mock()
 
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)
