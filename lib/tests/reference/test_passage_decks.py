@@ -111,6 +111,29 @@ class PassageDeckTest(unittest.TestCase):
             )
         self.assertIsNone(fit(area))
 
+    def test_skew_retaining_wall_refines_only_within_the_sample_budget(self):
+        def wall(xy):
+            x, y = xy.T
+            return np.where(x + 1.05 * y > 1e-8, 2, -0.14 * x - 0.26 * y)
+
+        def depth(pitch, budget, trigger=None):
+            return added_ponding_depth(
+                lambda xy: np.zeros(len(xy)),
+                wall,
+                shapely.box(-1, -1, 1, 1),
+                shapely.Polygon(),
+                pitch_m=pitch,
+                margin_m=1,
+                max_samples=budget,
+                added_barriers=shapely.Polygon(),
+                refine_above_m=trigger,
+            )
+
+        coarse = depth(0.1, 10000)
+        self.assertAlmostEqual(coarse, 0.014)
+        self.assertAlmostEqual(depth(0.1, 1750, 0.01), coarse)
+        self.assertAlmostEqual(depth(0.1, 10000, 0.01), depth(0.05, 10000))
+
     def test_new_barrier_cannot_hide_the_original_flow_path(self):
         def valley(xy):
             return np.abs(xy[:, 0]) + 0.05 * xy[:, 1]
@@ -125,6 +148,7 @@ class PassageDeckTest(unittest.TestCase):
                 margin_m=1,
                 max_samples=10000,
                 added_barriers=barrier,
+                refine_above_m=0.01,
             )
 
         self.assertEqual(depth(None), 0)

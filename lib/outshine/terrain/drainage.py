@@ -111,6 +111,49 @@ def _drainage_grid(area, pitch_m, margin_m, max_samples):
     )
 
 
+def _refine_spill(
+    sample, grid, obstacles, blocked, new, spill, change, limit, margin, budget
+):
+    """Test a finer route from suspect cells to known spill levels outside."""
+    rows, cols = np.where(change > limit)
+    if not len(rows):
+        return
+    start = np.maximum([rows.min() - margin, cols.min() - margin], 0)
+    stop = np.minimum(
+        [rows.max() + margin, cols.max() + margin], np.subtract(spill.shape, 1)
+    )
+    shape = 2 * (stop - start) + 1
+    if shape.min() < 3 or np.prod(shape) > budget:
+        return
+    i, j = start
+    origin = grid[i, j]
+    basis = (grid[[i + 1, i], [j, j + 1]] - origin) / 2
+    points = origin + np.indices(shape).reshape(2, -1).T @ basis
+    heights = np.empty(len(points))
+    for first in range(0, len(points), SURFACE_QUERY_LIMIT):
+        batch = slice(first, first + SURFACE_QUERY_LIMIT)
+        heights[batch] = sample(points[batch])
+    x, y = points.T
+    sealed = shapely.intersects_xy(obstacles, x, y) | shapely.intersects_xy(
+        blocked, x, y
+    )
+    heights[sealed | ~np.isfinite(heights)] = np.inf
+    fine = heights.reshape(shape)
+    window = np.s_[i : stop[0] + 1, j : stop[1] + 1]
+    fine[::2, ::2] = np.where(np.isfinite(spill[window]), new[window], np.inf)
+    # The local window must not create a new outlet. Keep the original
+    # pier clearance and allow escape only over a known downstream path.
+    boundary = np.zeros_like(fine, dtype=bool)
+    boundary[[0, -1], :] = boundary[:, [0, -1]] = True
+    fine[boundary] = np.inf
+    rim = boundary[::2, ::2]
+    fine[::2, ::2][rim] = spill[window][rim]
+    local = 2 * (rows - i), 2 * (cols - j)
+    depth = spill_elevations(fine)[local] - new[rows, cols]
+    # Absolute new depth bounds the increase even if the old cell was dry.
+    change[rows, cols] = np.minimum(change[rows, cols], depth)
+
+
 def _compare_drainage(
     before,
     after,
@@ -122,6 +165,7 @@ def _compare_drainage(
     *,
     trace=False,
     added_barriers=None,
+    refine_above_m=None,
 ):
     grid = _drainage_grid(area, pitch_m, margin_m, max_samples)
     if grid is None:
@@ -158,6 +202,19 @@ def _compare_drainage(
     depth_change[draining] = (proposed[draining] - new[draining]) - (
         previous[draining] - old[draining]
     )
+    if added_barriers is not None and refine_above_m is not None:
+        _refine_spill(
+            after,
+            xy.reshape(*x.shape, 2),
+            obstacles,
+            blocked,
+            new,
+            proposed,
+            depth_change,
+            refine_above_m,
+            int(np.ceil(margin_m / pitch_m)),
+            max_samples - x.size,
+        )
     return (
         xy.reshape(*x.shape, 2),
         old,
@@ -180,6 +237,7 @@ def added_ponding_depth(
     margin_m,
     max_samples,
     added_barriers=None,
+    refine_above_m=None,
 ):
     """Compare spill depths on common samples with an open window perimeter."""
     if area.is_empty:
@@ -193,6 +251,7 @@ def added_ponding_depth(
         margin_m,
         max_samples,
         added_barriers=added_barriers,
+        refine_above_m=refine_above_m,
     )
     return None if result is None else float(result[-1].max(initial=0))
 

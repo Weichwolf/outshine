@@ -149,6 +149,7 @@ class PlinthGradeContacts:
             pitch_m=DRAINAGE_SAMPLE_M / refinement,
             margin_m=DRAINAGE_MARGIN_M,
             max_samples=DRAINAGE_SAMPLE_LIMIT * refinement**2,
+            refine_above_m=DRAINAGE_DEPTH_RESOLUTION_M,
         )
         if ponding is None or ponding > DRAINAGE_DEPTH_RESOLUTION_M:
             return False
