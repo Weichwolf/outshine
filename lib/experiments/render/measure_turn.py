@@ -14,7 +14,9 @@ from outshine.world.view import direction
 from PIL import Image
 
 
-def measure(reference, cache, steps, *, travel=None, rotate=False, panorama=True):
+def measure(reference, cache, steps, *, travel=None, rotate=False, panorama=True, laps=1):
+    if laps < 1:
+        raise ValueError("A resident measurement needs at least one lap")
     if travel is not None:
         if steps < 2 or steps % 2 or np.shape(travel) != (2,) or not np.isfinite(travel).all():
             raise ValueError("A walk requires a finite displacement and a positive even step count")
@@ -33,12 +35,13 @@ def measure(reference, cache, steps, *, travel=None, rotate=False, panorama=True
         ready = perf_counter()
         _, first = draw(direction(place["heading_deg"], place["pitch_deg"]))
         moving = perf_counter()
-        frames = []
+        frames, peaks = [], []
         previous = moving
-        for index in range(1, steps + 1):
+        for frame in range(1, laps * steps + 1):
+            index = frame % steps
             heading = place["heading_deg"]
             if travel is None or rotate:
-                heading += 360 * (index % steps) / steps
+                heading += 360 * index / steps
             xy = None
             if travel is not None:
                 fraction = 2 * min(index, steps - index) / steps
@@ -47,14 +50,17 @@ def measure(reference, cache, steps, *, travel=None, rotate=False, panorama=True
             now = perf_counter()
             frames.append({"heading_deg": heading, "elapsed_ms": 1000 * (now - previous), **metrics})
             previous = now
+            if index == 0:
+                rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                peaks.append(rss if sys.platform == "darwin" else rss * 1024)
         times = [frame["elapsed_ms"] for frame in frames]
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return {
             "initialization_s": ready - start,
             "first": {"elapsed_ms": 1000 * (moving - ready), **first},
-            "offscreen_fps": steps / (previous - moving),
+            "offscreen_fps": len(frames) / (previous - moving),
             "median_p95_p99_ms": np.percentile(times, [50, 95, 99]).tolist(),
-            "peak_rss_bytes": rss if sys.platform == "darwin" else rss * 1024,
+            "peak_rss_bytes": peaks[-1],
+            "lap_peak_rss_bytes": peaks,
             "frames": frames,
         }
 
@@ -64,6 +70,7 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--steps", type=int, default=36)
+    parser.add_argument("--laps", type=int, default=1, help="Repeat the same route without resetting the scene")
     parser.add_argument("--geometry", action="store_true", help="Shade the geometry directly on every frame")
     parser.add_argument("--travel", type=float, nargs=2, metavar=("EAST", "NORTH"),
                         help="Walk this displacement in metres and back")
@@ -71,4 +78,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(json.dumps(measure(
         args.reference, args.cache, args.steps, travel=args.travel, rotate=args.rotate, panorama=not args.geometry,
+        laps=args.laps,
     )))

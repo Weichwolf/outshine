@@ -18,7 +18,7 @@ from outshine.rendering.panorama import (
     panorama_available,
     ray_basis,
 )
-from outshine.rendering.travel import Travel
+from outshine.rendering.travel import Travel, _material
 from outshine.world.view import direction
 
 
@@ -78,6 +78,30 @@ void main() {
         screen.render(vertices=3)
         pixels = target.read(viewport=(0, 0, 2, 1), components=4, dtype="f4")
         np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0., 0., 0., 0., 0., 1., 0., .5], atol=1e-6)
+
+    def test_passing_a_corner_exposes_the_shell_without_exposing_bare_soil(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+uniform ivec4 receivers;
+void main() {
+  float occlusion = gl_FragCoord.x < 1. ? 0. : 1.;
+  for (int i = 0; i < 4; ++i)
+    colour[i] = backgroundWeight(receivers[i], 36., occlusion);
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        names = ("wall #d6d7cc", "roof tile #935444", "forest floor", "road")
+        program["receivers"].value = tuple(_material(name).family for name in names)
+        program["reach"].value = 24.
+        program["shellReach"].value = 48.
+        target.use()
+        screen.render(vertices=3)
+        pixels = target.read(viewport=(0, 0, 2, 1), components=4, dtype="f4")
+        np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0., 0., 1., 1., 1., 1., 1., 1.])
 
     def test_newly_visible_surfaces_inherit_shelter_inside_the_sky_window(self):
         ctx, target, _ = self._station()

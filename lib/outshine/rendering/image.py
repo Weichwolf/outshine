@@ -348,7 +348,7 @@ def _compute_context(resources):
 
 
 @contextmanager
-def _scene_allocations():
+def _scene_allocations(*, resident=False):
     """Batch older-generation scans while the scene graph is still growing."""
     # A frame builds millions of short-lived coordinates around a retained
     # world. Keep young collections active and avoid repeatedly walking that
@@ -364,6 +364,10 @@ def _scene_allocations():
     building = gc.get_threshold()
     try:
         yield
+        # Restoring the normal limit can leave a whole-world scan due on
+        # the next young collection. Finish it before handing over to motion.
+        if resident and gc.get_threshold() == building and gc.isenabled() and gc.get_count()[2] >= original[2]:
+            gc.collect()
     finally:
         if gc.get_threshold() == building:
             gc.set_threshold(*original)
@@ -386,7 +390,7 @@ def resident_scene(place, config, *, sky_dir=None, street_sky=False, panorama=Tr
     from .glsl import export_sky, prepared_frames
 
     with ExitStack() as resources:
-        with _scene_allocations(), shared_terrain_rasters():
+        with _scene_allocations(resident=True), shared_terrain_rasters():
             ctx = _compute_context(resources)
             view = prepare_view(place, config)
             if sky_dir is None and _needs_sky_archive(place, config, "glsl"):

@@ -250,16 +250,21 @@ class ResidentFramesTest(unittest.TestCase):
         with (
             patch.object(measure_turn.Image, "open"),
             patch.object(measure_turn, "metadata", return_value=record),
-            patch.object(measure_turn, "resident_scene", return_value=nullcontext(draw)),
+            patch.object(measure_turn, "resident_scene", return_value=nullcontext(draw)) as prepare,
         ):
             result = measure_turn.measure(None, None, 4, travel=(-1., 2.))
-            rotated = measure_turn.measure(None, None, 4, travel=(-1., 2.), rotate=True)
+            rotated = measure_turn.measure(None, None, 4, travel=(-1., 2.), rotate=True, laps=3)
             with self.assertRaises(ValueError):
                 measure_turn.measure(None, None, 3, travel=(-1., 2.))
+            with self.assertRaises(ValueError):
+                measure_turn.measure(None, None, 4, laps=0)
         self.assertEqual([frame["heading_deg"] for frame in result["frames"]], [42.] * 4)
-        self.assertEqual([frame["heading_deg"] for frame in rotated["frames"]], [132., 222., 312., 42.])
-        self.assertEqual(draw.call_count, 10)
-        for start in (1, 6):
+        self.assertEqual([frame["heading_deg"] for frame in rotated["frames"]], [132., 222., 312., 42.] * 3)
+        self.assertEqual(prepare.call_count, 2)
+        self.assertEqual(draw.call_count, 18)
+        self.assertEqual(len(rotated["lap_peak_rss_bytes"]), 3)
+        self.assertEqual(rotated["peak_rss_bytes"], max(rotated["lap_peak_rss_bytes"]))
+        for start in (1, 6, 10, 14):
             np.testing.assert_array_equal(
                 [call.kwargs["offset_east_north_m"] for call in draw.call_args_list[start:start + 4]],
                 [[.5, 3.], [0., 4.], [.5, 3.], [1., 2.]],

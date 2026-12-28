@@ -1288,8 +1288,9 @@ def shadow_passes(world, direction):
 class ShadowTiles:
     """Retain direct-light depth in the fixed scene's shared atlas."""
 
-    def __init__(self, world, direction, target):
+    def __init__(self, world, direction, target, *, station_width=None):
         self.eye = world.eye.copy()
+        self.station_width = station_width
         self.anchors = {tile: matrix[:3, 3].copy() for _, tile, matrix in shadow_passes(world, direction)}
         self.target = target
         self.valid = {}
@@ -1298,6 +1299,12 @@ class ShadowTiles:
     def capture(self, sample, tile, bounds, centre):
         x, y, side = bounds
         if tile == "nearShadowTile":
+            if self.station_width is not None:
+                # All panorama panels and walking views sample one fixed
+                # light field. Use the complete padded tile, including on return.
+                sample[:2, :3] *= NEAR_SHADOW_WIDTH / self.station_width
+                sample[:2, 3] = -sample[:2, :3] @ self.eye
+                return sample, bounds
             base = NEAR_SHADOW_RESOLUTION
         elif tile == "localShadowTile":
             base = LOCAL_SHADOW_RESOLUTION
@@ -1378,7 +1385,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
     prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
-    prog["nearShadowWidth"].value = NEAR_SHADOW_WIDTH
+    width = retained.station_width if retained is not None else None
+    prog["nearShadowWidth"].value = width or NEAR_SHADOW_WIDTH
     caster_lists = [
         shadow_casters(ctx, depth, draws, matrix) for _, _, matrix in passes
     ]
@@ -1859,6 +1867,32 @@ def view_batches(ctx, prog, draws, matrix, *, indirect=None, depth=None, probe_s
         yield view
 
 
+def _bind_detail_frame(prog, frame):
+    prog["detailFrameScale"].value = tuple(frame.scale)
+    prog["detailWaves"].write(WAVES.astype("f4").tobytes())
+    prog["broadWaveStretch"].value = WAVE_STRETCH[1]
+    prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
+    prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
+    prog["barkBoxBlend"].value = BARK_BOX_BLEND
+
+
+def _detail_fields(detail, base, rough, frame):
+    values = {
+        "detailTint": surface_detail_tint(detail, base) or (1, 1, 1),
+        "detailVaried": detail in VARIED_DETAILS,
+        "waveMetres": tuple(WARP_METRES) if detail not in UNWARPED_DETAILS else (0, 0, 0),
+    }
+    if detail is not None:
+        values["detailScale"] = surface_detail_scale(detail, base)
+        values["detailResponse"] = detail_response(detail, rough)
+        values["detailAggregate"] = aggregate_tint_slope(detail)
+        if detail in VARIED_DETAILS:
+            fine, broad, _ = detail_scale(detail)
+            values["detailFineOffset"] = tuple(frame.offset(fine))
+            values["detailBroadOffset"] = tuple(frame.offset(broad))
+    return values
+
+
 def _surface_parameters(
     resolve_detail, terrain, frame, bed_map, snow_depth_m, exterior_entrance_light_level, batch,
 ):
@@ -1908,8 +1942,7 @@ def _surface_parameters(
     values["landscapeSubstrate"] = base in LANDSCAPE_SUBSTRATES
     values["glassIor"] = GLASS_IOR if base == "glass" else 1.0
     detail = SURFACE_DETAIL.get(base)
-    use_warp = detail not in UNWARPED_DETAILS
-    values["waveMetres"] = tuple(WARP_METRES) if use_warp else (0, 0, 0)
+    values.update(_detail_fields(detail, base, rough, frame))
     target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     overlay = SURFACE_DETAIL.get(target)
     values["detailRegionalVariation"] = regional_variation(detail)
@@ -1973,7 +2006,6 @@ def _surface_parameters(
         detail in SMOOTH_HEIGHT_DETAILS, overlay in SMOOTH_HEIGHT_DETAILS,
     )
     values["detailFadeM"] = FINE_DETAIL_FADE_M.get(detail, 0.0)
-    values["detailVaried"] = detail in VARIED_DETAILS
     values["blendDetailAxes"] = base.endswith(" bark") or detail in (
         "granodiorite",
         BEDROCK_DETAIL,
@@ -1982,18 +2014,10 @@ def _surface_parameters(
         KORBOUS_FRACTURE_DETAIL,
     )
     values["planarDetail"] = 2 if detail == CANOPY_DETAIL else int(detail in PLANAR_DETAILS)
-    values["detailTint"] = surface_detail_tint(detail, base) or (1, 1, 1)
     if water:
         bindings[2] = bed_map
     elif detail is not None:
-        values["detailScale"] = surface_detail_scale(detail, base)
-        values["detailResponse"] = detail_response(detail, rough)
-        values["detailAggregate"] = aggregate_tint_slope(detail)
         bindings[2] = resolve_detail(detail)
-        if detail in VARIED_DETAILS:
-            fine, broad, _ = detail_scale(detail)
-            values["detailFineOffset"] = tuple(frame.offset(fine))
-            values["detailBroadOffset"] = tuple(frame.offset(broad))
     if target is not None:
         values["overlayFadeM"] = FINE_DETAIL_FADE_M.get(overlay, 0.0)
         values["overlayScale"] = surface_detail_scale(overlay, target)
@@ -2045,6 +2069,14 @@ class SurfaceMaterials:
         self.indirect = None
         self.camera_depth = None
         self.depth_arrays = {}
+
+    def box_detail(self, base):
+        """Reuse the direct material's texture and metric relief on exposed surfaces."""
+        detail = SURFACE_DETAIL.get(base)
+        if detail is None:
+            return None
+        values = _detail_fields(detail, base, surface_properties(base)[2], self.inputs[1])
+        return self.texture(detail), tuple(values.items())
 
     def prepare_depth(self, ctx, draws, buffers):
         """Borrow only position, indices and the same placement stream as colour."""
@@ -3170,7 +3202,7 @@ def prepare_room_daylight(ctx, fields, world, camera, right, up, sunlight, shado
             program["right"].value = tuple(right)
             program["up"].value = tuple(up)
             program["floorRadiance"].value = tuple(radiance)
-            texel = NEAR_SHADOW_WIDTH / NEAR_SHADOW_RESOLUTION
+            texel = shadow_program["nearShadowWidth"].value / shadow_program["nearShadowTile"].value[2]
             program["bias"].value = texel / (sun_up * LOCAL_SHADOW_SPAN[1])
             ctx.blend_func = (moderngl.ONE, moderngl.ONE)
             ctx.enable(moderngl.BLEND)
@@ -3590,21 +3622,16 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["wallRunoffPhase"].value = tuple(
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
-    prog["detailFrameScale"].value = tuple(frame.scale)
+    _bind_detail_frame(prog, frame)
     mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
     prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
     prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
     prog["mineralWavePhase"].value = tuple(mineral_phase)
     prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
-    prog["detailWaves"].write(WAVES.astype("f4").tobytes())
-    prog["broadWaveStretch"].value = WAVE_STRETCH[1]
-    prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
-    prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
     prog["canopyWaveStretch"].value = CANOPY_WARP_STRETCH
     prog["canopyWavePhase"].value = tuple(frame.phase(CANOPY_WARP_STRETCH))
     prog["canopyLightOffset"].value = tuple(frame.offset(CANOPY_TILE_M))
     prog["canopyLightSpan"].value = (CANOPY_TILE_M, CANOPY_LIGHT_HEIGHT_M)
-    prog["barkBoxBlend"].value = BARK_BOX_BLEND
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
     bed = world.water_bed
@@ -3937,7 +3964,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    travel_reach = LOCAL_SHADOW_SPAN[0] * .25
+    travel_reach = Travel.reach_for(LOCAL_SHADOW_SPAN[0])
     if capturing:
         transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
         if envelope is not None:
@@ -4124,7 +4151,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         sky_anchor[2] = sky_volume.centre[2]
     sky_maps = None
     shadow_direction = moon.direction if shadow_moon else beam
-    direct_tiles = ShadowTiles(world, shadow_direction, shadow_target) if rotating else None
 
     colour_draws = _SceneBatches(batch for batch in draws if id(batch) not in hidden)
     water_receivers = None
@@ -4160,9 +4186,15 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         travel = Travel(
             field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
+            box_detail=materials.box_detail,
         )
+        _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
     view_parts.clear()
+    direct_tiles = None
+    if rotating:
+        width = travel.shadow_width if travel is not None and padded_sky else None
+        direct_tiles = ShadowTiles(world, shadow_direction, shadow_target, station_width=width)
 
     def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):
         defaults[0].use(2)

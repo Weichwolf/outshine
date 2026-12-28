@@ -3,13 +3,14 @@
 from dataclasses import dataclass
 from itertools import pairwise
 from math import ceil
+from typing import NamedTuple
 
 import numpy as np
 
 from outshine.vegetation.blade_surface import blade_outline_faces
 
 from .shoot_impostors import ShootImage
-from .view_instances import PART_CORNERS, part_bounds
+from .view_instances import PART_CORNERS, part_bounds, parts_in_window
 
 
 def blade_material(name):
@@ -53,9 +54,13 @@ class _BladeLevel:
         return cls(own(ctx.buffer(outline)), faces.size // (len(outline) // 4), length)
 
 
-def _near(centres, half, eye, radius):
+def _distance_squared(centres, half, eye):
     d = np.maximum(0., np.abs(centres - eye) - half)
-    return np.einsum("ij,ij->i", d, d) <= radius**2
+    return np.einsum("ij,ij->i", d, d)
+
+
+def _near(centres, half, eye, radius):
+    return _distance_squared(centres, half, eye) <= radius**2
 
 
 def _magnified(origin, eye, ratio):
@@ -64,11 +69,28 @@ def _magnified(origin, eye, ratio):
     return eye + offset, ratio * np.linalg.norm(offset)
 
 
+def _cell_order(cells):
+    """Follow a Hilbert curve on the ground, keeping each vertical stack together."""
+    xy = cells[:, :2].astype(np.int64)
+    xy -= xy.min(axis=0)
+    x, y = xy.T
+    key = np.zeros(len(x), dtype=np.int64)
+    for bit in reversed(range(int(xy.max()).bit_length())):
+        east, north = (x >> bit) & 1, (y >> bit) & 1
+        key = 4 * key + ((3 * east) ^ north)
+        # Rotate the two southern quadrants for the next pair of bits.
+        south = north == 0
+        flip = south & (east == 1)
+        x, y = np.where(flip, ~x, x), np.where(flip, ~y, y)
+        x, y = np.where(south, y, x), np.where(south, x, y)
+    return np.lexsort((cells[:, 2], key))
+
+
 def _groups(centres, half, side):
     # Sort once. Keep adjacent cells in runs so that a turn changes only
     # the instance offsets and counts, never the contents of the buffers.
     cells = np.floor(centres / side).astype("i4")
-    order = np.lexsort(cells.T)
+    order = _cell_order(cells)
     cuts = 1 + np.flatnonzero(np.any(np.diff(cells[order], axis=0), axis=1))
     first = np.r_[0, cuts]
     low = np.minimum.reduceat((centres - half)[order], first, axis=0)
@@ -76,11 +98,26 @@ def _groups(centres, half, side):
     return order, first, (low + high) * .5, (high - low) * .5
 
 
+class NearMaterial(NamedTuple):
+    colour: tuple
+    family: int
+    detail: tuple | None = None
+
+    def bind(self, program):
+        program["material"].value = self.colour
+        program["family"].value = self.family
+        if self.detail:
+            texture, values = self.detail
+            texture.use(0)
+            for name, value in values:
+                program[name].value = value
+
+
 @dataclass(slots=True)
 class _Range:
     vao: object
     rows: object
-    material: tuple
+    material: NearMaterial
     first: int
     count: int
     instance: int
@@ -102,7 +139,7 @@ def _draw_boundaries(ranges):
     return np.fromiter((separate(a, b) for a, b in pairwise(ranges)), dtype=bool)
 
 
-def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS):
+def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS, window=None):
     """Emit boxes and intervals, using the original vertex and triangle streams."""
     if batch.fixed_box is not None:
         low, high = batch.fixed_box.T
@@ -122,7 +159,12 @@ def _pieces(batch, mesh, corners, origin, reach, own, ctx, *, part=PART_CORNERS)
         centres, axes = part_bounds(mesh, batch.placements[ids], part_corners=part)
         half = np.abs(axes).sum(axis=1)
         parts = ceil(corners / part)
-        for i in np.flatnonzero(_near(centres, half, origin, reach)):
+        active = _near(centres, half, origin, reach)
+        if window is not None and batch.fixed_box is not None and (
+            np.any(low[:2] < window[0]) or np.any(high[:2] > window[1])
+        ):
+            active &= parts_in_window(mesh, window, part_corners=part)
+        for i in np.flatnonzero(active):
             start = int(i % parts) * part
             count = min(corners - start, part)
             yield centres[i], half[i], batch.instances, start, count, int(ids[i // parts]), 1
@@ -144,7 +186,7 @@ class NearGeometry:
 
     def __init__(
         self, ctx, resources, program, batches, meshes, material, origin, reach, radius, *,
-        variants=None, magnification=None, impostors=None, focal=None,
+        variants=None, magnification=None, impostors=None, focal=None, window=None,
     ):
         self.origin = origin
         self.reach = reach
@@ -183,7 +225,7 @@ class NearGeometry:
                     # Keep folds while a leaf spans more than 12 display pixels.
                     detail = blade.span * float(np.abs(batch.placements[:, 4]).max()) * focal / 12.
             for centre, half, rows, first, count, offset, number in _pieces(
-                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx, part=part,
+                batch, mesh, index_buffer.size // 4, origin, extent, own, ctx, part=part, window=window,
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
@@ -212,8 +254,10 @@ class NearGeometry:
                     coarse.append(_Range(proxy, rows, surface, start, size, offset, number))
                 bounds.append((centre, half))
                 self.ranges.append(_Range(vao, rows, surface, first, count, offset, number))
-        boxes = np.asarray(bounds, dtype="f4").reshape(-1, 2, 3)
-        self.centres, self.half = (np.ascontiguousarray(x) for x in boxes.transpose(1, 0, 2))
+        # Store each component contiguously so each plane tests a whole
+        # packet in one matrix product, including the projected half extent.
+        self.boxes = np.ascontiguousarray(np.asarray(bounds, dtype="f4").reshape(-1, 6).T)
+        self.centres, self.half = self.boxes[:3].T, self.boxes[3:].T
         self.base = _near(self.centres, self.half, origin, reach)
         self.variants = None
         if cells:
@@ -222,7 +266,8 @@ class NearGeometry:
             # Only shoots have a third level. Keep all three streams in draw order.
             image_ids = len(bounds) + len(cells) - 1 + np.cumsum(np.isfinite(switch[:, 1]))
             self.variants = (
-                ids, self.centres[ids], self.half[ids], switch, len(bounds) + np.arange(len(cells)), image_ids,
+                ids, np.asfortranarray(self.centres[ids]), np.asfortranarray(self.half[ids]),
+                switch**2, len(bounds) + np.arange(len(cells)), image_ids,
             )
             self.ranges.extend(coarse)
             self.ranges.extend(images)
@@ -232,8 +277,9 @@ class NearGeometry:
 
     def visible(self, clip, eye):
         planes = np.concatenate((clip[3] + clip[:2], clip[3] - clip[:2])).astype("f4")
-        axes = planes[:, :3].T
-        distance = self.centres @ axes + self.half @ np.abs(axes) + planes[:, 3]
+        axes = planes[:, :3]
+        distance = np.hstack((axes, np.abs(axes))) @ self.boxes
+        distance += planes[:, 3:4]
         mask = self.base
         if self.mobile and eye is not self.origin:
             centre, radius = (eye, self.reach) if self.magnification is None else _magnified(
@@ -241,14 +287,15 @@ class NearGeometry:
             )
             mask = mask | _near(self.centres, self.half, centre, radius)
         # Allow for shader rounding at cell and frustum boundaries.
-        visible = mask & (distance.min(axis=1) >= -.001)
+        visible = mask & (distance.min(axis=0) >= -.001)
         if self.variants is None:
             return np.flatnonzero(visible)
-        ids, centres, half, switch, coarse, images = self.variants
+        ids, centres, half, thresholds_squared, coarse, images = self.variants
         # All three representations address the same sorted instance rows.
         # Use the closest point of the cell when testing projected size.
-        use_coarse = visible[ids] & ~_near(centres, half, eye, switch[:, 0])
-        use_image = use_coarse & ~_near(centres, half, eye, switch[:, 1])
+        squared = _distance_squared(centres, half, eye)
+        use_coarse = visible[ids] & (squared > thresholds_squared[:, 0])
+        use_image = use_coarse & (squared > thresholds_squared[:, 1])
         visible[ids[use_coarse]] = False
         return np.concatenate((
             np.flatnonzero(visible), coarse[use_coarse & ~use_image], images[use_image],
@@ -282,7 +329,7 @@ class NearGeometry:
                 self.impostors.bind(image)
             if material != item.material:
                 material = item.material
-                program["material"].value, program["family"].value = material
+                material.bind(program)
             if active is None or active.vao is not item.vao or active.instance != item.instance:
                 active = item
                 offset = item.instance * 20

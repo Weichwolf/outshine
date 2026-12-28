@@ -9,7 +9,7 @@ uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowBias, clipRange;
-uniform float reach, groundSpan, bladeMagnification;
+uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
 uniform vec3 groundClip, pageGrid;
 const int skyTaps = 8;
@@ -30,7 +30,7 @@ float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
   return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
 }
 
-float visibility(vec3 point) {
+float visibility(vec3 point, float nl, bool distantShell) {
   vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
   ivec3 tile = nearShadowTile;
   float bias = shadowBias.x;
@@ -40,7 +40,16 @@ float visibility(vec3 point) {
     bias = shadowBias.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
-  return visibleFraction(tile, uv, bias, 0.);
+  if (!distantShell) return visibleFraction(tile, uv, bias, 0.);
+  // Spread the footprint on distant walls and roofs. Inclined receivers
+  // need enough depth bias to sample across the neighbouring texels.
+  float slope = sqrt(max(0., 1. - nl * nl)) / max(.1, abs(nl));
+  bias *= 1. + 2. * slope;
+  vec2 shift = vec2(1.25, -1.25) / float(tile.z);
+  return .25 * (visibleFraction(tile, uv + vec3(shift.xx, 0.), bias, 0.)
+              + visibleFraction(tile, uv + vec3(shift.xy, 0.), bias, 0.)
+              + visibleFraction(tile, uv + vec3(shift.yx, 0.), bias, 0.)
+              + visibleFraction(tile, uv + vec3(shift.yy, 0.), bias, 0.));
 }
 
 float skyVisibility(vec3 point, vec3 n, float transmission) {
@@ -139,6 +148,21 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
 
 #include "travel_water.glsl"
 
+float backgroundWeight(int family, float distance, float occlusion) {
+  float extent = family == 3 ? 1.5 * reach : reach;
+  float fade = smoothstep(.9 * extent, extent, distance);
+  if (family == 6) {
+    // A close corner can expose a whole facade that the capture missed.
+    float covered = smoothstep(.9, 1., occlusion);
+    fade *= max(covered, smoothstep(.9 * shellReach, shellReach, distance));
+  } else if (family == 2 || family == 3) {
+    // Keep an exposed bank through the overlap. Beyond the shaded chart
+    // a hole in the depth samples must never reveal untextured soil.
+    fade *= max(smoothstep(.75, 1., occlusion), fade);
+  }
+  return fade;
+}
+
 void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec4 farSample = textureLod(backdrop, ndc * .5 + .5, 0.);
@@ -164,10 +188,9 @@ void main() {
     }
     return;
   }
-  // Keep the continuous route through the overlap. Ordinary soil must
-  // yield to the captured grass and shrubs at the edge of live cover.
-  float extent = family == 3 ? 1.5 * reach : reach;
-  float fade = smoothstep(.9 * extent, extent, distance);
+  bool distantShell = family == 6 && distance > reach;
+  float fade = backgroundWeight(family, distance, occlusion);
+  if (family == 6) family = 1;
   if (family == 4) {
     // Match the magnification sphere used to select grass cells. Leave
     // nearer captured occluders in front of this extra band of geometry.
@@ -175,10 +198,6 @@ void main() {
     fade = min(fade, 1. - magnified * (1. - smoothstep(1.2, 1.4, occlusion)));
     family = 1;
   }
-  // A near bank or road can become visible over a gap in the capture.
-  // Ignore extrapolated colour until its depth agrees again.
-  if (family >= 2)
-    fade *= max(smoothstep(.75, 1., occlusion), smoothstep(.5, .65, distance / waterReach));
   if (fade >= 1.) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
@@ -193,7 +212,7 @@ void main() {
   }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
-  vec3 direct = directSunRadiance * (visibility(eye + rel) * beam / 3.141593);
+  vec3 direct = directSunRadiance * (visibility(eye + rel, nl, distantShell) * beam / 3.141593);
   vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
   if (family >= 2) {
     vec4 detail = groundLight(point, ray, range, n);

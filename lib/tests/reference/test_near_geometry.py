@@ -2,12 +2,18 @@
 
 import unittest
 from contextlib import ExitStack
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
 from outshine.rendering.glsl import shader
 from outshine.rendering.image import gl_context
-from outshine.rendering.near_geometry import NearGeometry, cluster_leaves
+from outshine.rendering.near_geometry import (
+    NearGeometry,
+    NearMaterial,
+    _cell_order,
+    cluster_leaves,
+)
 from outshine.rendering.panorama import SHADERS
 from outshine.rendering.shoot_impostors import ShootImpostors, ShootLevels
 from outshine.rendering.view_instances import PART_CORNERS, placed_bounds
@@ -17,6 +23,18 @@ from outshine.vegetation.understory import fern
 
 
 class LeafPackingTest(unittest.TestCase):
+    def test_adjacent_ground_cells_share_a_run_across_row_boundaries(self):
+        x, y, z = np.mgrid[-4:4, -5:3, -1:2]
+        cells = np.stack((x, y, z), axis=-1).reshape(-1, 3)
+        cells = np.repeat(cells[::-1], 2, axis=0)
+        order = _cell_order(cells)
+        stacks = cells[order].reshape(-1, 6, 3)
+        np.testing.assert_array_equal(np.ptp(stacks[:, :, :2], axis=1), 0)
+        np.testing.assert_array_equal(stacks[0, :, 2], [-1, -1, 0, 0, 1, 1])
+        np.testing.assert_array_equal(order[1::2], order[::2] + 1)
+        steps = np.diff(stacks[:, 0, :2], axis=0)
+        np.testing.assert_array_equal(np.abs(steps).sum(axis=1), 1)
+
     def test_interleaved_branches_keep_each_blade_and_tighten_bounds(self):
         blade = Blade(petiole=.01, base_fill=.4).mesh(4, 1)
         n = len(blade["vertices"])
@@ -45,8 +63,9 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack = self.enterContext(ExitStack())
         self.program = self._own(self.ctx.program(
             vertex_shader=(SHADERS / "near_surface.vert").read_text(),
-            fragment_shader=(SHADERS / "near_surface.frag").read_text(),
+            fragment_shader=shader(SHADERS / "near_surface.frag"),
         ))
+        self._own(self.ctx.texture((1, 1), 4, bytes(4))).use(0)
         self.frame = self._own(self.ctx.simple_framebuffer((120, 60), components=4))
         self.base = np.array([[-.125, -.4, 0.], [.125, -.4, 0.], [0., .4, 0.]], dtype="f4")
 
@@ -54,17 +73,20 @@ class NearbyGeometryTest(unittest.TestCase):
         self.stack.callback(resource.release)
         return resource
 
-    def _prepare(self, points, faces, offsets, *, variant=None, magnification=None, name="markers"):
+    def _prepare(
+        self, points, faces, offsets, *, variant=None, magnification=None, name="markers", material=None, window=None,
+    ):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
+        box = np.stack((points.min(axis=0), points.max(axis=0)), axis=1) if offsets == [0.] else None
         batch = SimpleNamespace(
-            name=name, fixed_box=None, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
+            name=name, fixed_box=box, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
             indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
             placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
         )
         return NearGeometry(
             self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
-            lambda _: ((1., 0., 0., 0.), 0.), np.zeros(3), 2., 2.,
-            variants={id(batch): variant} if variant else None, magnification=magnification,
+            material or (lambda _: NearMaterial((1., 0., 0., 0.), 0)), np.zeros(3), 2., 2.,
+            variants={id(batch): variant} if variant else None, magnification=magnification, window=window,
             impostors=ShootImpostors(self.ctx, self.stack, shader) if variant else None, focal=120.,
         )
 
@@ -81,6 +103,45 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(self.ctx.error, "GL_NO_ERROR")
         red = np.frombuffer(self.frame.read(components=1), dtype="u1").reshape(60, 120)
         return counts, red
+
+    def test_exposed_bark_reuses_the_trunk_texture_after_another_surface(self):
+        from outshine.rendering.travel import _material
+
+        texture = self._own(self.ctx.texture((1, 1), 4, bytes((64, 0, 128, 128))))
+        values = (
+            ("detailScale", (1., 2., .01)), ("detailResponse", (1., 0., 0., 0.)),
+            ("detailTint", (1., 1., 1.)), ("barkBoxBlend", .35),
+        )
+        material = _material("beech bark", lambda _: (texture, values))
+        scene = self._prepare(self.base, np.array([[0, 1, 2]], "i4"), [0.], material=lambda _: material)
+        neutral = self._own(self.ctx.texture((1, 1), 4, bytes(4)))
+        for _ in range(2):
+            neutral.use(0)
+            _, red = self._draw(scene, 0.)
+            self.assertAlmostEqual(red[30, 60], 255 * np.sqrt(material.colour[0] * 64 / 255), delta=1)
+
+    def test_bark_variation_stays_on_the_tree_when_the_local_origin_moves(self):
+        from outshine.materials.detail_coordinates import DetailFrame
+        from outshine.rendering.glsl import SurfaceMaterials, _bind_detail_frame
+        from outshine.rendering.travel import _material
+
+        pattern = np.broadcast_to(np.arange(16, 240, 14, dtype="u1")[:, None, None], (16, 16, 4))
+        texture = self._own(self.ctx.texture((16, 16), 4, pattern.tobytes()))
+        frames = []
+        for x in (0., 1.):
+            frame = DetailFrame(np.array([1.e6 - x, 2.e6, 0.]), np.ones(3))
+            world = SimpleNamespace(detail_frame=frame, weather_state=None, exterior_entrance_light_level=1.)
+            materials = SurfaceMaterials(self.ctx, self.program, {}, {}, world, None)
+            materials.texture = lambda _: texture
+            _bind_detail_frame(self.program, frame)
+            scene = self._prepare(
+                self.base, np.array([[0, 1, 2]], "i4"), [x], name="redwood bark",
+                material=partial(_material, box_detail=materials.box_detail),
+            )
+            _, red = self._draw(scene, x)
+            frames.append(red)
+        self.assertGreater(len(np.unique(frames[0])), 3)
+        np.testing.assert_allclose(*frames, atol=1)
 
     def test_return_to_a_cell_after_looking_past_a_gap(self):
         scene = self._prepare(self.base, np.array([[0, 1, 2]], "i4"), [2., 100., -2., 0.])
@@ -110,6 +171,15 @@ class NearbyGeometryTest(unittest.TestCase):
         self.assertEqual(counts, (2, 1 + PART_CORNERS // 3))
         self.assertEqual(red[30, 60], 255)
         self.assertEqual(scene.bytes, 0)
+
+    def test_skip_empty_terrain_ring_but_keep_a_crossing_with_all_vertices_outside(self):
+        points = np.concatenate((self.base - [8., 0., 0.], self.base + [8., 0., 0.], [[0., 9., 0.]])).astype("f4")
+        faces = np.array([[0, 1, 2], [3, 4, 5]] * (PART_CORNERS // 6) + [[0, 4, 6]], "i4")
+        window = np.array([[-4., -4.], [4., 4.]])
+        scene = self._prepare(points, faces, [0.], window=window)
+        counts, red = self._draw(scene, 0.)
+        self.assertEqual(counts, (1, 1))
+        self.assertEqual(red[30, 60], 255)
 
     def test_only_one_of_two_placements_needs_the_last_block(self):
         points = np.concatenate((self.base, self.base + np.float32([3., 0., 0.])))
