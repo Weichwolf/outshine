@@ -2,16 +2,6 @@ uniform vec4 waterWaves[WATER_WAVE_COUNT];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
 uniform vec3 waterWhitecaps;    // Mean coverage, crest threshold, transition width.
 
-float dielectricFresnel(float cosine, float iorRatio) {
-  float nv = clamp(cosine, 0., 1.);
-  float ct2 = 1. - (1. - nv * nv) / (iorRatio * iorRatio);
-  if (ct2 <= 0.) return 1.;
-  float nt = sqrt(ct2);
-  float s = (nv - iorRatio * nt) / (nv + iorRatio * nt);
-  float p = (iorRatio * nv - nt) / (iorRatio * nv + nt);
-  return .5 * (s * s + p * p);
-}
-
 vec3 waveNormal(vec3 point, vec3 base, vec3 view, float amplitude, vec2 swell,
                 out float unresolved, out float foam) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);

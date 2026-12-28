@@ -173,6 +173,7 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
   return vec4(light.rgb, 1. - smoothstep(.015, .04, dz));
 }
 
+#include "travel_reflection.glsl"
 #include "travel_water.glsl"
 
 float pavementSpecular(vec3 n, vec3 view, float nl, float a2) {
@@ -210,6 +211,8 @@ void main() {
   int family = int(round(255. * face.a));
   bool pavement = family == 7;
   if (pavement) family = 3;
+  bool glass = family == 9;
+  if (glass) family = 6;
   float distance = length(point);
   float occlusion = range * farSample.a;
   if (family == 0) {
@@ -268,6 +271,10 @@ void main() {
                     : visibility(eye + rel, nl, pavement);
   vec3 direct = transmittedSun(eye + rel) * (lit * beam / kPi);
   vec3 radiance = surface.rgb * surface.rgb * (sky + direct);
+  if (glass) {
+    vec4 reflected = paneReflection(point, normalize(-rel), n);
+    radiance = reflected.rgb + (1. - reflected.a) * radiance;
+  }
   float keep = captured.a * grain;
   if (pavement && nl > 0.) {
     // Geometry fills gaps along road markings and kerbs. Only the chart

@@ -6,7 +6,7 @@ from time import perf_counter
 import moderngl as gl
 import numpy as np
 
-from outshine.materials.glazing import WINDOW_GLAZING
+from outshine.materials.glazing import GLASS_IOR, PANE_SPREAD, WINDOW_GLAZING
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     WATER_MATERIALS,
@@ -68,6 +68,8 @@ def _material(name, travel_detail=None, pavement=PAVEMENT_DRY):
         family = 2
     elif name.endswith((" blades", " straw")):
         family = 4
+    elif base == "glass":
+        family = 9
     elif base in BUILDING_SHELL:
         family = 6
     colour = (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.))
@@ -128,7 +130,7 @@ class Travel:
             return resolve(batch.name, batch.pavement_response)
 
         local, water, cover, shells = [], [], [], []
-        layers = {0: water, 4: cover, 6: shells}
+        layers = {0: water, 4: cover, 6: shells, 9: shells}
         for batch in batches:
             layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
@@ -171,6 +173,8 @@ class Travel:
         p["shellReach"].value = self.shell_reach
         p["bladeMagnification"].value = BLADE_MAGNIFICATION
         p["waterReach"].value = self.water_reach
+        p["glassIor"].value = GLASS_IOR
+        p["paneSpread"].value = PANE_SPREAD
         p["waterBed"].value = 7
         p["surroundings"].value = 8
         p["groundSpan"].value = self.span

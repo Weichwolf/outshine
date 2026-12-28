@@ -359,10 +359,7 @@ vec3 underwaterSegment(vec3 light, float distance, float startDepth, float hitDe
 
 #include "water_waves.glsl"
 
-// Incoherent internal reflections between two air/glass interfaces.
-float paneReflectance(float interfaceFresnel) {
-  return 2. * interfaceFresnel / (1. + interfaceFresnel);
-}
+#include "dielectric.glsl"
 
 vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
   vec4 clip = viewProjection * vec4(point, 1.);

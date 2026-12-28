@@ -49,6 +49,7 @@ from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.glazing import (
     GLASS_IOR,
     PANE_ROUGHNESS,
+    PANE_SPREAD,
     PANE_TRANSMISSION,
     WINDOW_GLAZING,
 )
@@ -2348,9 +2349,7 @@ def bind_surface_defaults(ctx, program):
 
 
 def filter_pane_reflection(atlas, height, focal):
-    # The median GGX slope is roughness squared. Reflection doubles its angle.
-    slope = PANE_ROUGHNESS**2
-    diameter = 4 * slope * focal / (1 - slope**2)
+    diameter = PANE_SPREAD * focal
     # Stop before a mip would average two neighbouring reflection slices.
     limit = (height & -height).bit_length() - 1
     level = min(limit, np.log2(max(1.0, diameter)))

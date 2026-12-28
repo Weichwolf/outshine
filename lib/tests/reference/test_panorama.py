@@ -58,6 +58,37 @@ class PanoramaTest(unittest.TestCase):
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
 
+    def test_glass_reflects_the_street_below_and_the_environment_beyond_it(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  float rise = gl_FragCoord.x < 1. || gl_FragCoord.x > 2. ? -.5 : .5;
+  vec3 point = vec3(gl_FragCoord.x < 2. ? 0. : 32., 0., 1.);
+  colour = vec4(paneLight(normalize(vec3(0., 1., rise)), point), 1.);
+}
+"""
+        with ExitStack() as stack:
+            def own(obj):
+                stack.callback(obj.release)
+                return obj
+
+            program = own(ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment))
+            screen = own(ctx.vertex_array(program, []))
+            own(ctx.texture((1, 1), 4, bytes((0, 255, 0, 0)))).use(0)
+            own(ctx.texture((32, 32), 4, bytes((0, 0, 255, 0)) * 32**2)).use(1)
+            program["surroundings"].value = 1
+            program["lookup"].write(np.eye(3, dtype="f4")[[0, 2, 1]])
+            program["grid"].value = 1, 1
+            program["paneSpread"].value = glsl.PANE_SPREAD
+            program["groundSpan"].value = 20.
+            program["reach"].value = 10.
+            program["waterReach"].value = 20.
+            target.use()
+            screen.render(vertices=3)
+            pixels = target.read(viewport=(0, 0, 3, 1), components=3, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0, 1, 0, 0, 0, 1, 0, 0, 1], atol=1e-6)
+
     def test_newly_exposed_ground_crosses_a_cloud_shadow_in_world_space(self):
         ctx, target, _ = self._station()
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
