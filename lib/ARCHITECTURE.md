@@ -369,8 +369,16 @@ sample direct shadows, sky visibility and diffuse ground return.
 The outer local shadow tile covers the walk and its fine ground pages in
 every direction. The inner tile keeps dense contact shadows near the anchor.
 The light field bounds camera travel. The allowed enlargement of distant
-samples then determines how far the live meshes must extend. Trunks retain
-the same texture coordinates and relief as the full scene.
+samples then determines how far the live meshes must extend. Trunks and
+facades keep the original surface detail. The geometric plane receives
+the shadow while material relief changes the shading normal.
+
+An opaque facade window reflects the surroundings over its base colour.
+In a furnished opening, `TravelPanes` shares the opaque depth and lit colour
+attachments. Direct and moving views tint the room and add reflected light
+at the nearest exposed pane. During travel, downward reflections sample the
+ground light field where its fitted height agrees with the reflected ray.
+The distant capture supplies the rest.
 
 `GroundIndex` retains the fitted triangle indices and their material order.
 A filtered plan view covers the foreground. `GroundPages` moves a finer
