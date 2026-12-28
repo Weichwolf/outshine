@@ -21,6 +21,25 @@ from outshine.world import LOCAL_RADIUS_M
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_only_a_pending_old_scan_moves_into_resident_preparation(self):
+        original = gc.get_threshold()
+        self.addCleanup(gc.set_threshold, *original)
+        gc.set_threshold(2000, 10, 10)
+        if gc.get_threshold() != (2000, 10, 10):
+            self.skipTest("Three-generation collector unavailable")
+        for motion, count, expected in ((True, 41, 1), (True, 1, 0), (False, 41, 0)):
+            with (
+                self.subTest(motion=motion, count=count),
+                patch("outshine.rendering.image.threading.active_count", return_value=1),
+                patch("outshine.rendering.image.gc.isenabled", return_value=True),
+                patch("outshine.rendering.image.gc.get_count", return_value=(2, 7, count)),
+                patch("outshine.rendering.image.gc.collect") as collect,
+            ):
+                with _scene_allocations(resident=motion):
+                    collect.assert_not_called()
+                self.assertEqual(collect.call_count, expected)
+                self.assertEqual(gc.get_threshold(), (2000, 10, 10))
+
     def test_scene_collections_keep_young_generation_and_restore_after_failure(self):
         previous = gc.get_threshold()
         self.addCleanup(gc.set_threshold, *previous)
