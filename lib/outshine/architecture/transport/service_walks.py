@@ -372,10 +372,12 @@ def service_walk_returns(area, width, routes, surfaces, extent, reserved):
         yield from return_walks(axis, levels, width, extent, reserved, clear=clear)
 
 
-def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):
+def _linked_forks(routes, axis, node, choices, width, surfaces, reserved):
     """Keep an entire short link and both exits of the next fork."""
     for i, end in enumerate(axis.coords):
-        if np.linalg.norm(end - node) > 3 * width:
+        opposite = choices[1 - i]
+        distance = np.linalg.norm(end - node)
+        if not opposite or not CONTACT_TOLERANCE_M < distance <= 3 * width:
             continue
         link = shapely.LineString([node, end])
         strip = route_area(link, width)
@@ -392,6 +394,10 @@ def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):
                 exits.append(leg.coords[0])
         if len(set(exits)) != 2 or len(exits) != 2:
             continue
+        # A short internal link needs no seam. Preserve an existing usable
+        # walk if the two forks can already be reached from one another.
+        if not choices[i] and _direct_walk(link, surfaces):
+            continue
         # Refine the seam search on the two new exits. A long step can
         # cross both the last clear row and the first steep pavement face.
         branches = tuple(
@@ -406,8 +412,16 @@ def _linked_forks(routes, axis, node, variants, width, surfaces, reserved):
             for target in exits
         )
         if all(branches):
-            for opposite in dict.fromkeys(pair[1 - i] for pair in variants):
-                yield ((link, link), opposite, *branches)
+            for arm in opposite:
+                yield ((link, link), arm, *branches)
+
+
+def _arm_choices(node, end, width, surfaces, reserved):
+    arm = _clear_arm(node, end, width, surfaces, reserved)
+    if arm is None:
+        return ()
+    longer = _clear_arm(node, end, width, surfaces, reserved, extend=arm)
+    return (longer, arm) if longer != arm else (arm,)
 
 
 def _terminal_layouts(routes, corner, tip, width, surfaces, reserved):
@@ -423,22 +437,16 @@ def _terminal_layouts(routes, corner, tip, width, surfaces, reserved):
         node = np.array(crossing.coords[0])
         if np.linalg.norm(node - tip) >= width:
             continue
-        arms = tuple(
-            _clear_arm(node, end, width, surfaces, reserved) for end in axis.coords
+        choices = tuple(
+            _arm_choices(node, end, width, surfaces, reserved) for end in axis.coords
         )
-        if all(arms):
-            choices = []
-            for arm, end in zip(arms, axis.coords, strict=True):
-                longer = _clear_arm(node, end, width, surfaces, reserved, extend=arm)
-                choices.append((longer, arm) if longer != arm else (arm,))
-            variants = sorted(
-                product(*choices),
-                key=lambda pair: -sum(walk.length for _, walk in pair),
-            )
-            forks = _linked_forks(
-                routes, axis, node, variants, width, surfaces, reserved
-            )
-            return (*forks, *variants)
+        forks = _linked_forks(routes, axis, node, choices, width, surfaces, reserved)
+        variants = sorted(
+            product(*choices), key=lambda pair: -sum(walk.length for _, walk in pair)
+        )
+        layouts = (*forks, *variants)
+        if layouts:
+            return layouts
     return ()
 
 
@@ -693,6 +701,37 @@ def _retained_service_walk(
     return _retained_patch(tie, through, width, surfaces, reserved, factors is not None)
 
 
+def _rounded_fork(area, collar, paving, arms, width, local):
+    """Include paved inside corners, never an unplanned exit or island."""
+    tol = CONTACT_TOLERANCE_M
+    limit = area.buffer(tol)
+    if limit.covers(paving):
+        return area
+    if not arms:
+        return None
+    extra = paving.difference(limit)
+    if extra.distance(collar.boundary) <= tol or _walk_obstruction(
+        local, extra.buffer(-tol)
+    ):
+        return None
+    branch = shapely.multilinestrings([leg for leg, _ in arms])
+    if not route_area(branch, width).convex_hull.covers(extra):
+        return None
+    outline = area.union(paving).simplify(tol / 3)
+    if outline.geom_type != "Polygon" or outline.interiors:
+        return None
+    # Sample the actual curves before allocating the interior rows. A
+    # chord across a re-entrant edge would cut through the paved corner.
+    ring = outline.exterior
+    outside = ~shapely.dwithin(shapely.points(ring.coords), area, tol)
+    curved = outside[1:] | outside[:-1]
+    edges = shapely.get_segments(ring)
+    edges[curved] = shapely.segmentize(edges[curved], LINK_SPACING_M / 2)
+    return shapely.remove_repeated_points(
+        shapely.Polygon(shapely.get_coordinates(edges))
+    )
+
+
 def _retained_patch(
     tie,
     through,
@@ -729,11 +768,12 @@ def _retained_patch(
         cover = shapely.union_all(local[name][2], grid_size=1e-6)
         if not cover.intersects(collar):
             continue
-        if (
-            material is not None
-            or not cover.buffer(tol).covers(area)
-            or not area.buffer(tol).covers(cover.intersection(collar))
-        ):
+        if material is not None or not cover.buffer(tol).covers(area):
+            return None
+        area = _rounded_fork(
+            area, collar, cover.intersection(collar), arms, width, local
+        )
+        if area is None or area.intersects(reserved):
             return None
         material = name
     if material is None:
@@ -781,6 +821,8 @@ def _retained_patch(
     # Remove the old side edges up to the same tolerance used to rule out
     # branches. Nearly coincident tilted edges can leave long slivers.
     cut = footprint(width + 2 * tol)
+    if arms:
+        cut = cut.union(area)
     staged = {
         material: replace_terrain_patch(
             *surfaces[material], fitted.vertices, fitted.triangles, footprint=cut
