@@ -117,7 +117,7 @@ class NearMaterial(NamedTuple):
 class _Range:
     vao: object
     rows: object
-    material: NearMaterial
+    material: NearMaterial | None
     first: int
     count: int
     instance: int
@@ -229,10 +229,10 @@ class NearGeometry:
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
-                    content.extend(attr for attr in batch.attributes if attr[2] in ("vertexNormal", "groundBlend"))
+                    content.extend(attr for attr in batch.attributes if attr[2] in program)
                     vao = ctx.vertex_array(program, content, index_buffer)
                     resources.callback(vao.release)
-                    surface = material(batch)
+                    surface = material(batch) if material else None
                     if variant:
                         points = own(ctx.buffer(variant.vertices))
                         indices = own(ctx.buffer(variant.faces))
@@ -301,8 +301,9 @@ class NearGeometry:
             np.flatnonzero(visible), coarse[use_coarse & ~use_image], images[use_image],
         ))
 
-    def submit(self, clip, eye):
-        selected = self.visible(clip, eye)
+    def submit(self, clip, eye, *, selected=None):
+        if selected is None:
+            selected = self.visible(clip, eye)
         if not len(selected):
             return 0, 0
         # The visible IDs are sorted. Only a visibility gap can split a

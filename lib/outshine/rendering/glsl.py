@@ -49,6 +49,7 @@ from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.glazing import (
     GLASS_IOR,
     PANE_ROUGHNESS,
+    PANE_SPREAD,
     PANE_TRANSMISSION,
     WINDOW_GLAZING,
 )
@@ -116,6 +117,7 @@ from outshine.rendering.display import (
     daylight_weight,
     display_parameters,
 )
+from outshine.rendering.glazing import composite_glazing
 from outshine.rendering.glsl_stars import StarLayer
 from outshine.rendering.lunar import (
     direct_moonlight,
@@ -305,6 +307,7 @@ LOCAL_SHADOW_OFFSET = 12.
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
 SKYLIGHT_ATLAS_TILES = (8, 4)
+SKYLIGHT_TRAVEL_TAPS = 8
 SHADOW_TEXTURE_UNIT = 3
 SURFACE_ATLAS_TEXTURE_UNIT = 4
 SHORE_TEXTURE_UNIT = 16
@@ -351,6 +354,9 @@ ATLAS_COVER_MAPS = {
 
 def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
+    if path.name == "near_lighting.frag":
+        columns, rows = SKYLIGHT_ATLAS_TILES
+        src = src.replace("SKY_SAMPLES", str(columns * rows)).replace("SKY_TAPS", str(SKYLIGHT_TRAVEL_TAPS))
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
         return (
@@ -1223,6 +1229,12 @@ def draw_shadow_depth(ctx, prog, casters, projection, tile):
         vao.render(instances=count)
 
 
+def travel_light_width(padded):
+    """Use the union of centred panels or the common area of moving windows."""
+    offset = LOCAL_SHADOW_OFFSET if padded else -LOCAL_SHADOW_OFFSET
+    return LOCAL_SHADOW_SPAN[0] + 2 * offset
+
+
 def shadow_atlas_layout(*, resident=False):
     """Pack sunlight and skylight in a single depth sampler."""
     side = REGIONAL_SHADOW_RESOLUTION
@@ -1331,6 +1343,11 @@ class ShadowTiles:
         matrix = sample.copy()
         matrix[:2, 3] = centre
         matrix[:2] *= base / side
+        if self.station_width is not None and tile == "localShadowTile":
+            # Travel reuses the light around the eye, not the forward
+            # subwindow of whichever panorama panel happened to draw last.
+            sample[:] = matrix
+            return matrix, bounds
         return matrix, (x + int(offset[0]), y + int(offset[1]), base)
 
     def select(self, passes, tiles, eye):
@@ -1394,7 +1411,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     if not passes:
         return None
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
-    prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
+    width, length = LOCAL_SHADOW_SPAN
+    prog["localShadowSpan"].value = width * windows["localShadowTile"][2] / LOCAL_SHADOW_RESOLUTION, length
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
     width = retained.station_width if retained is not None else None
     prog["nearShadowWidth"].value = width or NEAR_SHADOW_WIDTH
@@ -1707,10 +1725,10 @@ class SkylightMaps:
         translation = np.rint(self.projections[i][:2, 3] * (self.side / 2)).astype(int)
         return translation + self.tile(i)[:2] + (self.side - SKYLIGHT_TILE) // 2
 
-    def windows(self, centre):
+    def windows(self, centre=None):
         matrices = np.array(self.projections)
         tiles = np.array([self.tile(i) for i in range(len(matrices))], dtype="i4")
-        if self.side != SKYLIGHT_TILE:
+        if centre is not None and self.side != SKYLIGHT_TILE:
             # Keep depth and the stochastic transmission grid in capture
             # coordinates. Translate only the two receiver axes by whole texels.
             axes = matrices[:, :2, :3] * (self.side / 2)
@@ -1724,15 +1742,22 @@ class SkylightMaps:
         matrices[:, 3, :3] = self.directions
         return matrices, tiles
 
+    @property
+    def travel_fade(self):
+        """Fade between the edge and corner of the full square, including padding."""
+        radius = self.volume.fade[1] * self.side / SKYLIGHT_TILE
+        return radius, sqrt(2.) * radius
+
     def bind_travel(self, prog):
-        """Pick the closest resident shadow view per equal-area hemisphere sample."""
-        directions = _skylight_directions(prog["skyFrame"].array_length)
-        ids = np.argmax(directions @ self.directions.T, axis=1)
-        matrices, tiles = self.windows(np.asarray(self.window_key))
+        """Put the sparse hemisphere first. Smooth facades use the remaining directions too."""
+        directions = _skylight_directions(SKYLIGHT_TRAVEL_TAPS)
+        sparse = np.argmax(directions @ self.directions.T, axis=1)
+        ids = np.concatenate((sparse, np.setdiff1d(np.arange(len(self.directions)), sparse)))
+        matrices, tiles = self.windows()
         prog["skyFrame"].write(np.ascontiguousarray(matrices[ids].transpose(0, 2, 1), dtype="f4"))
         prog["skyTile"].write(tiles[ids])
-        prog["skyCentre"].value = self.window_key
-        prog["skyFade"].value = self.volume.fade
+        prog["skyCentre"].value = tuple(self.centre)
+        prog["skyFade"].value = self.travel_fade
         width, depth = self.volume.span
         prog["skyTexelDepth"].value = width / (self.side * depth)
 
@@ -2263,45 +2288,12 @@ def draw_glazing(ctx, target, prog, draws, *, pane=None):
         return
     if pane is not None:
         pane.bind_to_uniform_block(MATERIAL_BINDING)
-    colour_mask = target.color_mask
-    depth_mask = target.depth_mask
-    target.color_mask = (False, False, False, False)
-    target.depth_mask = True
-    target.use()
-    prog["glazingPass"].value = 1
-    try:
+
+    def draw():
         for batch in glazing:
             batch.vao.render(instances=len(batch.placements))
-        target.color_mask = colour_mask
-        target.depth_mask = False
-        target.use()
-        ctx.depth_func = "=="
-        ctx.enable(moderngl.BLEND)
-        # Tint only the transmitted image before adding the pane reflection.
-        ctx.blend_func = (
-            moderngl.ZERO,
-            moderngl.SRC_COLOR,
-            moderngl.ZERO,
-            moderngl.ONE,
-        )
-        if pane is None:
-            prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
-        prog["glazingPass"].value = 3
-        for batch in glazing:
-            batch.vao.render(instances=len(batch.placements))
-        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
-        if pane is None:
-            prog["glassIor"].value = GLASS_IOR
-        prog["glazingPass"].value = 2
-        for batch in glazing:
-            batch.vao.render(instances=len(batch.placements))
-    finally:
-        prog["glazingPass"].value = 0
-        ctx.disable(moderngl.BLEND)
-        ctx.depth_func = "<"
-        target.depth_mask = depth_mask
-        target.color_mask = colour_mask
-        target.use()
+
+    composite_glazing(ctx, target, prog, draw, material_block=pane is not None)
 
 
 def set_visibility_layers(program, world, eye_m):
@@ -2336,9 +2328,7 @@ def bind_surface_defaults(ctx, program):
 
 
 def filter_pane_reflection(atlas, height, focal):
-    # The median GGX slope is roughness squared. Reflection doubles its angle.
-    slope = PANE_ROUGHNESS**2
-    diameter = 4 * slope * focal / (1 - slope**2)
+    diameter = PANE_SPREAD * focal
     # Stop before a mip would average two neighbouring reflection slices.
     limit = (height & -height).bit_length() - 1
     level = min(limit, np.log2(max(1.0, diameter)))
@@ -3939,7 +3929,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    travel_reach = Travel.reach_for(LOCAL_SHADOW_SPAN[0])
+    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
+    padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
+    if rotating and not padded_sky:
+        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
+    light_width = travel_light_width(padded_sky)
+    travel_reach = Travel.reach_for(light_width)
     if capturing:
         transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
         if envelope is not None:
@@ -4009,10 +4004,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
-    padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
-    if rotating and not padded_sky:
-        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
     shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
@@ -4154,12 +4145,10 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     capturing_backdrop = False
     if capturing:
         field = StationPanorama(ctx, target, resources)
-        local = (
-            batch if id(batch) in travel_variants or batch.name.endswith(" bark") else probe_plants.get(id(batch), batch)
-            for batch in colour_draws
-        )
+        # Let the walking view select its own mesh detail. A light probe can
+        # merge neighbouring sprays into a solid that fails in silhouette.
         travel = Travel(
-            field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
+            field, resources, world, travel_reach, colour_draws, view_parts, shader, variants=travel_variants,
             travel_detail=materials.travel_detail,
         )
         _bind_detail_frame(travel.surface, frame)
@@ -4167,7 +4156,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     view_parts.clear()
     direct_tiles = None
     if rotating:
-        width = travel.shadow_width if travel is not None and padded_sky else None
+        # Keep the inner cascade at twice the linear density of a single
+        # full-width capture. The outer cascade covers the rest of the walk.
+        width = .5 * light_width if travel is not None and padded_sky else None
         direct_tiles = ShadowTiles(world, shadow_direction, shadow_target, station_width=width)
 
     def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):
@@ -4508,6 +4499,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_ground():
             bind_surfaces(shadow_atlas, ground_atlas, ground_layout)
             bed_map.use(TRANSMISSION_TEXTURE_UNIT)
+            if sky_maps is not None:
+                prog["skylightFade"].value = sky_maps.travel_fade
             prog["eyeKm"].value = origin_km
             set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
 

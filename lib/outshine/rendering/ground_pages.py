@@ -141,23 +141,24 @@ class GroundLight:
         texture.build_mipmaps()
 
 
-# Two metres at the previous 48 m chart's texel density. One texel on
-# either side lets bilinear filtering cross a page boundary.
-PAGE_M = 2.
-PAGE_PIXELS = 160
+# Keep the verge and road at 80 texels per metre across the first few
+# strides. One border texel lets bilinear filtering cross a page boundary.
+PAGE_M = 3.
+PAGE_PIXELS = 240
 PITCH = PAGE_PIXELS + 2
 PAGE_SPAN = PAGE_M * PITCH / PAGE_PIXELS
 SLOTS = 8
 HALF = 3
-GROUND_DETAIL_RADIUS = HALF * PAGE_M
+# The window rounds to the nearest cell and the border also needs light.
+GROUND_DETAIL_RADIUS = (HALF + .5) * PAGE_M + PAGE_M / PAGE_PIXELS
 
 
 class GroundWindow:
-    """Keep the previous square readable until the approaching strip is ready."""
+    """Expose the resident part of the moving window while its edges fill."""
 
     def __init__(self):
         self.slots = {}
-        self.live = self.requested = None
+        self.requested = None
         self.missing = []
 
     @staticmethod
@@ -165,13 +166,14 @@ class GroundWindow:
         return cell[0] % SLOTS, cell[1] % SLOTS
 
     def request(self, xy):
-        cell = tuple(floor(x / PAGE_M + .5) for x in xy)
+        u, v = float(xy[0]) / PAGE_M, float(xy[1]) / PAGE_M
+        cell = floor(u + .5), floor(v + .5)
         if cell == self.requested:
             return
         self.requested = cell
-        if self.live and any(abs(a - b) > SLOTS - 2 * HALF for a, b in zip(self.live, cell, strict=True)):
-            # An abrupt move can overwrite slots needed by the last square.
-            self.live = None
+        # Keep the focal point fixed during a refill. Removing a missing
+        # page can then only expand the readable rectangle.
+        self.focus = u, v
         x, y = cell
         self.missing = []
         for j in range(y - HALF, y + HALF):
@@ -179,14 +181,29 @@ class GroundWindow:
                 key = i, j
                 if self.slots.get(self.slot(key)) != key:
                     self.missing.append(key)
-        if not self.missing:
-            self.live = cell
+        self.missing.sort(key=lambda p: (p[0] + .5 - u)**2 + (p[1] + .5 - v)**2)
 
     def store(self, key):
         self.slots[self.slot(key)] = key
         self.missing.remove(key)
-        if not self.missing:
-            self.live = self.requested
+
+    @property
+    def clip(self):
+        """Clip to the nearest safe edge in each direction from the eye."""
+        x, y = self.requested
+        u, v = self.focus
+        left, bottom, right, top = x - HALF, y - HALF, x + HALF, y + HALF
+        for i, j in self.missing:
+            if abs(i + .5 - u) >= abs(j + .5 - v):
+                if i < x:
+                    left = max(left, i + 1)
+                else:
+                    right = min(right, i)
+            elif j < y:
+                bottom = max(bottom, j + 1)
+            else:
+                top = min(top, j)
+        return left, bottom, right, top
 
 
 class GroundPages:
@@ -207,7 +224,7 @@ class GroundPages:
         self.target = ctx.framebuffer([self.texture], depth)
         resources.callback(self.target.release)
         self.nbytes = size[0] ** 2 * 12
-        self.program["pageGrid"].value = PAGE_M, SLOTS, PITCH
+        self.program["pageGrid"].value = PAGE_M, SLOTS, PITCH, HALF
         self.program["fineGround"].value = 9
         self.window.request((0., 0.))
         for key in tuple(self.window.missing):
@@ -238,5 +255,5 @@ class GroundPages:
         if self.pending is None and self.window.missing:
             key = self.window.missing[0]
             self.pending = key, self.worker.submit(self._patch, key)
-        self.program["groundClip"].value = (*self.window.live, HALF) if self.window.live else (0., 0., 0.)
+        self.program["groundClip"].value = self.window.clip
         return written, size

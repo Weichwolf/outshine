@@ -1584,6 +1584,15 @@ void main() {
                 np.testing.assert_array_equal(retained.valid[key], sample)
                 point = sample @ np.r_[world.eye, 1.]
                 np.testing.assert_allclose(point[:2], [2 * metres / width, 0.], atol=1e-12)
+                local = "localShadowTile"
+                self.assertEqual(windows[local], tiles[local])
+                field = samples[-2][2]
+                np.testing.assert_array_equal(retained.valid[local], field)
+                # The outer cascade keeps its texel pitch in every direction.
+                uv = field @ np.r_[world.eye, 1.]
+                self.assertLess(np.linalg.norm(uv[:2]), .02)
+                texels = np.linalg.norm(field[0, :3]) * windows[local][2] / 2
+                self.assertAlmostEqual(texels, glsl.LOCAL_SHADOW_RESOLUTION / glsl.LOCAL_SHADOW_SPAN[0])
 
     def test_near_window_reuses_padding_up_to_both_atlas_edges(self):
         from unittest.mock import MagicMock

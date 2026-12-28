@@ -9,6 +9,7 @@ import numpy as np
 from outshine.rendering import glsl
 from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.glsl import projection, shader, upload
+from outshine.rendering.ground_pages import PAGE_M, PAGE_SPAN, GroundWindow
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
     PANEL_FOCAL,
@@ -56,6 +57,37 @@ class PanoramaTest(unittest.TestCase):
         self.addCleanup(target.release)
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
+
+    def test_glass_reflects_the_street_below_and_the_environment_beyond_it(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  float rise = gl_FragCoord.x < 1. || gl_FragCoord.x > 2. ? -.5 : .5;
+  vec3 point = vec3(gl_FragCoord.x < 2. ? 0. : 32., 0., 1.);
+  colour = vec4(paneLight(normalize(vec3(0., 1., rise)), point), 1.);
+}
+"""
+        with ExitStack() as stack:
+            def own(obj):
+                stack.callback(obj.release)
+                return obj
+
+            program = own(ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment))
+            screen = own(ctx.vertex_array(program, []))
+            own(ctx.texture((1, 1), 4, bytes((0, 255, 0, 0)))).use(0)
+            own(ctx.texture((32, 32), 4, bytes((0, 0, 255, 0)) * 32**2)).use(1)
+            program["surroundings"].value = 1
+            program["lookup"].write(np.eye(3, dtype="f4")[[0, 2, 1]])
+            program["grid"].value = 1, 1
+            program["paneSpread"].value = glsl.PANE_SPREAD
+            program["groundSpan"].value = 20.
+            program["reach"].value = 10.
+            program["waterReach"].value = 20.
+            target.use()
+            screen.render(vertices=3)
+            pixels = target.read(viewport=(0, 0, 3, 1), components=3, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [0, 1, 0, 0, 0, 1, 0, 0, 1], atol=1e-6)
 
     def test_newly_exposed_ground_crosses_a_cloud_shadow_in_world_space(self):
         ctx, target, _ = self._station()
@@ -137,8 +169,8 @@ void main() {
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
         fragment = fragment.split("void main()")[0] + """
 void main() {
-  vec3 point = skyCentre + vec3(gl_FragCoord.x < 1. ? 0. : 20., 0., 0.);
-  colour = vec4(skyVisibility(point, vec3(0., 0., 1.), 0.));
+  float x = gl_FragCoord.x < 1. ? 0. : (gl_FragCoord.x < 2. ? 10. : 20.);
+  colour = vec4(skyVisibility(skyCentre + vec3(x, 0., 0.), vec3(0., 0., 1.), 0., x > 0.));
 }
 """
         program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
@@ -149,18 +181,18 @@ void main() {
         volume = glsl.SkylightVolume(centre, (32., 64.), (8., 10.))
         world = SimpleNamespace(look=direction(0, 0))
         with patch.object(glsl, "SKYLIGHT_TILE", 8):
-            maps = glsl.SkylightMaps(world, volume, 0, False)
+            maps = glsl.SkylightMaps(world, glsl.sky_depth_volume(volume, centre), 0, True)
             maps.window_key = tuple(centre)
             maps.bind_travel(program)
-        depth = ctx.texture((64, 32), 1)
+        depth = ctx.texture((70, 50), 1)
         self.addCleanup(depth.release)
         target.use()
         depth.use(0)
         for value, expected in ((0, .03), (255, 1.)):
-            depth.write(bytes([value]) * 64 * 32)
+            depth.write(bytes([value]) * 70 * 50)
             screen.render(vertices=3)
-            first = target.read(viewport=(0, 0, 2, 1), components=1, dtype="f4")
-            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, 1.], atol=1e-6)
+            first = target.read(viewport=(0, 0, 3, 1), components=1, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, expected, 1.], atol=1e-6)
 
     def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
         ctx, target, pixels = self._station()
@@ -194,6 +226,25 @@ void main() {
             centre = samples[height // 2::height, width // 2::width, 3].ravel()
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_half_block_walk_keeps_the_last_verge_in_light_and_bounds_parallax(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700.)
+        local_side = glsl.shadow_atlas_layout(resident=True)[2]["localShadowTile"][2]
+        outer = glsl.LOCAL_SHADOW_SPAN[0] * local_side / glsl.LOCAL_SHADOW_RESOLUTION
+        shared = glsl.LOCAL_SHADOW_SPAN[0] - 2 * glsl.LOCAL_SHADOW_OFFSET
+        for padded, walk, available in ((True, 46., outer), (False, 24., shared)):
+            with self.subTest(padded=padded), ExitStack() as resources:
+                station = StationPanorama(ctx, target, resources)
+                reach = Travel.reach_for(glsl.travel_light_width(padded))
+                trip = Travel(station, resources, world, reach, [], {}, shader)
+                self.assertGreaterEqual(trip.radius, walk)
+                self.assertLessEqual(trip.aperture / (trip.aperture - trip.radius), 3. + 1.e-6)
+                for sign in (-1, 1):
+                    window = GroundWindow()
+                    window.request((sign * trip.radius, 0.))
+                    edge = max(abs((x + .5) * PAGE_M) for x, _ in window.missing) + .5 * PAGE_SPAN
+                    self.assertLessEqual(edge, .5 * min(available, trip.span))
 
     def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
         ctx, target, _ = self._station()
@@ -393,6 +444,45 @@ void main() {
             # footprint, even where water samples project behind it.
             area = 18 * 14 * (700. / PANEL_FOCAL) ** 2
             self.assertGreater(np.count_nonzero(frame[:, :, 1] > .5), .75 * area)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_walk_sees_the_room_through_one_pane_without_tinting_the_foreground(self):
+        from outshine.materials.glazing import (
+            GLASS_IOR,
+            PANE_TRANSMISSION,
+            WINDOW_GLAZING,
+        )
+
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.zeros(3), focal=700., look=direction(0, 0))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+
+        def panel(name, y, edge):
+            batch = upload(ctx, program, name, [(-9, y, -8), (edge, y, -8), (edge, y, 8), (-9, y, 8)],
+                           [(0, 1, 2), (0, 2, 3)], [(0, 0, 0, 0, 1)])
+            self.addCleanup(batch.release)
+            return batch
+
+        batches = [panel(WINDOW_GLAZING, 6., 9.), panel("wall", 2., 0.), panel(WINDOW_GLAZING, 3., 9.)]
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 24., batches, {}, shader)
+            trip.view = SimpleNamespace(project=lambda *_: (0, 0))
+            trip.background.clear(1., 0., 0., 0.)
+            trip.shadow = trip.distant.atlas = ctx.texture((128, 128), 4, bytes((0, 255, 0, 0)) * 128**2)
+            resources.callback(trip.shadow.release)
+            interface = ((GLASS_IOR - 1.) / (GLASS_IOR + 1.))**2
+            amount = 2. * interface / (1. + interface)
+            for x in (.5, -.5, .5):
+                world.eye[0] = x
+                trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                pixel = np.frombuffer(target.read(viewport=(96, 54, 1, 1), components=3, dtype="f4"), "f4")
+                expected = [(1. - amount) * PANE_TRANSMISSION[0], amount, 0.] if x > 0. else [0.] * 3
+                np.testing.assert_allclose(pixel, expected, atol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
     def test_rounding_a_bank_exposes_water_without_painting_over_the_far_shore(self):

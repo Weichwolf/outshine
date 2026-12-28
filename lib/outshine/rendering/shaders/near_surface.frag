@@ -26,22 +26,27 @@ void main() {
   vec4 finish = material;
   float receiver = family;
   bool pavement = family == 7.;
-  if (family == 5. || pavement) {
+  bool structure = family == 8.;
+  if (family == 5. || pavement || structure) {
     point = eye + local;
     vec3 finePoint = detailVaried ? variedDetailPosition(1., fineWavePhase, detailFineOffset) : point;
     vec3 broadPoint = detailVaried
       ? variedDetailPosition(broadWaveStretch, broadWavePhase, detailBroadOffset) : point;
     vec4 fine;
     float macro;
-    if (pavement) {
+    if (pavement || structure) {
       fine = texture(detailMap, detailCoordinates(n, finePoint) / detailScale.x);
       macro = texture(detailMap, detailCoordinates(n, broadPoint) / detailScale.y).a;
       vec3 regional = mineralVariation(point.xy) * detailRegionalVariation;
       finish.rgb *= (1. + regional.x) * (1. + (macro - .5 + regional.y) * detailAggregate);
-      finish.a = clamp(fine.g + (macro - .5) * detailResponse.z + detailResponse.w + regional.z, 0., 1.);
-      polishAsphalt(finish, wheelWear);
-      finish.rgb *= pavementMoisture.x;
-      finish.a = mix(finish.a, pavementMoisture.z, pavementMoisture.y);
+      if (pavement) {
+        finish.a = clamp(fine.g + (macro - .5) * detailResponse.z + detailResponse.w + regional.z, 0., 1.);
+        polishAsphalt(finish, wheelWear);
+        finish.rgb *= pavementMoisture.x;
+        finish.a = mix(finish.a, pavementMoisture.z, pavementMoisture.y);
+      } else {
+        receiver = 6.;
+      }
     } else {
       fine = boxDetail(detailMap, n, finePoint, detailScale.x);
       macro = boxDetail(detailMap, n, broadPoint, detailScale.y).a;

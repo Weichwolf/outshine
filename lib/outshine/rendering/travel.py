@@ -31,6 +31,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, MOSS_MAT
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
+from .glazing import TravelPanes, bind_reflections
 from .ground_pages import GROUND_DETAIL_RADIUS, GroundIndex, GroundLight, GroundPages
 from .near_geometry import NearGeometry, NearMaterial
 from .panorama import SHADERS, StationPanorama, ray_basis
@@ -47,6 +48,10 @@ BUILDING_SHELL = frozenset((
 ))
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
+# Start the distant field in the last tenth of the live meshes. Moving
+# through 2/3 of that cutout enlarges its closest samples at most 3x.
+APERTURE_FRACTION = .9
+TRAVEL_FRACTION = APERTURE_FRACTION * (1. - 1. / 3.)
 
 
 def is_ground(name):
@@ -64,12 +69,16 @@ def _material(name, travel_detail=None, pavement=PAVEMENT_DRY):
         family = 2
     elif name.endswith((" blades", " straw")):
         family = 4
+    elif base == "glass":
+        family = 9
     elif base in BUILDING_SHELL:
         family = 6
     colour = (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.))
     if travel_detail:
         if base.endswith(" bark") and (detail := travel_detail(base)):
             return NearMaterial(colour, 5, detail)
+        if family == 6 and (detail := travel_detail(base)):
+            return NearMaterial(colour, 8, detail)
         if family == 3 and base in PAVEMENT_MATERIALS and (detail := travel_detail(base)):
             texture, values = detail
             moisture = (*pavement, wet_pavement_roughness(base))
@@ -81,9 +90,9 @@ class Travel:
     """One lighting capture and one resident set of spatial batches for a local trip."""
 
     @staticmethod
-    def reach_for(local_shadow_width):
-        """Reserve room for fine ground pages inside the local light field."""
-        return .5 * local_shadow_width - GROUND_DETAIL_RADIUS
+    def reach_for(shadow_width):
+        """Cover the entire walkable light field, including the last ground page."""
+        return (.5 * shadow_width - GROUND_DETAIL_RADIUS) / TRAVEL_FRACTION
 
     def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, travel_detail=None):
         self.ctx = ctx = station.ctx
@@ -91,18 +100,15 @@ class Travel:
         self.station = station
         self.origin = world.eye.copy()
         self.reach = reach
-        # Coarse radiance starts behind the near overlap. Keep the centre
-        # inside it even with a 3x magnification of the closest far samples.
-        self.aperture = .9 * reach
-        self.radius = 2 * self.aperture / 3
-        self.shadow_width = 2 * (self.radius + GROUND_DETAIL_RADIUS)
+        self.aperture = APERTURE_FRACTION * reach
+        self.radius = TRAVEL_FRACTION * reach
         self.span = 2 * reach
         # A corner can hide a second facade entirely in the original view.
-        # Keep the outer shell for gaps through twice the foreground radius.
-        self.shell_reach = 2 * reach
+        # Retain the shell through the same overlap as the approach road.
+        self.shell_reach = 1.5 * reach
         # Flat water can expose a whole strip behind a bank. Keep the
         # receivers through the local lighting region, without their plants.
-        self.water_reach = 4 * reach
+        self.water_reach = 2 * reach
         self.near = getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M)
         self.far = self.water_reach + self.radius
         size = station.target.size
@@ -124,10 +130,13 @@ class Travel:
         def surface(batch):
             return resolve(batch.name, batch.pavement_response)
 
-        local, water, cover, shells = [], [], [], []
-        layers = {0: water, 4: cover, 6: shells}
+        local, water, cover, shells, panes = [], [], [], [], []
+        layers = {0: water, 4: cover, 6: shells, 9: shells}
         for batch in batches:
-            layers.get(_material(batch.name).family, local).append(batch)
+            if batch.name == WINDOW_GLAZING:
+                panes.append(batch)
+            else:
+                layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
         # A terrain ring can surround the eye without covering any of the
@@ -160,26 +169,23 @@ class Travel:
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", str(len(station.bases)))
         self.program = p = own(ctx.program(vertex_shader=SCREEN, fragment_shader=fragment))
         self.quad = own(ctx.vertex_array(p, []))
-        for unit, name in enumerate(("field", "backdrop", "paint", "shade", "surfaceDepth", "shadowDepth", "ground")):
+        for unit, name in enumerate(("field", "backdrop", "paint", "shade", "surfaceDepth", "shadowDepth")):
             p[name].value = unit
-        p["grid"].value = station.grid
-        p["lookup"].write(np.linalg.inv(station.bases).astype("f4"))
-        p["reach"].value = reach
-        p["shellReach"].value = self.shell_reach
+        bind_reflections(p, self)
+        self.panes = TravelPanes(self, resources, panes, meshes) if panes else None
         p["bladeMagnification"].value = BLADE_MAGNIFICATION
-        p["waterReach"].value = self.water_reach
         p["waterBed"].value = 7
-        p["surroundings"].value = 8
-        p["groundSpan"].value = self.span
         p["clipRange"].value = self.near, self.far
         self.distant = StationPanorama(ctx, station.target, resources)
         # One image width across the coarse field. Pages supply fine detail near the eye.
         side = size[0]
         self.pages = None
         self.page_writes = self.page_bytes = 0
-        p["pageGrid"].value = 1., 1., 3.
+        p["pageGrid"].value = 1., 1., 3., 0.
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes + self.shells.bytes
+        if self.panes:
+            self.bytes += self.panes.geometry.bytes
         if impostors:
             self.bytes += impostors.bytes
         self.bytes += self.distant.bytes + size[0] * size[1] * 12 + output[0] * output[1] * 8
@@ -198,7 +204,8 @@ class Travel:
         self.bed = bed
         p["waterWaves"].write(world.water_waves.astype("f4"))
         for key in (
-            "sun", "directSunRadiance", "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
+            "sun", "sunHalfAngleRad", "moonHalfAngleRad", "shadowMoon", "directSunRadiance",
+            "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
             "cloudSunMapBounds", "cloudSunMapBands",
             "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
@@ -220,14 +227,11 @@ class Travel:
     def bind_shadows(self, program, sky_maps):
         """Track the atlas windows after a full geometry draw moves them."""
         p = self.program
-        width, depth = program["localShadowSpan"].value
-        texel_depth = []
-        for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
+        p["shadowSpan"].value = program["nearShadowWidth"].value, *program["localShadowSpan"].value
+        for name in ("near", "local"):
             tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
             p[tile].value = program[tile].value
             p[matrix].write(program[matrix].read())
-            texel_depth.append(extent / (program[tile].value[2] * depth))
-        p["shadowTexelDepth"].value = tuple(texel_depth)
         if sky_maps is None:
             p["skyFade"].value = (-2., -1.)
         else:
@@ -264,6 +268,11 @@ class Travel:
             self.program["travel"].value = tuple(delta)
             self.program["camera"].write(ray_basis(world.look, world.focal).astype("f4"))
             self.quad.render(vertices=3)
+            if self.panes:
+                pane_calls, pane_triangles = self.panes.project(world.eye, clip, delta)
+                calls += pane_calls
+                triangles += pane_triangles
+                self.station.target.use()
         return (
             samples, upload, calls + water_calls + shell_calls + cover_calls,
             triangles + water_triangles + shell_triangles + cover_triangles,

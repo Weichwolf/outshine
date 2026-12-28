@@ -54,7 +54,7 @@ def material_tile(name, side, bake):
     key = sha256(repr(recipe).encode()).hexdigest()
     path = directory / f"{key}.npz"
     try:
-        with np.load(path, allow_pickle=False) as data:
+        with path.open("rb") as stream, np.load(stream, allow_pickle=False) as data:
             if data["key"].item() == key:
                 pixels = data["pixels"]
                 if pixels.shape == (side, side, 4) and pixels.dtype == np.float32:

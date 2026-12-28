@@ -84,45 +84,72 @@ class GroundWindowTest(unittest.TestCase):
         for key in tuple(window.missing):
             window.store(key)
 
+    def _check_resident(self, window):
+        left, bottom, right, top = window.clip
+        for j in range(bottom, top):
+            for i in range(left, right):
+                key = i, j
+                self.assertEqual(window.slots.get(window.slot(key)), key)
+
     def test_out_and_back_reuses_both_sides_of_a_seam(self):
         window = GroundWindow()
         window.request((0., 0.))
-        self.assertIsNone(window.live)
         self.assertEqual(len(window.missing), (2 * HALF)**2)
         self._fill(window)
-        self.assertEqual(window.live, (0, 0))
+        centre = -HALF, -HALF, HALF, HALF
+        self.assertEqual(window.clip, centre)
 
         for direction in (1, -1):
             window.request((PAGE_M * direction, 0.))
             self.assertEqual(len(window.missing), 2 * HALF)
-            old = window.live
-            for key in tuple(window.missing)[:-1]:
-                window.store(key)
-                self.assertEqual(window.live, old)
-            window.store(window.missing[0])
-            self.assertEqual(window.live, (direction, 0))
+            self._fill(window)
+            self.assertEqual(window.clip, (direction - HALF, -HALF, direction + HALF, HALF))
             window.request((0., 0.))
             self.assertFalse(window.missing)
-            self.assertEqual(window.live, (0, 0))
+            self.assertEqual(window.clip, centre)
 
-    def test_diagonal_travel_never_aliases_a_visible_cell(self):
+    def test_missing_outer_strip_keeps_the_completed_inner_strip_visible(self):
+        window = GroundWindow()
+        window.request((0., 0.))
+        self._fill(window)
+        # The camera crosses three page boundaries before the worker catches up.
+        for step in (1, 2, 3):
+            window.request((step * PAGE_M, 0.))
+            for _ in range(5):
+                window.store(window.missing[0])
+        self._check_resident(window)
+        left, bottom, right, top = window.clip
+        self.assertLessEqual(left, 1)
+        self.assertGreaterEqual(right, 5)
+        self.assertLessEqual(bottom, -2)
+        self.assertGreaterEqual(top, 2)
+
+    def test_diagonal_travel_expands_valid_coverage_during_each_refill(self):
         window = GroundWindow()
         for x in range(-20, 20):
-            window.request((x * PAGE_M, -x * PAGE_M))
-            self._fill(window)
+            window.request(((x + .3) * PAGE_M, (-x - .2) * PAGE_M))
+            self._check_resident(window)
+            for key in tuple(window.missing):
+                left, bottom, right, top = window.clip
+                window.store(key)
+                window.request((x * PAGE_M, -x * PAGE_M))
+                a, b, c, d = window.clip
+                self.assertTrue(a <= left and b <= bottom and c >= right and d >= top)
+                self._check_resident(window)
             self.assertLessEqual(len(window.slots), SLOTS**2)
-            for i in range(-HALF, HALF):
-                for j in range(-HALF, HALF):
-                    key = x + i, -x + j
-                    self.assertEqual(window.slots[window.slot(key)], key)
 
-    def test_jump_exposes_the_fallback_until_the_square_is_complete(self):
+    def test_jump_restores_the_centre_before_the_perimeter(self):
         window = GroundWindow()
         window.request((-PAGE_M, 0.))
         self._fill(window)
         window.request((0., PAGE_M))
         window.store(window.missing[0])
         window.request((SLOTS * PAGE_M, 0.))
-        self.assertIsNone(window.live)
+        left, bottom, right, top = window.clip
+        self.assertEqual((right - left) * (top - bottom), 0)
+        for _ in range(4):
+            window.store(window.missing[0])
+        self.assertEqual(window.clip, (SLOTS - 1, -1, SLOTS + 1, 1))
+        self._check_resident(window)
         self._fill(window)
-        self.assertEqual(window.live, (SLOTS, 0))
+        self.assertEqual(window.clip, (SLOTS - HALF, -HALF, SLOTS + HALF, HALF))
