@@ -20,8 +20,6 @@ const int kWorldCanopy=2;
 uniform float lunarSkyScale;
 uniform sampler2D veil;
 uniform sampler2D detailMap;
-uniform vec3 mineralWaveEast, mineralWaveNorth, mineralWavePhase;
-uniform vec2 mineralWaveWeights;
 uniform float woodlandReliefSpan;
 uniform vec3 woodlandReliefOffset;
 uniform sampler2D woodlandReliefMap;
@@ -174,16 +172,7 @@ uniform int skylightStride = 1;
 #ifdef OUTSHINE_SPOTLIGHTS
 #include "spotlights.glsl"
 #endif
-vec2 detailCoordinates(vec3 normal, vec3 position) {
-  vec3 axis=abs(normal);
-  // Use Blender BOX axes and mirroring for the shared texture.
-  if (axis.z>=max(axis.x,axis.y))
-    return vec2(normal.z>0. ? -position.y : position.y,position.x);
-  if (axis.y>axis.x)
-    return vec2(normal.y>0. ? -position.x : position.x,position.z);
-  return vec2(normal.x<0. ? -position.y : position.y,position.z);
-}
-
+#include "mineral_finish.glsl"
 #include "box_detail.glsl"
 
 vec4 filterFineDetail(vec4 fine, float fadeStart) {
@@ -641,8 +630,7 @@ void main(){
   if (hasDetail || hasGroundBlend) {
     vec3 regionalField = vec3(0.);
     if (any(greaterThan(detailRegionalVariation + overlayRegionalVariation, vec3(0.)))) {
-      vec3 waves = sin(mineralWaveEast * point.x + mineralWaveNorth * point.y + mineralWavePhase);
-      regionalField = waves * mineralWaveWeights.x + waves.yzx * mineralWaveWeights.y;
+      regionalField = mineralVariation(point.xy);
     }
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
@@ -710,10 +698,7 @@ void main(){
     }
     if (hasWallRunoff)
       material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,surfaceDepositWeight));
-    if (asphaltPolish.x > 0.) {
-      material.rgb *= 1. - asphaltPolish.x * secondaryBlendWeight;
-      material.a = max(.05, material.a - asphaltPolish.y * secondaryBlendWeight);
-    }
+    polishAsphalt(material, secondaryBlendWeight);
     if (concreteJoint.x > 0.) {
       float gap = abs(fract(secondaryBlendWeight) - .5);
       float footprint = max(fwidth(secondaryBlendWeight), .00001);

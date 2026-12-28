@@ -8,7 +8,7 @@ uniform ivec2 grid;
 uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
-uniform vec2 shadowBias, clipRange;
+uniform vec2 shadowTexelDepth, clipRange;
 uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
 uniform vec3 groundClip, pageGrid;
@@ -19,6 +19,8 @@ uniform vec3 skyCentre;
 uniform vec2 skyFade;
 uniform float skyTexelDepth;
 
+const float kPi = 3.14159265359;
+#include "metalRoughBrdf.glsl"
 #include "sky_irradiance.glsl"
 
 float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
@@ -30,21 +32,21 @@ float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
   return mix(mix(q.w, q.z, f.x), mix(q.x, q.y, f.x), f.y);
 }
 
-float visibility(vec3 point, float nl, bool distantShell) {
+float visibility(vec3 point, float nl, bool wideFilter) {
   vec3 uv = (nearShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
   ivec3 tile = nearShadowTile;
-  float bias = shadowBias.x;
+  float texel = shadowTexelDepth.x;
   if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) {
     uv = (localShadowMatrix * vec4(point, 1.)).xyz * .5 + .5;
     tile = localShadowTile;
-    bias = shadowBias.y;
+    texel = shadowTexelDepth.y;
     if (any(greaterThan(abs(uv.xy - .5), vec2(.495)))) return 1.;
   }
-  if (!distantShell) return visibleFraction(tile, uv, bias, 0.);
-  // Spread the footprint on distant walls and roofs. Inclined receivers
-  // need enough depth bias to sample across the neighbouring texels.
+  // A bilinear tap reaches one texel diagonally. Without slope bias a
+  // painted stripe can shadow itself at every step of the shadow grid.
   float slope = sqrt(max(0., 1. - nl * nl)) / max(.1, abs(nl));
-  bias *= 1. + 2. * slope;
+  if (!wideFilter) return visibleFraction(tile, uv, texel * max(.8, sqrt(2.) * slope), 0.);
+  float bias = texel * (.8 + 1.6 * slope);
   vec2 shift = vec2(1.25, -1.25) / float(tile.z);
   return .25 * (visibleFraction(tile, uv + vec3(shift.xx, 0.), bias, 0.)
               + visibleFraction(tile, uv + vec3(shift.xy, 0.), bias, 0.)
@@ -148,6 +150,12 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
 
 #include "travel_water.glsl"
 
+float pavementSpecular(vec3 n, vec3 view, float nl, float a2) {
+  vec3 h = normalize(view + sun);
+  vec3 fresnel = brdfFresnel(vec3(.04), 1., max(0., dot(view, h)));
+  return brdfSpecular(fresnel, a2, nl, max(.001, dot(n, view)), max(0., dot(n, h))).r;
+}
+
 float backgroundWeight(int family, float distance, float occlusion) {
   float extent = family == 3 ? 1.5 * reach : reach;
   float fade = smoothstep(.9 * extent, extent, distance);
@@ -175,6 +183,8 @@ void main() {
   vec3 point = rel + travel;
   vec4 face = texelFetch(shade, pixel, 0);
   int family = int(round(255. * face.a));
+  bool pavement = family == 7;
+  if (pavement) family = 3;
   float distance = length(point);
   float occlusion = range * farSample.a;
   if (family == 0) {
@@ -201,7 +211,18 @@ void main() {
   if (fade >= 1.) return;
   vec3 n = normalize(face.xyz * 2. - 1.);
   vec4 surface = texelFetch(paint, pixel, 0);
-  vec4 captured = capturedLight(point);
+  float roughness = surface.a;
+  if (pavement) surface.a = 0.;
+  vec4 detail = vec4(0.);
+  float grain = 1.;
+  if (family >= 2) {
+    detail = groundLight(point, ray, range, n);
+    float baseline = length(travel) / max(length(rel), .1);
+    grain = 1. - smoothstep(.15, .55, baseline);
+  }
+  // A reliable plan view supersedes the capture as parallax grows.
+  bool useCapture = grain > 0. || (!pavement && detail.a < 1.);
+  vec4 captured = useCapture ? capturedLight(point) : vec4(0.);
   vec3 sky = mix(unoccludedDiffuseSky(n), unoccludedDiffuseSky(-n), surface.a);
   if (family == 1) {
     captured.a *= smoothstep(.16, .35, dot(n, -normalize(point)));
@@ -212,14 +233,19 @@ void main() {
   }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
-  vec3 direct = directSunRadiance * (visibility(eye + rel, nl, distantShell) * beam / 3.141593);
-  vec3 radiance = mix(surface.rgb * surface.rgb * (sky + direct), captured.rgb, captured.a);
-  if (family >= 2) {
-    vec4 detail = groundLight(point, ray, range, n);
-    // Keep fine surface grain while the matching view is still close.
-    float baseline = length(travel) / max(length(rel), .1);
-    float keep = captured.a * (1. - smoothstep(.15, .55, baseline));
-    radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
+  vec3 direct = directSunRadiance * (visibility(eye + rel, nl, distantShell || pavement) * beam / kPi);
+  vec3 radiance = surface.rgb * surface.rgb * (sky + direct);
+  float keep = captured.a * grain;
+  if (pavement && nl > 0.) {
+    // Geometry fills gaps along road markings and kerbs. Only the chart
+    // already contains the specular lobe seen from straight above.
+    float alpha = roughness * roughness;
+    float current = pavementSpecular(n, normalize(-rel), nl, alpha * alpha);
+    float chart = pavementSpecular(n, vec3(0., 0., 1.), nl, alpha * alpha);
+    radiance += direct * (kPi * current);
+    detail.rgb = max(vec3(0.), detail.rgb + direct * (kPi * (current - chart)));
   }
+  radiance = mix(radiance, captured.rgb, pavement ? keep : captured.a);
+  radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
   colour.rgb = mix(radiance, colour.rgb, fade);
 }

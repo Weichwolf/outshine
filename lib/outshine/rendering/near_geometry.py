@@ -229,10 +229,10 @@ class NearGeometry:
             ):
                 if vao is None:
                     content = [(batch.points, "3f", "position")]
-                    content.extend(attr for attr in batch.attributes if attr[2] == "vertexNormal")
+                    content.extend(attr for attr in batch.attributes if attr[2] in ("vertexNormal", "groundBlend"))
                     vao = ctx.vertex_array(program, content, index_buffer)
                     resources.callback(vao.release)
-                    surface = material(batch.name)
+                    surface = material(batch)
                     if variant:
                         points = own(ctx.buffer(variant.vertices))
                         indices = own(ctx.buffer(variant.faces))

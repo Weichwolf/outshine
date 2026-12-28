@@ -1874,12 +1874,19 @@ def _bind_detail_frame(prog, frame):
     prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
+    mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
+    prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
+    prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
+    prog["mineralWavePhase"].value = tuple(mineral_phase)
+    prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
 
 
 def _detail_fields(detail, base, rough, frame):
     values = {
         "detailTint": surface_detail_tint(detail, base) or (1, 1, 1),
         "detailVaried": detail in VARIED_DETAILS,
+        "detailRegionalVariation": regional_variation(detail),
+        "asphaltPolish": ASPHALT_POLISH if detail == "asphalt" else (0, 0),
         "waveMetres": tuple(WARP_METRES) if detail not in UNWARPED_DETAILS else (0, 0, 0),
     }
     if detail is not None:
@@ -1945,7 +1952,6 @@ def _surface_parameters(
     values.update(_detail_fields(detail, base, rough, frame))
     target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     overlay = SURFACE_DETAIL.get(target)
-    values["detailRegionalVariation"] = regional_variation(detail)
     values["overlayRegionalVariation"] = regional_variation(overlay)
     secondary = SECONDARY_GROUND_BLENDS.get(name)
     secondary_detail = None
@@ -1984,7 +1990,6 @@ def _surface_parameters(
     )
     values["hasShoreSubstrate"] = shore
     values["hasGroundBlend"] = target is not None
-    values["asphaltPolish"] = ASPHALT_POLISH if detail == "asphalt" else (0, 0)
     values["concreteJoint"] = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
     values["surfaceColonization"] = target in COLONIZATION_MATERIALS
     values["hasWallRunoff"] = runoff
@@ -2070,7 +2075,7 @@ class SurfaceMaterials:
         self.camera_depth = None
         self.depth_arrays = {}
 
-    def box_detail(self, base):
+    def travel_detail(self, base):
         """Reuse the direct material's texture and metric relief on exposed surfaces."""
         detail = SURFACE_DETAIL.get(base)
         if detail is None:
@@ -3623,11 +3628,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
     _bind_detail_frame(prog, frame)
-    mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
-    prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
-    prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
-    prog["mineralWavePhase"].value = tuple(mineral_phase)
-    prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
     prog["canopyWaveStretch"].value = CANOPY_WARP_STRETCH
     prog["canopyWavePhase"].value = tuple(frame.phase(CANOPY_WARP_STRETCH))
     prog["canopyLightOffset"].value = tuple(frame.offset(CANOPY_TILE_M))
@@ -4186,7 +4186,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         travel = Travel(
             field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
-            box_detail=materials.box_detail,
+            travel_detail=materials.travel_detail,
         )
         _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size

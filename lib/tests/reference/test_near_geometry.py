@@ -2,7 +2,6 @@
 
 import unittest
 from contextlib import ExitStack
-from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -75,13 +74,14 @@ class NearbyGeometryTest(unittest.TestCase):
 
     def _prepare(
         self, points, faces, offsets, *, variant=None, magnification=None, name="markers", material=None, window=None,
+        attributes=(),
     ):
         rows = np.array([(x, 0, 0, 0, 1) for x in offsets], dtype="f4")
         box = np.stack((points.min(axis=0), points.max(axis=0)), axis=1) if offsets == [0.] else None
         batch = SimpleNamespace(
             name=name, fixed_box=box, bounds=placed_bounds(points.min(axis=0), points.max(axis=0), rows),
             indices=self._own(self.ctx.buffer(faces)), points=self._own(self.ctx.buffer(points)),
-            placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=(),
+            placements=rows, instances=self._own(self.ctx.buffer(rows)), attributes=attributes,
         )
         return NearGeometry(
             self.ctx, self.stack, self.program, [batch], {batch.indices: (points, faces)},
@@ -136,12 +136,44 @@ class NearbyGeometryTest(unittest.TestCase):
             _bind_detail_frame(self.program, frame)
             scene = self._prepare(
                 self.base, np.array([[0, 1, 2]], "i4"), [x], name="redwood bark",
-                material=partial(_material, box_detail=materials.box_detail),
+                material=lambda batch, detail=materials.travel_detail: _material(batch.name, detail),
             )
             _, red = self._draw(scene, x)
             frames.append(red)
         self.assertGreater(len(np.unique(frames[0])), 3)
         np.testing.assert_allclose(*frames, atol=1)
+
+    def test_wheel_tracks_and_rain_change_the_paving_reflection(self):
+        from outshine.materials.mineral_finishes import ASPHALT_POLISH
+        from outshine.materials.pavement_rain import (
+            PAVEMENT_DRY,
+            wet_pavement_roughness,
+        )
+        from outshine.rendering.travel import _material
+
+        texture = self._own(self.ctx.texture((1, 1), 4, bytes((255, 204, 128, 128))))
+        values = (
+            ("detailScale", (1., 2., 0.)), ("detailResponse", (1., 0., 0., 0.)),
+            ("detailTint", (1., 1., 1.)), ("asphaltPolish", ASPHALT_POLISH),
+        )
+
+        def sample(wear, moisture):
+            blend = self._own(self.ctx.buffer(np.array([(0., wear, 0.)] * 3, "f4")))
+            material = _material("road", lambda _: (texture, values), moisture)
+            scene = self._prepare(
+                self.base, np.array([[0, 1, 2]], "i4"), [0.], material=lambda _: material,
+                attributes=((blend, "3f", "groundBlend"),),
+            )
+            self._draw(scene, 0.)
+            return np.asarray(tuple(self.frame.read(viewport=(60, 30, 1, 1), components=4))) / 255.
+
+        dry = sample(0., PAVEMENT_DRY)
+        polished = sample(1., PAVEMENT_DRY)
+        wet = sample(1., (.52, 1.))
+        self.assertGreater(dry[0], polished[0])
+        self.assertGreater(polished[0], wet[0])
+        self.assertAlmostEqual(dry[3] - polished[3], ASPHALT_POLISH[1], delta=1 / 255.)
+        self.assertAlmostEqual(wet[3], wet_pavement_roughness("road"), delta=1 / 255.)
 
     def test_return_to_a_cell_after_looking_past_a_gap(self):
         scene = self._prepare(self.base, np.array([[0, 1, 2]], "i4"), [2., 100., -2., 0.])

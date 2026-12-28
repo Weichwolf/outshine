@@ -8,6 +8,16 @@ vec3 variedDetailPosition(float stretch, vec3 phase, vec3 offset) {
   return metric+offset+stretch*waveMetres*sin(wave/stretch+phase);
 }
 
+vec2 detailCoordinates(vec3 normal, vec3 position) {
+  vec3 axis=abs(normal);
+  // Use Blender BOX axes and mirroring for the shared texture.
+  if (axis.z>=max(axis.x,axis.y))
+    return vec2(normal.z>0. ? -position.y : position.y,position.x);
+  if (axis.y>axis.x)
+    return vec2(normal.y>0. ? -position.x : position.x,position.z);
+  return vec2(normal.x<0. ? -position.y : position.y,position.z);
+}
+
 vec4 boxDetail(sampler2D detail, vec3 normal, vec3 position, float span) {
   vec3 axis=abs(normal);
   vec3 ratios=axis/max(axis.x,max(axis.y,axis.z));
