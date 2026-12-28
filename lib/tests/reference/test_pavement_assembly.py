@@ -71,6 +71,7 @@ from outshine.architecture.transport.receiving_walks import (
     _receiving_turn,
     fit_receiving_floor,
     receiving_fork,
+    receiving_walk_layouts,
 )
 from outshine.architecture.transport.retained_bends import _bend_grid, _peak_projection
 from outshine.architecture.transport.return_walks import (
@@ -690,6 +691,39 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertEqual(
                 len(_receiving_ports(origin, receiving, routes, 1.8, 4)), count
             )
+
+    def test_displaced_ramp_rejoins_the_original_public_walk(self):
+        width = 1.8
+        ramp = shapely.LineString([(0.9, 0), (36, 0)])
+        walk = shapely.LineString([(0, -12), (0, 15)])
+        source = shapely.LineString([(0.25, -4), (36, -1)])
+        tags = {"class": "path", "subclass": "footway"}
+
+        def layouts(reverse=False, access="yes", blocked=None):
+            line = ramp.reverse() if reverse else ramp
+            station, sections, _, area = route_sections(line, width)
+            route = SimpleNamespace(
+                line=line, sections=sections, station=station, level_intervals=()
+            )
+            proposals = receiving_walk_layouts(
+                SimpleNamespace(route=route, footprint=area),
+                [(walk.reverse() if reverse else walk, tags | {"access": access})],
+                walk.buffer(width / 2),
+                shapely.Polygon() if blocked is None else blocked,
+                reverse,
+                mapped_axis=source.reverse() if reverse else source,
+            )
+            return list(proposals)
+
+        for reverse in (False, True):
+            options = layouts(reverse)
+            self.assertTrue(options)
+            for option in options:
+                self.assertTrue(option.axis.is_simple)
+                np.testing.assert_allclose(option.axis.coords[-2], [0, -4])
+                self.assertGreater(option.axis.coords[-1][1], 0)
+        self.assertFalse(layouts(access="private"))
+        self.assertFalse(layouts(blocked=shapely.box(-1, -3, 1, -2)))
 
     def test_receiving_fork_stays_on_clear_pavement(self):
         turn = shapely.LineString([(0, 0), (4, 0), (4, 4)])

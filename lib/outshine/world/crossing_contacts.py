@@ -266,13 +266,11 @@ def _fit_receiving_layout(
     if not extent.covers(layout.footprint):
         return None
     candidate = stage_receiving_walk(
-        layout, ramp, ground, walks, local, previous=previous
+        layout, ramp, ground, walks, local, reverse=reverse, previous=previous
     )
     if candidate is None:
         return None
     revised = join_receiving_ramp(ramp, walls, candidate, extent, reverse)
-    if revised is None:
-        return None
     material = ramp.route.material
     staged = {
         name: cut_terrain(*surfaces[name], layout.footprint)
@@ -289,6 +287,35 @@ def _fit_receiving_layout(
     if not accepts(surfaces, combined, layout.footprint):
         return None
     return revised, combined, staged
+
+
+def _receiver_fit(
+    ramp, approach, routes, walks, occupied, restricted, reverse, fit_layout
+):
+    clear = occupied.union(restricted)
+    for layout in receiving_walk_layouts(
+        ramp, routes, walks, clear, reverse, mapped_axis=approach.axis
+    ):
+        if (fit := fit_layout(layout)) is not None:
+            return layout, fit
+    for layout in receiving_walk_layouts(ramp, routes, walks, occupied, reverse):
+        fitted = fit_layout(layout)
+        if fitted is None:
+            continue
+        first_port = layout
+        for deeper in receiving_walk_layouts(
+            ramp, routes, walks, occupied, reverse, previous=layout
+        ):
+            if (extension := fit_layout(deeper, previous=layout)) is not None:
+                layout, fitted = deeper, extension
+                break
+        fork = receiving_fork(layout, walks, clear)
+        if fork is not None:
+            extended = fit_layout(fork, previous=first_port)
+            if extended is not None:
+                layout, fitted = fork, extended
+        return layout, fitted
+    return None
 
 
 def _install_receivers(
@@ -333,44 +360,27 @@ def _install_receivers(
                 *(floor.footprint for i, (floor, _) in enumerate(ramps) if i != index),
             ]
         ).buffer(0)
-        ground = WallGround(local)
-        context = (
-            ramp,
-            walls,
-            ground,
-            walks,
-            local,
-            surfaces,
-            extent,
-            reverse,
-            accepts,
+        fit_layout = partial(
+            _fit_receiving_layout,
+            ramp=ramp,
+            walls=walls,
+            ground=WallGround(local),
+            walks=walks,
+            local=local,
+            surfaces=surfaces,
+            extent=extent,
+            reverse=reverse,
+            accepts=accepts,
         )
-        for layout in receiving_walk_layouts(ramp, routes, walks, occupied, reverse):
-            fitted = _fit_receiving_layout(layout, *context)
-            if fitted is None:
-                continue
-            first_port = layout
-            for deeper in receiving_walk_layouts(
-                ramp, routes, walks, occupied, reverse, previous=layout
-            ):
-                if (
-                    extension := _fit_receiving_layout(
-                        deeper, *context, previous=layout
-                    )
-                ) is not None:
-                    layout, fitted = deeper, extension
-                    break
-            fork = receiving_fork(layout, walks, occupied.union(restricted))
-            if fork is not None:
-                extended = _fit_receiving_layout(fork, *context, previous=first_port)
-                if extended is not None:
-                    layout, fitted = fork, extended
-            revised, combined, staged = fitted
+        selected = _receiver_fit(
+            ramp, approach, routes, walks, occupied, restricted, reverse, fit_layout
+        )
+        if selected is not None:
+            layout, (revised, combined, staged) = selected
             ramps[index] = revised
             surfaces = combined
             edited.update(staged)
             reserved = reserved.union(layout.footprint)
-            break
     return surfaces, tuple(ramps), edited
 
 
