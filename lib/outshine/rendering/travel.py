@@ -47,6 +47,10 @@ BUILDING_SHELL = frozenset((
 ))
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
+# Start the distant field in the last tenth of the live meshes. Moving
+# through 2/3 of that cutout enlarges its closest samples at most 3x.
+APERTURE_FRACTION = .9
+TRAVEL_FRACTION = APERTURE_FRACTION * (1. - 1. / 3.)
 
 
 def is_ground(name):
@@ -81,9 +85,9 @@ class Travel:
     """One lighting capture and one resident set of spatial batches for a local trip."""
 
     @staticmethod
-    def reach_for(local_shadow_width):
-        """Reserve room for fine ground pages inside the local light field."""
-        return .5 * local_shadow_width - GROUND_DETAIL_RADIUS
+    def reach_for(shadow_width):
+        """Cover the entire walkable light field, including the last ground page."""
+        return (.5 * shadow_width - GROUND_DETAIL_RADIUS) / TRAVEL_FRACTION
 
     def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, travel_detail=None):
         self.ctx = ctx = station.ctx
@@ -91,18 +95,15 @@ class Travel:
         self.station = station
         self.origin = world.eye.copy()
         self.reach = reach
-        # Coarse radiance starts behind the near overlap. Keep the centre
-        # inside it even with a 3x magnification of the closest far samples.
-        self.aperture = .9 * reach
-        self.radius = 2 * self.aperture / 3
-        self.shadow_width = 2 * (self.radius + GROUND_DETAIL_RADIUS)
+        self.aperture = APERTURE_FRACTION * reach
+        self.radius = TRAVEL_FRACTION * reach
         self.span = 2 * reach
         # A corner can hide a second facade entirely in the original view.
-        # Keep the outer shell for gaps through twice the foreground radius.
-        self.shell_reach = 2 * reach
+        # Retain the shell through the same overlap as the approach road.
+        self.shell_reach = 1.5 * reach
         # Flat water can expose a whole strip behind a bank. Keep the
         # receivers through the local lighting region, without their plants.
-        self.water_reach = 4 * reach
+        self.water_reach = 2 * reach
         self.near = getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M)
         self.far = self.water_reach + self.radius
         size = station.target.size

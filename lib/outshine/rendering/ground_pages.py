@@ -141,15 +141,16 @@ class GroundLight:
         texture.build_mipmaps()
 
 
-# Two metres at the previous 48 m chart's texel density. One texel on
-# either side lets bilinear filtering cross a page boundary.
-PAGE_M = 2.
-PAGE_PIXELS = 160
+# Keep the verge and road at 80 texels per metre across the first few
+# strides. One border texel lets bilinear filtering cross a page boundary.
+PAGE_M = 3.
+PAGE_PIXELS = 240
 PITCH = PAGE_PIXELS + 2
 PAGE_SPAN = PAGE_M * PITCH / PAGE_PIXELS
 SLOTS = 8
 HALF = 3
-GROUND_DETAIL_RADIUS = HALF * PAGE_M
+# The window rounds to the nearest cell and the border also needs light.
+GROUND_DETAIL_RADIUS = (HALF + .5) * PAGE_M + PAGE_M / PAGE_PIXELS
 
 
 class GroundWindow:

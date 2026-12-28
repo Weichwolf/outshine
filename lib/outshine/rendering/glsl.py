@@ -302,6 +302,8 @@ NEAR_SHADOW_OFFSET = NEAR_SHADOW_WIDTH * 0.375
 REGIONAL_SHADOW_OFFSET = 1000.
 MID_SHADOW_OFFSET = 48.
 LOCAL_SHADOW_OFFSET = 12.
+# The stationary light field spans the forward offsets of all panels.
+TRAVEL_SHADOW_WIDTH = LOCAL_SHADOW_SPAN[0] + 2 * LOCAL_SHADOW_OFFSET
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
 SKYLIGHT_ATLAS_TILES = (8, 4)
@@ -1331,6 +1333,11 @@ class ShadowTiles:
         matrix = sample.copy()
         matrix[:2, 3] = centre
         matrix[:2] *= base / side
+        if self.station_width is not None and tile == "localShadowTile":
+            # Travel reuses the light around the eye, not the forward
+            # subwindow of whichever panorama panel happened to draw last.
+            sample[:] = matrix
+            return matrix, bounds
         return matrix, (x + int(offset[0]), y + int(offset[1]), base)
 
     def select(self, passes, tiles, eye):
@@ -1394,7 +1401,8 @@ def render_shadows(ctx, prog, draws, world, tiles, direction=None, *, depth, ins
     if not passes:
         return None
     prog["regionalShadowSpan"].value = REGIONAL_SHADOW_SPAN
-    prog["localShadowSpan"].value = LOCAL_SHADOW_SPAN
+    width, length = LOCAL_SHADOW_SPAN
+    prog["localShadowSpan"].value = width * windows["localShadowTile"][2] / LOCAL_SHADOW_RESOLUTION, length
     prog["midShadowWidth"].value = MID_SHADOW_WIDTH
     width = retained.station_width if retained is not None else None
     prog["nearShadowWidth"].value = width or NEAR_SHADOW_WIDTH
@@ -3939,7 +3947,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    travel_reach = Travel.reach_for(LOCAL_SHADOW_SPAN[0])
+    travel_reach = Travel.reach_for(TRAVEL_SHADOW_WIDTH)
     if capturing:
         transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
         if envelope is not None:
@@ -4167,7 +4175,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     view_parts.clear()
     direct_tiles = None
     if rotating:
-        width = travel.shadow_width if travel is not None and padded_sky else None
+        # Keep the inner cascade at twice the linear density of a single
+        # full-width capture. The outer cascade covers the rest of the walk.
+        width = .5 * TRAVEL_SHADOW_WIDTH if travel is not None and padded_sky else None
         direct_tiles = ShadowTiles(world, shadow_direction, shadow_target, station_width=width)
 
     def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):

@@ -9,6 +9,7 @@ import numpy as np
 from outshine.rendering import glsl
 from outshine.rendering.depth_reprojection import DepthReprojection
 from outshine.rendering.glsl import projection, shader, upload
+from outshine.rendering.ground_pages import PAGE_M, PAGE_SPAN, GroundWindow
 from outshine.rendering.image import gl_context
 from outshine.rendering.panorama import (
     PANEL_FOCAL,
@@ -194,6 +195,22 @@ void main() {
             centre = samples[height // 2::height, width // 2::width, 3].ravel()
             np.testing.assert_allclose(centre[:len(PANEL_LOOKS)], .25, rtol=.001)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_half_block_walk_keeps_the_last_verge_in_light_and_bounds_parallax(self):
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700.)
+        width = glsl.TRAVEL_SHADOW_WIDTH
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, Travel.reach_for(width), [], {}, shader)
+            self.assertGreaterEqual(trip.radius, 46.)
+            self.assertLessEqual(trip.aperture / (trip.aperture - trip.radius), 3. + 1.e-6)
+            for sign in (-1, 1):
+                window = GroundWindow()
+                window.request((sign * trip.radius, 0.))
+                for x, _ in window.missing:
+                    edge = abs((x + .5) * PAGE_M) + .5 * PAGE_SPAN
+                    self.assertLessEqual(edge, .5 * min(width, trip.span))
 
     def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
         ctx, target, _ = self._station()
