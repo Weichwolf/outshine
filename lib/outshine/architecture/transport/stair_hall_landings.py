@@ -39,13 +39,13 @@ def _join(stair, end, side, seam, level):
     treads = stair.treads.copy()
     treads[end] = shapely.set_precision(shapely.Polygon(ring), 1e-6)
     return replace(
-        _set_level(stair, end, level),
+        with_landing_level(stair, end, level),
         treads=treads,
         footprint=shapely.union_all(treads),
     )
 
 
-def _set_level(stair, end, level):
+def with_landing_level(stair, end, level):
     """Scale rises about the locked port, preserving all intermediate rests."""
     ports = list(stair.ports)
     ports[end] = replace(ports[end], elevation=level)
@@ -56,7 +56,7 @@ def _set_level(stair, end, level):
     return replace(stair, heights=heights, ports=tuple(ports))
 
 
-def _common_level(stairs, *, upper=False, bounds=(-np.inf, np.inf)):
+def shared_landing_level(stairs, *, upper=False, bounds=(-np.inf, np.inf)):
     """Minimize the largest end displacement within the shared rise interval."""
     low, high = bounds
     levels = []
@@ -108,7 +108,7 @@ def _pair(first, second, hall):
     if np.max(np.linalg.norm(rims[0] - rims[1], axis=1)) > 0.001:
         return None
     seam = np.mean(rims, axis=0)
-    level = _common_level(stairs)
+    level = shared_landing_level(stairs)
     if level is None:
         return None
     fitted = [

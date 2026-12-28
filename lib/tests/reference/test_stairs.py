@@ -29,9 +29,9 @@ from outshine.architecture.transport.stair_guards import (
     draw_stair_guards,
 )
 from outshine.architecture.transport.stair_hall_landings import (
-    _common_level,
-    _set_level,
     share_hall_landings,
+    shared_landing_level,
+    with_landing_level,
 )
 from outshine.architecture.transport.stairs import (
     _bounded_counts,
@@ -176,25 +176,25 @@ class StairwayTest(unittest.TestCase):
             return SimpleNamespace(heights=np.linspace(toe, top, 11))
 
         # The midpoint is below the second flight's lowest feasible toe.
-        self.assertAlmostEqual(_common_level([run(0, 1.5), run(0.6, 2.5)]), 0.5)
-        self.assertIsNone(_common_level([run(0, 1.5), run(1, 2.7)]))
+        self.assertAlmostEqual(shared_landing_level([run(0, 1.5), run(0.6, 2.5)]), 0.5)
+        self.assertIsNone(shared_landing_level([run(0, 1.5), run(1, 2.7)]))
 
     def test_upper_hall_respects_exit_grade_and_both_locked_toes(self):
         stairs = [
             fit_counted_stairway(LineString([(0, 0), (0, 6)]), 1.4, (0, 1.4), 10),
             fit_counted_stairway(LineString([(2, 6), (2, 0)]), 1.4, (1.8, 0), 10),
         ]
-        self.assertAlmostEqual(_common_level(stairs, upper=True), 1.6)
-        level = _common_level(stairs, upper=True, bounds=(1.7, 2.1))
+        self.assertAlmostEqual(shared_landing_level(stairs, upper=True), 1.6)
+        level = shared_landing_level(stairs, upper=True, bounds=(1.7, 2.1))
         self.assertEqual(level, 1.7)
         for stair, head, toe in zip(stairs, (-1, 0), (0, -1), strict=True):
-            fitted = _set_level(stair, head, level)
+            fitted = with_landing_level(stair, head, level)
             self.assertIs(fitted.ports[toe], stair.ports[toe])
             self.assertEqual(fitted.ports[head].elevation, level)
             self.assertEqual(fitted.heights[head], level)
             np.testing.assert_allclose(abs(np.diff(fitted.heights)), 0.17)
             self.assertIs(fitted.treads, stair.treads)
-        self.assertIsNone(_common_level(stairs, upper=True, bounds=(2.1, 2.4)))
+        self.assertIsNone(shared_landing_level(stairs, upper=True, bounds=(2.1, 2.4)))
 
     def test_shared_hall_landing_keeps_upper_contacts_and_free_width(self):
         axes = [LineString([(x, 0), (x, 10)]) for x in (0, 1.3572)]

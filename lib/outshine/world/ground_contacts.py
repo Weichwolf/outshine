@@ -237,6 +237,10 @@ from outshine.architecture.transport.stair_guards import (
     StairGuardSite,
     draw_stair_guards,
 )
+from outshine.architecture.transport.stair_hall_grades import (
+    grade_hall_floors,
+    plan_hall_grades,
+)
 from outshine.architecture.transport.stair_hall_landings import share_hall_landings
 from outshine.architecture.transport.stair_landing_grades import (
     fit_landing_grades,
@@ -769,13 +773,25 @@ def _fit_ground_contacts(
         rail_space=station_rails,
         flights=flights,
     )
-    paired_halls = share_hall_landings(ground_stairs, covered_walks, source.features, bodies)
+    paired_halls = share_hall_landings(
+        ground_stairs, covered_walks, source.features, bodies
+    )
+    stair_obstacles = bodies.union(carriageway_footprint(roads))
+    hall_grades = plan_hall_grades(
+        ground_stairs,
+        paired_halls,
+        covered_walks,
+        source.features,
+        height,
+        extent,
+        stair_obstacles,
+    )
     stairs = [*elevated_stairs, *ground_stairs]
     branches, aprons, replaced_paths = local_stair_branches(
         source.features,
         stairs,
         extent,
-        bodies.union(carriageway_footprint(roads)),
+        stair_obstacles,
         height,
     )
     stairs.extend(branches)
@@ -3287,6 +3303,9 @@ def _fit_ground_contacts(
         support.walk_terrain_edges = edges
     landing_sites = list(landing_junctions(ground_stairs, paved, roads["road"]))
     breaks.extend(landing_grade_breaks(landing_sites, walks, edges))
+    for entry in hall_grades:
+        for profile in entry:
+            breaks.extend(profile.breaks())
     cover_start = first_tram + len(tram)
     ground_cover = plan_ground_cover(
         source.features,
@@ -3492,6 +3511,7 @@ def _fit_ground_contacts(
     partitions = fit_landing_grades(
         partitions, landing_sites, stair_tops, graded=graded
     )
+    partitions = grade_hall_floors(partitions, hall_grades, stair_tops, graded)
     stair_walls = []
     hall_paving = {}
     for name, points, faces in _boarding_partitions(partitions, graded):
