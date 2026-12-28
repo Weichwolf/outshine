@@ -13,6 +13,7 @@ from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
 from outshine.architecture.buildings.hall_concourses import HallConcourse
+from outshine.architecture.buildings.hall_exits import open_hall_exits
 from outshine.architecture.buildings.platform_passages import (
     passage_sites,
     trim_platform_contacts,
@@ -972,22 +973,31 @@ def _fit_ground_contacts(
         ),
     )
     if paired_halls:
+        hall_obstacles = (
+            bodies,
+            station_rails,
+            track_paving,
+            carriageway_footprint(roads),
+            *(p.footprint for p in (*landings, *links, *aprons, *approaches)),
+        )
         passage_plan = passage_plan.fit_halls(
-            paired_halls,
-            transport,
-            stairs,
-            (
-                bodies,
-                station_rails,
-                track_paving,
-                carriageway_footprint(roads),
-                *(p.footprint for p in (*landings, *links, *aprons, *approaches)),
-            ),
-            extent,
+            paired_halls, transport, stairs, hall_obstacles, extent
         )
         for floor in passage_plan.halls:
             landings.append(floor)
             joined_edges = joined_edges.union(floor.edge)
+        passage_plan, hall_grades = open_hall_exits(
+            passage_plan,
+            hall_grades,
+            transport,
+            height,
+            extent,
+            [
+                *hall_obstacles,
+                *(s.footprint for s in stairs),
+                *(h.footprint for h in passage_plan.halls),
+            ],
+        )
     if fitted_turns:
         joined_edges = shapely.union_all(
             [

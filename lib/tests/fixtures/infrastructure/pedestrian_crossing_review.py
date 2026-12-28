@@ -743,8 +743,31 @@ def _lower_landing(world, case):
     return {"length_m": length, "transverse_bound": bound}
 
 
+def _installed_hall_walk(world, path, surface, case, *, doorway=False):
+    """Check the connected walking surface including the turn and both seams."""
+    radius = case["width_m"] / 2
+    # End the indoor link at the threshold. The stair sweeps continue
+    # across the apron seams and onto the top treads.
+    sweep = path.buffer(radius, quad_segs=32, cap_style="flat" if doorway else "round")
+    floor, slopes = _strip_floor(surface, sweep)
+    _check_headroom(world, floor, sweep.bounds, case)
+    index = surface_index(surface)
+    hits = index.query(sweep, "intersects")
+    overlap = shapely.intersection(index.geometries[hits], sweep)
+    faces = hits[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
+    assert _continuous_panels(surface, index, faces, sweep)
+    for leg in shapely.get_segments(path):
+        axis = np.subtract(*leg.coords) / leg.length
+        _, gradients = _strip_floor(surface, leg.buffer(radius, cap_style="flat"))
+        grade = np.max(abs(gradients @ axis))
+        fall = np.max(abs(gradients @ (axis[::-1] * [-1, 1])))
+        assert grade <= case["maximum_grade"], (leg, grade)
+        assert fall <= case["maximum_crossfall"], (leg, fall)
+    return round(float(np.linalg.norm(slopes, axis=1).max()), 4)
+
+
 def _hall_elbow_review(world, hall, surface, case):
-    """Isolate the two-arm contact problem before fitting full stair edges."""
+    """Check the installed turn and compare its contacts with the two-arm fit."""
     first, joint = hall.route.coords[:2]
     (last,) = (
         end
@@ -767,20 +790,11 @@ def _hall_elbow_review(world, hall, surface, case):
     )
     arms = [shapely.LineString([end, joint]) for end in (first, last)]
     strips = [arm.buffer(width / 2, cap_style="flat") for arm in arms]
-    # Check the installed transitions across both apron seams, including
-    # the first 40 cm of each stair head, before testing a replacement.
-    sweep = shapely.LineString(points).buffer(width / 2, quad_segs=32)
-    assert hall.corridor.covers(sweep)
-    floor, slopes = _strip_floor(surface, sweep)
-    _check_headroom(world, floor, sweep.bounds, case)
-    index = surface_index(surface)
-    hits = index.query(sweep, "intersects")
-    overlap = shapely.intersection(index.geometries[hits], sweep)
-    faces = hits[shapely.area(overlap) > CONTACT_TOLERANCE_M**2]
-    assert _continuous_panels(surface, index, faces, sweep)
-    report = {
-        "installed_peak_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4)
-    }
+    elbow = shapely.LineString(points)
+    assert hall.corridor.covers(elbow.buffer(width / 2, quad_segs=32))
+    peak = _installed_hall_walk(world, elbow, surface, case)
+    assert peak == 0, peak
+    report = {"installed_peak_slope": peak}
     for level in (False, True):
         fit = fit_walk_elbow(
             points, list(map(float, levels)), width, grade, fall, level_ends=level
@@ -821,10 +835,12 @@ def _stair_hall_review(world, case, side):
         if item.ground_branches and item.route.dwithin(side, CONTACT_TOLERANCE_M)
     )
     path = hall.route
-    strip = path.buffer(case["width_m"] / 2, quad_segs=32)
     surface = _upper_pavement(world)
-    floor, slopes = _strip_floor(surface, strip)
-    _check_headroom(world, floor, strip.bounds, case)
+    (spur,) = (
+        line
+        for line in hall.ground_branches
+        if not line.intersects(path) and line.dwithin(path, case["width_m"] / 2)
+    )
     lights = sum(
         hall.corridor.covers(shapely.Point(point[:2]))
         for point in world.architecture.entrance_luminaires
@@ -836,7 +852,8 @@ def _stair_hall_review(world, case, side):
         "isolated_elbow": _hall_elbow_review(world, hall, surface, case),
         "lights": lights,
         "checked_headroom_m": case["headroom_m"],
-        "peak_surface_slope": round(float(np.linalg.norm(slopes, axis=1).max()), 4),
+        "peak_surface_slope": _installed_hall_walk(world, path, surface, case),
+        "side_exit_slope": _installed_hall_walk(world, spur, surface, case),
     }
 
 
@@ -896,7 +913,7 @@ def _passage_approach(world, case, passage):
     }
 
 
-def _ground_passage(world, case):
+def _ground_passage(features, world, case):
     passage = _passage_path(world, case)
     path = passage.route
     report = _pavement_slopes(world, path, case)
@@ -904,6 +921,22 @@ def _ground_passage(world, case):
     mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     _branch_sweep(world, case, path, path, (mesh,))
     report["approach"] = _passage_approach(world, case, passage)
+    (exit_link,) = (
+        walk
+        for walk in world.architecture.covered_walks
+        if walk.properties.get("id") == case["hall_exit_walk"]
+    )
+    (exit_path,) = (
+        part
+        for layer, geometry, tags in features
+        if layer == "transportation" and tags.get("id") == case["hall_exit_walk"]
+        for part in shapely.get_parts(geometry)
+        if part.buffer(CONTACT_TOLERANCE_M).covers(exit_link.route)
+    )
+    report["indoor_walk_m"] = round(exit_path.length, 3)
+    report["indoor_peak_slope"] = _installed_hall_walk(
+        world, exit_path, _upper_pavement(world), case, doorway=True
+    )
     return report
 
 
@@ -950,7 +983,7 @@ def _check_retained_bends(features, world, bent, case):
                 world, linked, case, case["fork_ends_enu_m"], case["fork_ports_m"]
             )
             if "passage_walk" in case:
-                result["ground_passage"] = _ground_passage(world, case)
+                result["ground_passage"] = _ground_passage(features, world, case)
             if "tram_walk_m" in case:
                 result["tram_walk"] = _tram_walk(world, case, linked)
     result["guard_m"] = (

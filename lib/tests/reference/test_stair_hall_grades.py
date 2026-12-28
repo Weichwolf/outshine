@@ -1,8 +1,12 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.building_passages import BuildingPassage
+from outshine.architecture.buildings.hall_exits import open_hall_exits
+from outshine.architecture.covered_access import PassagePlan
 from outshine.architecture.transport.stair_hall_grades import (
     grade_hall_floors,
     plan_hall_grades,
@@ -111,3 +115,51 @@ class StairHallGradesTest(unittest.TestCase):
         stairs, plans = self.plan(shapely.Polygon())
         self.assertFalse(plans)
         self.assertEqual(stairs, self.stairs)
+
+    def test_shared_wall_opens_only_to_a_reachable_public_door(self):
+        walk = shapely.LineString([(0, 21), (-16, 21), (-16, 23), (-20, 23)])
+        tags = self.source[0][2]
+        self.source = [("transportation", walk, tags)]
+        _, grades = self.plan(shapely.Polygon())
+        door = shapely.LineString([(-20, 23), (-22, 23)])
+        corridor = {"class": "path", "subclass": "corridor"}
+        region = shapely.box(-28, -5, 15, 36)
+        survey = SimpleNamespace(height=lambda xy: 2.0 - 0.02 * xy[:, 0])
+
+        def form(polygon, openings=(), height=8):
+            return building_form(
+                polygon, 0, height, survey, None, openings, "wall", None
+            )
+
+        first = form(shapely.box(-4, 9, 4, 27), (self.hall,))
+        middle = form(shapely.Polygon([(-11, 10), (-3.9, 10), (-3.6, 32), (-11, 32)]))
+        last = shapely.box(-26, 10, -11, 32)
+
+        def fit(*, props=corridor, obstacles=(), height=8, reverse=False):
+            plan = PassagePlan((form(last, height=height), first, middle), (self.hall,))
+            paths = [(door, props), (walk.reverse() if reverse else walk, tags)]
+            return open_hall_exits(
+                plan, grades, paths, survey.height, region, obstacles
+            )
+
+        for reverse in (False, True):
+            plan, ((_, approach),) = fit(reverse=reverse)
+            self.assertEqual(len(plan.walks), 3)
+            self.assertIs(plan.forms[1], first)
+            self.assertEqual(approach.spine, walk)
+            self.assertIsNone(approach.blend_end)
+            self.assertAlmostEqual(approach.levels[-1], 2.4)
+            body = walk.buffer(0.4)
+            for volume in plan.volumes:
+                if volume.bottom < 4.5 and volume.top > 2.0:
+                    self.assertTrue(volume.footprint.disjoint(body))
+        for settings in (
+            {"props": corridor | {"access": "private"}},
+            {"props": corridor | {"level": 1}},
+            {"obstacles": (shapely.box(-19, 22, -18, 24),)},
+            {"height": 2},
+        ):
+            plan, unchanged = fit(**settings)
+            self.assertEqual(plan.walks, (self.hall,))
+            self.assertIs(plan.forms[2], middle)
+            self.assertIs(unchanged[0][1], grades[0][1])

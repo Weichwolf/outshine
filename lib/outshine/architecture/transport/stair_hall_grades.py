@@ -1,6 +1,6 @@
 """Fit two stair heads and their shared hall before cutting the ground."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -50,6 +50,37 @@ class _HallWalk:
                 continue
             centre = self.origin + station * self.along
             yield shapely.LineString([centre + side, centre - side])
+
+    def to_indoor_door(self, path, width, height):
+        """Keep every turn level once the walk reaches its indoor landing."""
+        corners = shapely.get_coordinates(path)
+        first = corners[1] - self.origin
+        normal = self.along[::-1] * [-1, 1]
+        if first @ self.along <= 0 or abs(first @ normal) > CONTACT_TOLERANCE_M:
+            return
+        pad = width / np.sqrt(2)
+        stop = np.min((corners[1:] - self.origin) @ self.along) - pad
+        if stop <= pad:
+            return
+        end = height(corners[-1:])[0]
+        start = self.levels[0]
+        if not np.isfinite(end) or abs(end - start) > _GRADE * (stop - pad):
+            return
+        samples = shapely.get_coordinates(path.segmentize(width / 2))
+        line = np.interp(
+            (samples - self.origin) @ self.along, [pad, stop], [start, end]
+        )
+        if not np.all(abs(line - height(samples)) <= MAX_CUT_FILL_M):
+            return
+        return replace(
+            self,
+            spine=path,
+            width=width,
+            start=pad,
+            stop=stop,
+            levels=(start, end),
+            blend_end=None,
+        )
 
     def fit(self, xy, ground, distance):
         run = (xy - self.origin) @ self.along
