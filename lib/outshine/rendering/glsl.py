@@ -117,6 +117,7 @@ from outshine.rendering.display import (
     daylight_weight,
     display_parameters,
 )
+from outshine.rendering.glazing import composite_glazing
 from outshine.rendering.glsl_stars import StarLayer
 from outshine.rendering.lunar import (
     direct_moonlight,
@@ -2276,45 +2277,12 @@ def draw_glazing(ctx, target, prog, draws, *, pane=None):
         return
     if pane is not None:
         pane.bind_to_uniform_block(MATERIAL_BINDING)
-    colour_mask = target.color_mask
-    depth_mask = target.depth_mask
-    target.color_mask = (False, False, False, False)
-    target.depth_mask = True
-    target.use()
-    prog["glazingPass"].value = 1
-    try:
+
+    def draw():
         for batch in glazing:
             batch.vao.render(instances=len(batch.placements))
-        target.color_mask = colour_mask
-        target.depth_mask = False
-        target.use()
-        ctx.depth_func = "=="
-        ctx.enable(moderngl.BLEND)
-        # Tint only the transmitted image before adding the pane reflection.
-        ctx.blend_func = (
-            moderngl.ZERO,
-            moderngl.SRC_COLOR,
-            moderngl.ZERO,
-            moderngl.ONE,
-        )
-        if pane is None:
-            prog["surface"].value = (*PANE_TRANSMISSION, PANE_ROUGHNESS)
-        prog["glazingPass"].value = 3
-        for batch in glazing:
-            batch.vao.render(instances=len(batch.placements))
-        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
-        if pane is None:
-            prog["glassIor"].value = GLASS_IOR
-        prog["glazingPass"].value = 2
-        for batch in glazing:
-            batch.vao.render(instances=len(batch.placements))
-    finally:
-        prog["glazingPass"].value = 0
-        ctx.disable(moderngl.BLEND)
-        ctx.depth_func = "<"
-        target.depth_mask = depth_mask
-        target.color_mask = colour_mask
-        target.use()
+
+    composite_glazing(ctx, target, prog, draw, material_block=pane is not None)
 
 
 def set_visibility_layers(program, world, eye_m):

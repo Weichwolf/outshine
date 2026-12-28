@@ -6,7 +6,7 @@ from time import perf_counter
 import moderngl as gl
 import numpy as np
 
-from outshine.materials.glazing import GLASS_IOR, PANE_SPREAD, WINDOW_GLAZING
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     WATER_MATERIALS,
@@ -31,6 +31,7 @@ from outshine.vegetation.bryophytes import BANK_MOSS, MOSS_MAT
 from outshine.world.view import DEFAULT_CLIP_NEAR_M
 
 from .depth_reprojection import DepthReprojection
+from .glazing import TravelPanes, bind_reflections
 from .ground_pages import GROUND_DETAIL_RADIUS, GroundIndex, GroundLight, GroundPages
 from .near_geometry import NearGeometry, NearMaterial
 from .panorama import SHADERS, StationPanorama, ray_basis
@@ -129,10 +130,13 @@ class Travel:
         def surface(batch):
             return resolve(batch.name, batch.pavement_response)
 
-        local, water, cover, shells = [], [], [], []
+        local, water, cover, shells, panes = [], [], [], [], []
         layers = {0: water, 4: cover, 6: shells, 9: shells}
         for batch in batches:
-            layers.get(_material(batch.name).family, local).append(batch)
+            if batch.name == WINDOW_GLAZING:
+                panes.append(batch)
+            else:
+                layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
         impostors = ShootImpostors(ctx, resources, shader) if variants else None
         # A terrain ring can surround the eye without covering any of the
@@ -165,19 +169,12 @@ class Travel:
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", str(len(station.bases)))
         self.program = p = own(ctx.program(vertex_shader=SCREEN, fragment_shader=fragment))
         self.quad = own(ctx.vertex_array(p, []))
-        for unit, name in enumerate(("field", "backdrop", "paint", "shade", "surfaceDepth", "shadowDepth", "ground")):
+        for unit, name in enumerate(("field", "backdrop", "paint", "shade", "surfaceDepth", "shadowDepth")):
             p[name].value = unit
-        p["grid"].value = station.grid
-        p["lookup"].write(np.linalg.inv(station.bases).astype("f4"))
-        p["reach"].value = reach
-        p["shellReach"].value = self.shell_reach
+        bind_reflections(p, self)
+        self.panes = TravelPanes(self, resources, panes, meshes) if panes else None
         p["bladeMagnification"].value = BLADE_MAGNIFICATION
-        p["waterReach"].value = self.water_reach
-        p["glassIor"].value = GLASS_IOR
-        p["paneSpread"].value = PANE_SPREAD
         p["waterBed"].value = 7
-        p["surroundings"].value = 8
-        p["groundSpan"].value = self.span
         p["clipRange"].value = self.near, self.far
         self.distant = StationPanorama(ctx, station.target, resources)
         # One image width across the coarse field. Pages supply fine detail near the eye.
@@ -187,6 +184,8 @@ class Travel:
         p["pageGrid"].value = 1., 1., 3.
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes + self.shells.bytes
+        if self.panes:
+            self.bytes += self.panes.geometry.bytes
         if impostors:
             self.bytes += impostors.bytes
         self.bytes += self.distant.bytes + size[0] * size[1] * 12 + output[0] * output[1] * 8
@@ -269,6 +268,11 @@ class Travel:
             self.program["travel"].value = tuple(delta)
             self.program["camera"].write(ray_basis(world.look, world.focal).astype("f4"))
             self.quad.render(vertices=3)
+            if self.panes:
+                pane_calls, pane_triangles = self.panes.project(world.eye, clip, delta)
+                calls += pane_calls
+                triangles += pane_triangles
+                self.station.target.use()
         return (
             samples, upload, calls + water_calls + shell_calls + cover_calls,
             triangles + water_triangles + shell_triangles + cover_triangles,

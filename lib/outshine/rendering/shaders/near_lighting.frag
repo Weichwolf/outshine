@@ -183,13 +183,10 @@ float pavementSpecular(vec3 n, vec3 view, float nl, float a2) {
 }
 
 float backgroundWeight(int family, float distance, float occlusion) {
+  if (family == 6) return shellBackground(distance, occlusion);
   float extent = family == 3 ? 1.5 * reach : reach;
   float fade = smoothstep(.9 * extent, extent, distance);
-  if (family == 6) {
-    // A close corner can expose a whole facade that the capture missed.
-    float covered = smoothstep(.9, 1., occlusion);
-    fade *= max(covered, smoothstep(.9 * shellReach, shellReach, distance));
-  } else if (family == 2 || family == 3) {
+  if (family == 2 || family == 3) {
     // Keep an exposed bank through the overlap. Beyond the shaded chart
     // a hole in the depth samples must never reveal untextured soil.
     fade *= max(smoothstep(.75, 1., occlusion), fade);

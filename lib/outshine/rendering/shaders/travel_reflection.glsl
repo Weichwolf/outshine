@@ -3,6 +3,13 @@ uniform float waterReach, glassIor, paneSpread;
 #include "dielectric.glsl"
 #include "panel_uv.glsl"
 
+// A close corner can expose a whole facade that the capture missed.
+float shellBackground(float distance, float occlusion) {
+  float covered = smoothstep(.9, 1., occlusion);
+  return smoothstep(.9 * reach, reach, distance)
+       * max(covered, smoothstep(.9 * shellReach, shellReach, distance));
+}
+
 // Mirror the eye about the receiver. The reflection belongs to the
 // surrounding scene, much farther away than the ripples on the surface.
 vec3 reflectedField(vec3 direction, vec3 mirrorOffset) {

@@ -446,6 +446,45 @@ void main() {
             self.assertGreater(np.count_nonzero(frame[:, :, 1] > .5), .75 * area)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
 
+    def test_walk_sees_the_room_through_one_pane_without_tinting_the_foreground(self):
+        from outshine.materials.glazing import (
+            GLASS_IOR,
+            PANE_TRANSMISSION,
+            WINDOW_GLAZING,
+        )
+
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(eye=np.zeros(3), focal=700., look=direction(0, 0))
+        program = ctx.program(
+            vertex_shader=shader(SHADERS / "reference.vert"),
+            fragment_shader="#version 410 core\nout vec4 colour; void main(){colour=vec4(1.);}",
+        )
+        self.addCleanup(program.release)
+
+        def panel(name, y, edge):
+            batch = upload(ctx, program, name, [(-9, y, -8), (edge, y, -8), (edge, y, 8), (-9, y, 8)],
+                           [(0, 1, 2), (0, 2, 3)], [(0, 0, 0, 0, 1)])
+            self.addCleanup(batch.release)
+            return batch
+
+        batches = [panel(WINDOW_GLAZING, 6., 9.), panel("wall", 2., 0.), panel(WINDOW_GLAZING, 3., 9.)]
+        with ExitStack() as resources:
+            station = StationPanorama(ctx, target, resources)
+            trip = Travel(station, resources, world, 24., batches, {}, shader)
+            trip.view = SimpleNamespace(project=lambda *_: (0, 0))
+            trip.background.clear(1., 0., 0., 0.)
+            trip.shadow = trip.distant.atlas = ctx.texture((128, 128), 4, bytes((0, 255, 0, 0)) * 128**2)
+            resources.callback(trip.shadow.release)
+            interface = ((GLASS_IOR - 1.) / (GLASS_IOR + 1.))**2
+            amount = 2. * interface / (1. + interface)
+            for x in (.5, -.5, .5):
+                world.eye[0] = x
+                trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+                pixel = np.frombuffer(target.read(viewport=(96, 54, 1, 1), components=3, dtype="f4"), "f4")
+                expected = [(1. - amount) * PANE_TRANSMISSION[0], amount, 0.] if x > 0. else [0.] * 3
+                np.testing.assert_allclose(pixel, expected, atol=.001)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_rounding_a_bank_exposes_water_without_painting_over_the_far_shore(self):
         ctx, target, _ = self._station()
         world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, 0))
