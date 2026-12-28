@@ -375,10 +375,13 @@ def _scene_allocations(*, resident=False):
 
 @contextmanager
 def resident_scene(place, config, *, sky_dir=None, street_sky=False, panorama=True):
-    """Yield draw(look, *, offset_east_north_m=None) for a fitted scene.
+    """Yield a callable renderer for a fitted scene.
 
-    Offsets are absolute in the original local frame. Omitting the offset
-    turns at the current station. Static geometry and coverage stay fixed.
+    draw(look, offset_east_north_m=xy) completes one view. For continuous
+    movement, draw.sequence(poses) accepts (look, xy) pairs and overlaps
+    two frames. Consume each display before requesting the next one.
+    Offsets are absolute in the original local frame. None turns at the
+    current station. Static geometry and coverage stay fixed.
     Set panorama=False to shade geometry directly on every turn.
     """
     from outshine.materials.detail_cache import material_tiles
