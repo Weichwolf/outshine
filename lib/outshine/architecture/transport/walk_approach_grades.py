@@ -13,7 +13,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangle_projection import height_on_triangles, project_triangles
 from outshine.terrain.ground_surface import PASSAGE_WIDTH_M, indexed_surface_elevations
 
-from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
+from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_triangles
 from .graded_footways import _fit_profile
 from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M
 from .road_grade_contacts import pavement_edge_profile, surface_index
@@ -53,7 +53,7 @@ def approach_regrade(approach, line, native):
     fitted = floor.surface.mesh
     native_xyz = native.vertices[native.triangles]
     fitted_xyz = fitted.vertices[fitted.triangles]
-    target, base, cells = clip_grade_cells(
+    target, base, cells = clip_grade_triangles(
         index.geometries, shapely.polygons(fitted_xyz[..., :2])
     )
     if abs(shapely.area(cells).sum() - floor.footprint.area) > 1e-5:
@@ -105,7 +105,7 @@ def approach_regrade(approach, line, native):
 def _apply_correction(native, correction, domain):
     planes = correction.vertices[correction.triangles]
     xyz = native.vertices[native.triangles]
-    owner, source, pieces = clip_grade_cells(
+    owner, source, pieces = clip_grade_triangles(
         shapely.polygons(xyz[..., :2]), shapely.polygons(planes[..., :2])
     )
     if abs(shapely.area(pieces).sum() - domain.area) > 1e-5:

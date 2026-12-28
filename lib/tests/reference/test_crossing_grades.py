@@ -8,6 +8,7 @@ import shapely
 from outshine.architecture.transport.crossing_grades import (
     _road_band_pairs,
     clip_grade_cells,
+    clip_grade_triangles,
 )
 from outshine.architecture.transport.pavement_junction_fit import _overlap_peak
 
@@ -19,6 +20,28 @@ def strip():
 
 
 class CrossingGradesTest(TestCase):
+    def test_nearly_coincident_ramp_tips_keep_a_triangulable_overlap(self):
+        # Clipped ramp and apron faces. Rounding the inputs hides the folded tip.
+        ramp = shapely.Polygon(
+            [
+                (-143.80542447362166, 27.673230446335864),
+                (-143.80542476310302, 27.67323041234542),
+                (-143.83974228591916, 27.463932442463637),
+            ]
+        )
+        apron = shapely.Polygon(
+            [
+                (-143.80987026698605, 27.646115826829078),
+                (-143.8098702899953, 27.64611583060181),
+                (-143.83974228747454, 27.4639324329777),
+            ]
+        )
+        region, face, pieces = clip_grade_triangles(np.array([ramp]), np.array([apron]))
+        np.testing.assert_array_equal([region, face], [[0], [0]])
+        self.assertTrue(pieces[0].is_valid)
+        triangles = shapely.constrained_delaunay_triangles(pieces[0])
+        self.assertAlmostEqual(triangles.area, 2.1523e-9, delta=1e-13)
+
     def test_peak_outside_first_candidates_keeps_exact_budget_and_skips_lower_faces(self):
         before = strip()
         # Identical inclined planes have large individual height ranges.

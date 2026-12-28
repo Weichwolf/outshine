@@ -1103,6 +1103,24 @@ def _grid_heights(vertices, triangles, grid):
     return result
 
 
+def _fitted_seam_probes(index, points, radius):
+    """Find opposing supports even when a narrow joint runs obliquely."""
+    disk = shapely.Point(0, 0).buffer(radius)
+    probes = np.repeat(points[:, None], 2, axis=1)
+    for pair, xy in zip(probes, points, strict=True):
+        faces = index.query(shapely.Point(xy), "dwithin", distance=radius)
+        local = shapely.transform(
+            index.geometries[faces], lambda p, origin=xy: p - origin
+        )
+        patch = shapely.union_all(shapely.intersection(local, disk))
+        # Every offset in this overlap has paving at its reflection too.
+        overlap = patch.intersection(shapely.transform(patch, np.negative))
+        if overlap.area > 0:
+            offset = np.asarray(overlap.representative_point().coords[0])
+            pair[:] = xy + offset, xy - offset
+    return probes
+
+
 def indexed_surface_elevations(mesh, *, local_probes=False, fitted_seams=False):
     vertices, faces = mesh
     triangles = np.asarray(vertices)[np.asarray(faces)]
@@ -1155,13 +1173,16 @@ def indexed_surface_elevations(mesh, *, local_probes=False, fitted_seams=False):
         if not len(possible):
             return heights
         ids = missing[possible]
-        offsets = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
-        probes = xy[ids, None] + radius[possible, None, None] * offsets
+        if fitted_seams:
+            probes = _fitted_seam_probes(index, points[possible], probe_limit)
+        else:
+            offsets = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
+            probes = xy[ids, None] + radius[possible, None, None] * offsets
         limits = None
         if ceiling is not None:
-            limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], 4)
+            limits = np.repeat(np.broadcast_to(ceiling, (len(xy),))[ids], probes.shape[1])
         probes = probes.reshape(-1, 2)
-        pairs = covered(probes, shapely.points(probes), limits).reshape(-1, 2, 2)
+        pairs = covered(probes, shapely.points(probes), limits).reshape(len(ids), -1, 2)
         valid = np.isfinite(pairs).all(axis=2)
         a, b = pairs[valid].T
         match = abs(a - b) <= CONTACT_TOLERANCE_M

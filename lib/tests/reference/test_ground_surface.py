@@ -337,6 +337,12 @@ class GroundSurfaceTest(unittest.TestCase):
         fit = indexed_surface_elevations(snapped, fitted_seams=True)
         np.testing.assert_allclose(fit(points), 2)
         self.assertTrue(np.isneginf(fit(points, ceiling=1)).all())
+        # Neither cardinal axis reaches both panels after rotating this joint.
+        vertices, _ = crossing(1.8e-6)
+        rotation = np.array([[1, 1], [-1, 1]]) / np.sqrt(2)
+        vertices[:, :2] = vertices[:, :2] @ rotation
+        oblique = indexed_surface_elevations((vertices, faces), fitted_seams=True)
+        np.testing.assert_allclose(oblique(points @ rotation), 2)
         edge = snapped[0], faces[:2]
         for mesh in (edge, crossing(1e-6, 0.01), crossing(3e-6)):
             sample = indexed_surface_elevations(mesh, fitted_seams=True)

@@ -40,6 +40,16 @@ def clip_grade_cells(areas, regions):
     return clip_grade_pairs(areas, regions, region, face)
 
 
+def clip_grade_triangles(areas, regions):
+    """Two triangles have a convex intersection, even at a near-coincident tip."""
+    region, face, pieces = clip_grade_cells(areas, regions)
+    # Roundoff at a thin tip can reverse adjacent crossings in the cut ring.
+    invalid = ~shapely.is_valid(pieces)
+    if invalid.any():
+        pieces[invalid] = shapely.convex_hull(pieces[invalid])
+    return region, face, pieces
+
+
 def clip_grade_pairs(areas, regions, region, face):
     pieces = shapely.intersection(areas[face], regions[region])
     keep = shapely.area(pieces) > AREA_TOLERANCE_M2
