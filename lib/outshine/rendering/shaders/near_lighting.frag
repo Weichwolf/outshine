@@ -5,7 +5,7 @@ out vec4 colour;
 uniform sampler2D field, backdrop, paint, shade, surfaceDepth, shadowDepth, ground;
 uniform mat3 lookup[PANEL_COUNT], camera;
 uniform ivec2 grid;
-uniform vec3 travel, eye, skyIrradiance[9], sun, directSunRadiance;
+uniform vec3 travel, eye, skyIrradiance[9];
 uniform mat4 nearShadowMatrix, localShadowMatrix;
 uniform ivec3 nearShadowTile, localShadowTile;
 uniform vec2 shadowTexelDepth, clipRange;
@@ -22,6 +22,7 @@ uniform float skyTexelDepth;
 const float kPi = 3.14159265359;
 #include "metalRoughBrdf.glsl"
 #include "sky_irradiance.glsl"
+#include "cloud_sun.glsl"
 
 float visibleFraction(ivec3 tile, vec3 uv, float bias, float softness) {
   vec2 px = vec2(tile.xy) + uv.xy * float(tile.z) - .5;
@@ -233,7 +234,7 @@ void main() {
   }
   float nl = dot(n, sun);
   float beam = mix(max(nl, 0.), max(-nl, 0.), surface.a);
-  vec3 direct = directSunRadiance * (visibility(eye + rel, nl, distantShell || pavement) * beam / kPi);
+  vec3 direct = transmittedSun(eye + rel) * (visibility(eye + rel, nl, distantShell || pavement) * beam / kPi);
   vec3 radiance = surface.rgb * surface.rgb * (sky + direct);
   float keep = captured.a * grain;
   if (pavement && nl > 0.) {

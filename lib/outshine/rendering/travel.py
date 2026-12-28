@@ -198,7 +198,9 @@ class Travel:
         self.bed = bed
         p["waterWaves"].write(world.water_waves.astype("f4"))
         for key in (
-            "sun", "directSunRadiance", "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
+            "sun", "directSunRadiance", "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
+            "cloudSunMapBounds", "cloudSunMapBands",
+            "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
             p[key].value = program[key].value
         self.shadow = shadow

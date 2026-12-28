@@ -72,12 +72,6 @@ uniform vec2 habitatCoverDetailFade;
 uniform bool hasHabitatRoughness;
 uniform vec4 understoryCoverTransform;
 uniform float eyeKm;
-uniform vec3 directSunRadiance;
-uniform sampler2D cloudSunMap;
-uniform float cloudSunMapScale;
-uniform vec2 cloudSunMapBounds[3];
-uniform int cloudSunMapBands;
-uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
 uniform vec4 snowSurface;
@@ -151,7 +145,7 @@ layout(location=1) out vec4 outgoing;
 layout(location=2) out vec3 bounceNormal;
 layout(location=3) out vec4 bounceAlbedo;
 uniform vec3 eye;
-uniform vec3 sun;
+#include "cloud_sun.glsl"
 uniform vec3 skySun;
 uniform float sunHalfAngleRad = kSunHalfAngleRad;
 uniform vec3 moonDirection;
@@ -972,22 +966,7 @@ void main(){
     environment = mix(front, back, diffuseTransmission);
     skyDiffuse = mix(skyDiffuse, back, diffuseTransmission);
   }
-  vec3 directSun = directSunRadiance;
-  if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
-    vec3 offset = point - cloudSunMapOrigin;
-    vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
-    vec3 transmission = texture(cloudSunMap, projected * cloudSunMapScale + .5).rgb;
-    for (int band=0; band<cloudSunMapBands; ++band) {
-      vec2 bounds = cloudSunMapBounds[band];
-      if (point.z >= bounds.y) continue;
-      if (cloudSunMapBands == 1 || point.z <= bounds.x)
-        directSun *= transmission[band];
-      else {
-        float remaining = (bounds.y - point.z) / (bounds.y - bounds.x);
-        directSun *= pow(max(1.e-30, transmission[band]), remaining);
-      }
-    }
-  }
+  vec3 directSun = transmittedSun(point);
   vec3 beam = directSun * (shadowMoon ? 1. : visibility * canopyLight.x) * (1. - swardShadow);
   vec3 solar = mix(reflected, transmitted, diffuseTransmission) * beam;
   vec3 diffuseExit = mix(b.diffuse * nl, transmitted, diffuseTransmission) * beam +

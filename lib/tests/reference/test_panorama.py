@@ -57,6 +57,35 @@ class PanoramaTest(unittest.TestCase):
         xy = (np.moveaxis(np.indices((height, width)), 0, -1)[:, :, ::-1] + .5) * 2 / size - 1
         return ctx, target, np.dstack((xy, np.ones((height, width))))
 
+    def test_newly_exposed_ground_crosses_a_cloud_shadow_in_world_space(self):
+        ctx, target, _ = self._station()
+        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
+        fragment = fragment.split("void main()")[0] + """
+void main() {
+  vec3 point = eye + vec3(gl_FragCoord.x - 1., 0., -2.);
+  colour = vec4(transmittedSun(point), 1.);
+}
+"""
+        program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+        self.addCleanup(program.release)
+        screen = ctx.vertex_array(program, [])
+        self.addCleanup(screen.release)
+        clouds = ctx.texture((2, 1), 1, np.array([.125, 1.], "f4"), dtype="f4")
+        self.addCleanup(clouds.release)
+        program["cloudSunMap"].value = 11
+        program["cloudSunMapScale"].value = .5
+        program["cloudSunMapOrigin"].value = (10., 8., 0.)
+        program["cloudSunMapBounds"].value = ((100., 250.), (0., 0.), (0., 0.))
+        program["cloudSunMapBands"].value = 1
+        program["directSunRadiance"].value = (4., 2., 1.)
+        program["sun"].value = (0., 0., 1.)
+        program["eye"].value = (10., 8., 2.)
+        target.use()
+        clouds.use(11)
+        screen.render(vertices=3)
+        pixels = target.read(viewport=(0, 0, 2, 1), components=3, dtype="f4")
+        np.testing.assert_allclose(np.frombuffer(pixels, "f4"), [.5, .25, .125, 4., 2., 1.], atol=1e-6)
+
     def test_trunk_edge_never_borrows_a_depth_between_bark_and_background(self):
         ctx, target, _ = self._station()
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
