@@ -36,7 +36,11 @@ from outshine.architecture.transport.junction_grade_constraints import (
     junction_grade_constraints,
 )
 from outshine.architecture.transport.passage_approaches import _layouts, _side_links
-from outshine.architecture.transport.passage_side_walks import _apron, side_return
+from outshine.architecture.transport.passage_side_walks import (
+    _apron,
+    side_opening,
+    side_return,
+)
 from outshine.architecture.transport.paved_walk_routes import (
     PavedWalkSurface,
     _continuous_panels,
@@ -86,7 +90,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     profile_grade,
     surface_index,
 )
-from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_grades import GRADE_LIMITS, SHOULDER_GRADE
 from outshine.architecture.transport.service_walks import (
     _blocked_reach,
     _direct_walk,
@@ -200,6 +204,32 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_skew_side_return_receives_a_level_edge_on_a_sloping_walk(self):
+        course = shapely.LineString([(-8, 8), (-8, 0), (8, 0)])
+        link = shapely.LineString([(0, 0), (0.4, -10)])
+        width = 1.8
+        area = course.buffer(width / 2, cap_style="flat", join_style="mitre")
+        xy = shapely.get_coordinates(shapely.box(-20, -20, 20, 20))[:-1]
+        ground = Mesh(np.c_[xy, 0.017 * xy[:, 0]], np.array([[0, 1, 2], [0, 2, 3]]))
+        walk = retained_bends.fit_retained_bend(
+            course,
+            area,
+            width,
+            course,
+            shapely.LineString(course.coords[1:]),
+            ground,
+            ground,
+            SHOULDER_GRADE,
+            full_width=True,
+            side_links=(link,),
+        )
+        self.assertIsNotNone(walk)
+        seam = side_opening(link, area, width)
+        self.assertGreater(seam.length, width)
+        profile = pavement_edge_profile(walk, surface_index(walk), seam)
+        self.assertGreater(len(profile.coords), 2)
+        np.testing.assert_allclose(np.asarray(profile.coords)[:, 2], 0, atol=1e-10)
+
     def test_skew_walk_join_retains_the_full_width_at_an_off_centre_split(self):
         profile = np.array([[0.8, -0.9, -0.02], [0.9, 0, 0], [1, 0.9, 0.025]])
         edge = np.array([[1.8, -0.9], [1.8, 0.9]])
@@ -1799,6 +1829,25 @@ class PavementAssemblyTest(unittest.TestCase):
             max_samples=550,
         )
         self.assertEqual(depth, 0.25)
+
+    def test_fixed_level_landing_can_drain_across_its_edge_to_a_lower_gate(self):
+        floor = Mesh(
+            [[0, 0, 0], [1, 0, 0.03], [1, 1, 0.03], [2, 0, 0.03], [2, 1, 0.01]],
+            [[0, 1, 2], [1, 3, 2], [3, 4, 2]],
+        )
+        fixed = np.array([True, True, True, True, False])
+        change = drain_walk(
+            floor,
+            np.zeros(5),
+            fixed,
+            [0],
+            eye(5, format="csc"),
+            np.full(5, 0.025),
+            0.03,
+            {},
+        )
+        np.testing.assert_array_equal(change[fixed], 0)
+        self.assertGreater(change[4], 0.02)
 
     def test_drain_walk_removes_a_sag_only_when_fixed_gates_allow_it(self):
         floor = Mesh(

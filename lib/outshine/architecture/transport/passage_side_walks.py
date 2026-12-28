@@ -96,8 +96,8 @@ def _join_apron(apron, pad, across):
     return Mesh(vertices, faces)
 
 
-def side_return(link, area, floor, width, pavement, reserved, surfaces):
-    """Consider wider pairs first. Leave the terminal building opening for joint design."""
+def side_opening(link, area, width):
+    """Find the full-width contact where a branch clears the main pavement."""
     start, end = np.asarray(link.coords)
     if link.length <= 3 * width or not area.covers(shapely.Point(start)):
         return None
@@ -111,9 +111,21 @@ def side_return(link, area, floor, width, pavement, reserved, surfaces):
             return None
         corners.append(hit.coords[0])
     seam = shapely.LineString(corners)
-    profile = pavement_edge_profile(floor, surface_index(floor), seam)
-    if profile is None or not area.boundary.buffer(CONTACT_TOLERANCE_M).covers(seam):
+    if area.boundary.buffer(CONTACT_TOLERANCE_M).covers(seam):
+        return seam
+
+
+def side_return(link, area, floor, width, pavement, reserved, surfaces):
+    """Consider wider pairs first. Leave the terminal building opening for joint design."""
+    seam = side_opening(link, area, width)
+    if seam is None:
         return None
+    profile = pavement_edge_profile(floor, surface_index(floor), seam)
+    if profile is None:
+        return None
+    start, end = np.asarray(link.coords)
+    along = (end - start) / link.length
+    across = along[::-1] * [-1, 1]
     z = WallGround.from_triangles(pavement.vertices[pavement.triangles]).heights(
         end[None]
     )[0]
@@ -151,7 +163,7 @@ def side_return(link, area, floor, width, pavement, reserved, surfaces):
                     blocked.query(extra, "intersects")
                 ):
                     continue
-                patch = shapely.Polygon([*corners, *edge[::-1]])
+                patch = shapely.Polygon([*seam.coords, *edge[::-1]])
                 footprint = plan.footprint.union(patch)
                 if footprint.geom_type != "Polygon":
                     continue
