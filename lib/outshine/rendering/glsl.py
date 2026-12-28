@@ -533,6 +533,7 @@ def atmosphere(
         prog["stage"].value = stage
         prog["extent"].value = size
         quad.render(vertices=3)
+        target.use()
         dest.release()
         tex.use(unit)
         return tex
@@ -574,6 +575,7 @@ def atmosphere(
         quad.render(vertices=3)
         moon_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
         cloud_moon = float(np.prod(moon_bands[:channels], dtype=float))
+        target.use()
         probe.release()
         sun_map_target = ctx.simple_framebuffer(
             (SUN_MAP_SIZE, SUN_MAP_SIZE), channels, dtype="f4"
@@ -592,7 +594,10 @@ def atmosphere(
         sun_map = np.frombuffer(
             sun_map_target.read(components=channels, dtype="f4"), dtype="f4"
         ).reshape((SUN_MAP_SIZE, SUN_MAP_SIZE) + (() if channels == 1 else (channels,)))
+        target.use()
         sun_map_target.release()
+    elif lighting_target is not None or airlight_target is not None:
+        target.use()
 
     def release():
         if shape_texture is not None:
@@ -634,6 +639,8 @@ def atmosphere(
 
 
 def export_sky(ctx, world, place, out):
+    # ModernGL restores the bound framebuffer after a read. It must still exist.
+    previous = ctx.fbo or ctx.detect_framebuffer(0)
     _, right, up = projection(world)
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
@@ -672,6 +679,7 @@ def export_sky(ctx, world, place, out):
         cloud_transmission=np.clip(1 - rgba[..., 3:], 0, 1) if world.clouds else None,
         airlight_radiance=airlight,
     )
+    previous.use()
     for resource in (veil, sky, target, airlight_target):
         resource.release()
     if lunar_sky is not None:
@@ -708,6 +716,7 @@ def sky_radiance_texture(ctx, radiance):
 
 
 def sky_specular_atlas(ctx, source):
+    previous = ctx.fbo or ctx.detect_framebuffer(0)
     layout = HERE / "EnvironmentSpecularValues.inc"
     values = dict(re.findall(r"ENV_INT\((\w+), (\d+)\)", layout.read_text()))
     span = int(values["kEnvironmentSide"]) + 2 * int(values["kEnvironmentBorder"])
@@ -728,6 +737,7 @@ def sky_specular_atlas(ctx, source):
         prog["integrateBrdf"].value = integrate_brdf
         prog["extent"].value = texture.size
         quad.render(vertices=3)
+        previous.use()
         target.release()
     for resource in (quad, prog):
         resource.release()
@@ -1874,12 +1884,19 @@ def _bind_detail_frame(prog, frame):
     prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
+    mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
+    prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
+    prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
+    prog["mineralWavePhase"].value = tuple(mineral_phase)
+    prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
 
 
 def _detail_fields(detail, base, rough, frame):
     values = {
         "detailTint": surface_detail_tint(detail, base) or (1, 1, 1),
         "detailVaried": detail in VARIED_DETAILS,
+        "detailRegionalVariation": regional_variation(detail),
+        "asphaltPolish": ASPHALT_POLISH if detail == "asphalt" else (0, 0),
         "waveMetres": tuple(WARP_METRES) if detail not in UNWARPED_DETAILS else (0, 0, 0),
     }
     if detail is not None:
@@ -1945,7 +1962,6 @@ def _surface_parameters(
     values.update(_detail_fields(detail, base, rough, frame))
     target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     overlay = SURFACE_DETAIL.get(target)
-    values["detailRegionalVariation"] = regional_variation(detail)
     values["overlayRegionalVariation"] = regional_variation(overlay)
     secondary = SECONDARY_GROUND_BLENDS.get(name)
     secondary_detail = None
@@ -1984,7 +2000,6 @@ def _surface_parameters(
     )
     values["hasShoreSubstrate"] = shore
     values["hasGroundBlend"] = target is not None
-    values["asphaltPolish"] = ASPHALT_POLISH if detail == "asphalt" else (0, 0)
     values["concreteJoint"] = WALK_JOINT if name == "sidewalk" else (0, 0, 0, 0)
     values["surfaceColonization"] = target in COLONIZATION_MATERIALS
     values["hasWallRunoff"] = runoff
@@ -2070,7 +2085,7 @@ class SurfaceMaterials:
         self.camera_depth = None
         self.depth_arrays = {}
 
-    def box_detail(self, base):
+    def travel_detail(self, base):
         """Reuse the direct material's texture and metric relief on exposed surfaces."""
         detail = SURFACE_DETAIL.get(base)
         if detail is None:
@@ -3623,11 +3638,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         np.remainder(world.detail_frame.origin[:2] / RUNOFF_WAVE_M, 2 * np.pi)
     )
     _bind_detail_frame(prog, frame)
-    mineral_waves, mineral_phase = regional_waves(frame, METRES_PER_DEGREE)
-    prog["mineralWaveEast"].value = tuple(mineral_waves[:, 0])
-    prog["mineralWaveNorth"].value = tuple(mineral_waves[:, 1])
-    prog["mineralWavePhase"].value = tuple(mineral_phase)
-    prog["mineralWaveWeights"].value = REGIONAL_WAVE_WEIGHTS
     prog["canopyWaveStretch"].value = CANOPY_WARP_STRETCH
     prog["canopyWavePhase"].value = tuple(frame.phase(CANOPY_WARP_STRETCH))
     prog["canopyLightOffset"].value = tuple(frame.offset(CANOPY_TILE_M))
@@ -4186,7 +4196,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         )
         travel = Travel(
             field, resources, world, travel_reach, local, view_parts, shader, variants=travel_variants,
-            box_detail=materials.box_detail,
+            travel_detail=materials.travel_detail,
         )
         _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size

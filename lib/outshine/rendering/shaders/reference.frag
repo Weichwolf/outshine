@@ -20,8 +20,6 @@ const int kWorldCanopy=2;
 uniform float lunarSkyScale;
 uniform sampler2D veil;
 uniform sampler2D detailMap;
-uniform vec3 mineralWaveEast, mineralWaveNorth, mineralWavePhase;
-uniform vec2 mineralWaveWeights;
 uniform float woodlandReliefSpan;
 uniform vec3 woodlandReliefOffset;
 uniform sampler2D woodlandReliefMap;
@@ -74,12 +72,6 @@ uniform vec2 habitatCoverDetailFade;
 uniform bool hasHabitatRoughness;
 uniform vec4 understoryCoverTransform;
 uniform float eyeKm;
-uniform vec3 directSunRadiance;
-uniform sampler2D cloudSunMap;
-uniform float cloudSunMapScale;
-uniform vec2 cloudSunMapBounds[3];
-uniform int cloudSunMapBands;
-uniform vec3 cloudSunMapOrigin;
 uniform vec3 visibilityLayers[3];
 uniform vec3 visibilityAirlight;
 uniform vec4 snowSurface;
@@ -153,7 +145,7 @@ layout(location=1) out vec4 outgoing;
 layout(location=2) out vec3 bounceNormal;
 layout(location=3) out vec4 bounceAlbedo;
 uniform vec3 eye;
-uniform vec3 sun;
+#include "cloud_sun.glsl"
 uniform vec3 skySun;
 uniform float sunHalfAngleRad = kSunHalfAngleRad;
 uniform vec3 moonDirection;
@@ -174,16 +166,7 @@ uniform int skylightStride = 1;
 #ifdef OUTSHINE_SPOTLIGHTS
 #include "spotlights.glsl"
 #endif
-vec2 detailCoordinates(vec3 normal, vec3 position) {
-  vec3 axis=abs(normal);
-  // Use Blender BOX axes and mirroring for the shared texture.
-  if (axis.z>=max(axis.x,axis.y))
-    return vec2(normal.z>0. ? -position.y : position.y,position.x);
-  if (axis.y>axis.x)
-    return vec2(normal.y>0. ? -position.x : position.x,position.z);
-  return vec2(normal.x<0. ? -position.y : position.y,position.z);
-}
-
+#include "mineral_finish.glsl"
 #include "box_detail.glsl"
 
 vec4 filterFineDetail(vec4 fine, float fadeStart) {
@@ -641,8 +624,7 @@ void main(){
   if (hasDetail || hasGroundBlend) {
     vec3 regionalField = vec3(0.);
     if (any(greaterThan(detailRegionalVariation + overlayRegionalVariation, vec3(0.)))) {
-      vec3 waves = sin(mineralWaveEast * point.x + mineralWaveNorth * point.y + mineralWavePhase);
-      regionalField = waves * mineralWaveWeights.x + waves.yzx * mineralWaveWeights.y;
+      regionalField = mineralVariation(point.xy);
     }
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
@@ -710,10 +692,7 @@ void main(){
     }
     if (hasWallRunoff)
       material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,surfaceDepositWeight));
-    if (asphaltPolish.x > 0.) {
-      material.rgb *= 1. - asphaltPolish.x * secondaryBlendWeight;
-      material.a = max(.05, material.a - asphaltPolish.y * secondaryBlendWeight);
-    }
+    polishAsphalt(material, secondaryBlendWeight);
     if (concreteJoint.x > 0.) {
       float gap = abs(fract(secondaryBlendWeight) - .5);
       float footprint = max(fwidth(secondaryBlendWeight), .00001);
@@ -987,22 +966,7 @@ void main(){
     environment = mix(front, back, diffuseTransmission);
     skyDiffuse = mix(skyDiffuse, back, diffuseTransmission);
   }
-  vec3 directSun = directSunRadiance;
-  if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
-    vec3 offset = point - cloudSunMapOrigin;
-    vec2 projected = offset.xy - offset.z * sun.xy / max(sun.z, .01);
-    vec3 transmission = texture(cloudSunMap, projected * cloudSunMapScale + .5).rgb;
-    for (int band=0; band<cloudSunMapBands; ++band) {
-      vec2 bounds = cloudSunMapBounds[band];
-      if (point.z >= bounds.y) continue;
-      if (cloudSunMapBands == 1 || point.z <= bounds.x)
-        directSun *= transmission[band];
-      else {
-        float remaining = (bounds.y - point.z) / (bounds.y - bounds.x);
-        directSun *= pow(max(1.e-30, transmission[band]), remaining);
-      }
-    }
-  }
+  vec3 directSun = transmittedSun(point);
   vec3 beam = directSun * (shadowMoon ? 1. : visibility * canopyLight.x) * (1. - swardShadow);
   vec3 solar = mix(reflected, transmitted, diffuseTransmission) * beam;
   vec3 diffuseExit = mix(b.diffuse * nl, transmitted, diffuseTransmission) * beam +

@@ -29,6 +29,7 @@ _PAVEMENT_RAIN = {
     "tram slab": (0.32, 0.42),
     "pavement paint": (0.22, 0.24),
 }
+PAVEMENT_MATERIALS = frozenset(_PAVEMENT_RAIN)
 _SHELTER_MATERIALS = frozenset({
     "road", "bridge deck", "bridge structural concrete", *ROOF_COVER,
 })
@@ -171,7 +172,7 @@ def rain_surfaces(surfaces, local, weather):
     wetness = -expm1(-rain / RAIN_SCALE_MM_H)
     shelter = None
     for draw in surfaces:
-        if not wetness or draw.material not in _PAVEMENT_RAIN or not len(draw.faces):
+        if not wetness or draw.material not in PAVEMENT_MATERIALS or not len(draw.faces):
             yield draw._replace(pavement=PAVEMENT_DRY)
             continue
         darkening, _ = _PAVEMENT_RAIN[draw.material]

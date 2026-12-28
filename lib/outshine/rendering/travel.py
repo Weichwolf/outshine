@@ -12,6 +12,11 @@ from outshine.materials.palette import (
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.pavement_rain import (
+    PAVEMENT_DRY,
+    PAVEMENT_MATERIALS,
+    wet_pavement_roughness,
+)
 from outshine.materials.roofs import ROOF_SURFACES
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
@@ -48,7 +53,7 @@ def is_ground(name):
     return name in GROUND or surface_properties(name)[0] in GROUND
 
 
-def _material(name, box_detail=None):
+def _material(name, travel_detail=None, pavement=PAVEMENT_DRY):
     base, rgb, _ = surface_properties(name)
     family = 1
     if name in WATER_MATERIALS:
@@ -62,8 +67,13 @@ def _material(name, box_detail=None):
     elif base in BUILDING_SHELL:
         family = 6
     colour = (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.))
-    if box_detail is not None and base.endswith(" bark") and (detail := box_detail(base)):
-        return NearMaterial(colour, 5, detail)
+    if travel_detail:
+        if base.endswith(" bark") and (detail := travel_detail(base)):
+            return NearMaterial(colour, 5, detail)
+        if family == 3 and base in PAVEMENT_MATERIALS and (detail := travel_detail(base)):
+            texture, values = detail
+            moisture = (*pavement, wet_pavement_roughness(base))
+            return NearMaterial(colour, 7, (texture, (*values, ("pavementMoisture", moisture))))
     return NearMaterial(colour, family)
 
 
@@ -75,7 +85,7 @@ class Travel:
         """Reserve room for fine ground pages inside the local light field."""
         return .5 * local_shadow_width - GROUND_DETAIL_RADIUS
 
-    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, box_detail=None):
+    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, travel_detail=None):
         self.ctx = ctx = station.ctx
         self.shader = shader
         self.station = station
@@ -108,8 +118,11 @@ class Travel:
         self.surface["detailMap"].value = 0
 
         @cache
-        def surface(name):
-            return _material(name, box_detail)
+        def resolve(name, pavement):
+            return _material(name, travel_detail, pavement)
+
+        def surface(batch):
+            return resolve(batch.name, batch.pavement_response)
 
         local, water, cover, shells = [], [], [], []
         layers = {0: water, 4: cover, 6: shells}
@@ -125,13 +138,13 @@ class Travel:
             impostors=impostors, focal=world.focal, window=window,
         )
         self.shells = NearGeometry(
-            ctx, resources, self.surface, shells, meshes, _material, self.origin, self.shell_reach, 0., window=window,
+            ctx, resources, self.surface, shells, meshes, surface, self.origin, self.shell_reach, 0., window=window,
         )
         self.water = NearGeometry(
-            ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0., window=window,
+            ctx, resources, self.surface, water, meshes, surface, self.origin, self.water_reach, 0., window=window,
         )
         self.cover = NearGeometry(
-            ctx, resources, self.surface, cover, meshes, _material, self.origin, reach, self.radius,
+            ctx, resources, self.surface, cover, meshes, surface, self.origin, reach, self.radius,
             variants=variants, magnification=BLADE_MAGNIFICATION, impostors=impostors, window=window,
         )
         station.target.use()
@@ -185,7 +198,9 @@ class Travel:
         self.bed = bed
         p["waterWaves"].write(world.water_waves.astype("f4"))
         for key in (
-            "sun", "directSunRadiance", "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
+            "sun", "directSunRadiance", "cloudSunMap", "cloudSunMapScale", "cloudSunMapOrigin",
+            "cloudSunMapBounds", "cloudSunMapBands",
+            "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
             p[key].value = program[key].value
         self.shadow = shadow
@@ -206,13 +221,13 @@ class Travel:
         """Track the atlas windows after a full geometry draw moves them."""
         p = self.program
         width, depth = program["localShadowSpan"].value
-        bias = []
+        texel_depth = []
         for name, extent in (("near", program["nearShadowWidth"].value), ("local", width)):
             tile, matrix = name + "ShadowTile", name + "ShadowMatrix"
             p[tile].value = program[tile].value
             p[matrix].write(program[matrix].read())
-            bias.append(.8 * extent / (program[tile].value[2] * depth))
-        p["shadowBias"].value = tuple(bias)
+            texel_depth.append(extent / (program[tile].value[2] * depth))
+        p["shadowTexelDepth"].value = tuple(texel_depth)
         if sky_maps is None:
             p["skyFade"].value = (-2., -1.)
         else:

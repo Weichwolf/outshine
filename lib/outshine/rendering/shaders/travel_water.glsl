@@ -37,7 +37,7 @@ vec3 waterLight(vec3 background, ivec2 pixel, vec3 rel, float distance, float oc
   vec3 up = vec3(0., 0., 1.);
   float unresolved, foam;
   vec3 n = waveNormal(point, up, view, 1. - bed.a, vec2(0.), unresolved, foam);
-  vec3 body = colour * (unoccludedDiffuseSky(up) + directSunRadiance * (max(dot(n, sun), 0.) / 3.141593));
+  vec3 body = colour * (unoccludedDiffuseSky(up) + transmittedSun(point) * (max(dot(n, sun), 0.) / 3.141593));
   // Approximate sub-pixel slopes by the straight reflection as the wave fades.
   vec3 ray = reflect(-view, normalize(mix(n, up, .3 + .7 * unresolved)));
   vec3 reflected = reflectedField(ray, travel + 2. * rel.z * up);
