@@ -329,8 +329,12 @@ Omit the offset to turn at the current position. Coverage, detail levels and
 weather stay anchored to the initial scene. This does not stream new terrain,
 check collisions or cross into a submerged view. Use `measure_turn --travel
 EAST NORTH` for an out-and-back displacement. Add `--rotate` for a simultaneous
-turn or `--geometry` for the direct control. Frame timings include GPU
-completion and exclude initialization and PNG readback.
+turn or `--geometry` for the direct control. For continuous movement,
+`draw.sequence(poses)` consumes (look, offset) pairs. Each of two slots
+owns its display colour and GPU queries. Read the older display before
+advancing, then reuse its slot. The last frame drains outstanding work.
+Frame timings include GPU completion and exclude initialization and PNG
+readback.
 
 For turns in a static scene, `StationPanorama` captures the primary HDR
 radiance and reciprocal depth of overlapping perspective views through the

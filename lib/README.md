@@ -104,9 +104,12 @@ PYTHONPATH=lib nice -n 10 python -m experiments.render.measure_turn "$REFERENCE"
 ```
 
 The benchmark fits one world, initializes GPU resources and times the first
-frame separately. Each step updates the view and waits for the 720p display
-pass to finish. The reported offscreen FPS excludes presentation, image
-capture and PNG encoding. Submission includes internal synchronization.
+frame separately. It queues at most two poses and reads the GPU timers for
+each completed display in order. The last frame drains the queue. Use
+`--serial` to wait before each new submission. `elapsed_ms` is the interval
+between observed completions. `latency_ms` spans submission start through
+observation and includes time preparing the next pose. Offscreen FPS
+excludes presentation, readback and PNG encoding.
 At the initial eye the default path samples a resident HDR panorama of the
 static scene. Its capture time is part of initialization. Use `--geometry`
 to shade every view from the meshes, or `--travel EAST NORTH` in metres

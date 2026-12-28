@@ -141,6 +141,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.render_metadata import record_render, render_parameters
+from outshine.rendering.resident_frames import ResidentFrames
 from outshine.rendering.screen import SCREEN, display_size
 from outshine.rendering.shadow_instances import ShadowInstances
 from outshine.rendering.shoot_impostors import ShootLevels
@@ -2985,34 +2986,35 @@ def save_display(display, path):
 @contextmanager
 def display_pass(ctx, target, exposure_ev, daylight, *, resident=False):
     size = display_size(target.size, resident=resident)
-    display = ctx.simple_framebuffer(size, components=4)
-    lut = ctx.texture(
-        (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
-    )
-    program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "display.frag"))
-    quad = ctx.vertex_array(program, [])
-    program["sceneColour"].value = 0
-    program["resident"].value = resident
-    program["displayLut"].value = 1
-    program["exposure"].value = 2.0**exposure_ev
-    program["luma"].value = tuple(V_LUMA)
-    program["daylightBands"].value = tuple(
-        value for gain, knee in DAYLIGHT_BANDS for value in (daylight * gain, knee)
-    )
+    with FrameBuffers(ctx) as buffers:
+        # The full-screen resolve needs no depth. Keep only a colour target per slot.
+        displays = []
+        for _ in range(ResidentFrames.SLOTS if resident else 1):
+            colour = buffers.own(ctx.renderbuffer(size, components=4))
+            displays.append(buffers.own(ctx.framebuffer([colour])))
+        lut = buffers.own(ctx.texture(
+            (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
+        ))
+        program, quad = buffers.screen("display.frag")
+        program["sceneColour"].value = 0
+        program["resident"].value = resident
+        program["displayLut"].value = 1
+        program["exposure"].value = 2.0**exposure_ev
+        program["luma"].value = tuple(V_LUMA)
+        program["daylightBands"].value = tuple(
+            value for gain, knee in DAYLIGHT_BANDS for value in (daylight * gain, knee)
+        )
 
-    def resolve():
-        display.use()
-        ctx.disable(moderngl.DEPTH_TEST)
-        target.color_attachments[0].use(0)
-        lut.use(1)
-        quad.render(moderngl.TRIANGLES, vertices=3)
-        return display
+        def resolve(index=0):
+            display = displays[index]
+            display.use()
+            ctx.disable(moderngl.DEPTH_TEST)
+            target.color_attachments[0].use(0)
+            lut.use(1)
+            quad.render(moderngl.TRIANGLES, vertices=3)
+            return display
 
-    try:
         yield resolve
-    finally:
-        for resource in (quad, program, lut, display):
-            resource.release()
 
 
 BOUNCE_STEPS_UNIT = 28
@@ -3370,48 +3372,11 @@ def draw_snow(ctx, world, matrix, radiance, seed):
     return len(faces)
 
 
-class _FrameTimers:
-    """Reuse elapsed queries after the frame drains, reporting only active passes."""
-
-    def __init__(self, ctx):
-        self.ctx = ctx
-        self.queries = {}
-        self.active = {}
-
-    def begin(self):
-        self.active.clear()
-        return self.measure
-
-    def measure(self, name):
-        if name not in self.queries:
-            self.queries[name] = self.ctx.query(time=True)
-        self.active[name] = self.queries[name]
-        return self.queries[name]
-
-    def results(self):
-        gpu_ms = {f"{name}_gpu_ms": query.elapsed * 1e-6 for name, query in self.active.items()}
-        # GL elapsed queries cannot nest. Keep the aggregate for existing benchmarks.
-        for prefix, name in (("probe_", "probes"), ("diffuse_", "diffuse")):
-            passes = [value for key, value in gpu_ms.items() if key.startswith(prefix)]
-            if passes:
-                gpu_ms[f"{name}_gpu_ms"] = sum(passes)
-        gpu_ms["opaque_gpu_ms"] = sum(
-            gpu_ms.get(key, 0.) for key in ("probes_gpu_ms", "camera_depth_gpu_ms", "camera_colour_gpu_ms")
-        )
-        return gpu_ms
-
-
-def _frame_times(ctx, timers, start, cpu_start):
-    cpu_ms = (cpu_time() - cpu_start) * 1000
-    submitted = perf_counter()
-    if timers is not None:
-        ctx.finish()
-    finished = perf_counter()
+def _submission_times(start, cpu_start):
     return {
-        f"{CPU_SCOPE}_cpu_ms": cpu_ms,
-        "submit_ms": (submitted - start) * 1000,
-        "drain_ms": (finished - submitted) * 1000,
-        **(timers.results() if timers is not None else {}),
+        f"{CPU_SCOPE}_cpu_ms": (cpu_time() - cpu_start) * 1000,
+        "submit_ms": (perf_counter() - start) * 1000,
+        "drain_ms": 0.,
     }
 
 
@@ -4182,7 +4147,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         light_draws = _SceneBatches(light_meshes.get(id(batch), batch) for batch in colour_draws)
 
     fixed_lights = resident_spotlights(ctx, prog, draws, world, resources) if rotating else ()
-    timers = _FrameTimers(ctx)
     prepare_turn = rotating
     rear_probe = None
     station = None
@@ -4216,7 +4180,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
         layout.bind_to_uniform_block(1)
 
-    def draw_frame(look, *, offset_east_north_m=None):
+    def draw_frame(look, *, offset_east_north_m=None, frame=None):
         nonlocal sky_maps, prepare_turn, rear_probe
         # A skipped or ineligible rear pass invalidates the capture.
         previous_rear, rear_probe = rear_probe, None
@@ -4225,7 +4189,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         before = len(textures)
         materials.writes = 0
         materials.binds = 0
-        measure = timers.begin() if rotating and not capturing else nullcontext
+        measure = frame.begin() if frame is not None else nullcontext
 
         if offset_east_north_m is not None:
             if not rotating:
@@ -4252,9 +4216,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                 representation = "travel"
                 samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
             with measure("display"):
-                display = resolve()
+                display = resolve(frame.index)
             return display, {
-                **_frame_times(ctx, timers, start, cpu_start),
+                **_submission_times(start, cpu_start),
                 "eye_m": world.eye.tolist(),
                 "support": world.support,
                 "place": place["id"],
@@ -4474,7 +4438,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for batch in light_meshes.values():
                 batch.release_views()
         with measure("display"):
-            display = resolve() if rotating and not capturing else target
+            display = resolve(frame.index) if frame is not None else target
         # Use the first display pass's outstanding GPU time for material
         # variants outside the opening view. Single PNGs stay demand driven.
         if prepare_turn:
@@ -4486,7 +4450,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         metrics = {
             "eye_m": world.eye.tolist(),
             "support": world.support,
-            **_frame_times(ctx, timers if rotating else None, start, cpu_start),
+            **_submission_times(start, cpu_start),
             "representation": "geometry",
             "surface_uniform_writes": materials.writes,
             "surface_block_binds": materials.binds,
@@ -4556,7 +4520,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         station = field
         capturing = False
         rear_probe = None
-    return draw_frame
+    return ResidentFrames(ctx, draw_frame) if rotating else draw_frame
 
 
 def render(

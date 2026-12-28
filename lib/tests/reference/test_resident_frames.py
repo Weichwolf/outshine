@@ -5,15 +5,14 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from outshine.rendering.image import gl_context, resident_scene
+from outshine.rendering.resident_frames import FrameSlot, ResidentFrames
 
 
 class ResidentFramesTest(unittest.TestCase):
     def test_frame_timers_reuse_queries_but_exclude_skipped_passes(self):
-        from outshine.rendering.glsl import _FrameTimers
-
         ctx = Mock()
         ctx.query.side_effect = lambda **kwargs: SimpleNamespace(elapsed=0)
-        timers = _FrameTimers(ctx)
+        timers = FrameSlot(ctx, 0)
         measure = timers.begin()
         wide = measure("probe_wide")
         wide.elapsed = 4_000_000
@@ -35,6 +34,59 @@ class ResidentFramesTest(unittest.TestCase):
         self.assertNotIn("probe_rear_gpu_ms", second)
         self.assertNotIn("diffuse_gpu_ms", second)
         self.assertEqual(ctx.query.call_count, 6)
+
+    def test_completion_keeps_the_display_and_timings_of_the_older_pose(self):
+        from outshine.rendering.glsl import FrameBuffers, display_pass
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx, FrameBuffers(ctx) as buffers:
+            target = buffers.bounce("scene", (9, 6))
+            resolve = buffers.enter_context(display_pass(ctx, target, 0, 1, resident=True))
+
+            def paint(look, *, frame, offset_east_north_m):
+                measure = frame.begin()
+                target.use()
+                with measure("turn" if look == 0 else "step"):
+                    target.clear(red=look, blue=1 - look)
+                with measure("display"):
+                    display = resolve(frame.index)
+                return display, {"offset": offset_east_north_m}
+
+            draw = ResidentFrames(ctx, paint)
+            expected = {look: draw(look)[0].read() for look in (0, 1)}
+            self.assertNotEqual(expected[0], expected[1])
+            poses = [(0, None), (1, (1., 0.)), (1, (2., 0.)), (0, (0., 0.))]
+            actual = []
+            for display, metrics in draw.sequence(poses):
+                look, offset = poses[len(actual)]
+                self.assertEqual(display.read(), expected[look])
+                self.assertEqual(metrics["offset"], offset)
+                self.assertIn("display_gpu_ms", metrics)
+                self.assertEqual("step_gpu_ms" in metrics, look == 1)
+                self.assertEqual("turn_gpu_ms" in metrics, look == 0)
+                self.assertGreaterEqual(metrics["latency_ms"], metrics["drain_ms"])
+                actual.append(display)
+            self.assertEqual(len(actual), len(poses))
+            self.assertIsNot(actual[0], actual[1])
+            self.assertIs(actual[0], actual[2])
+            self.assertIs(actual[1], actual[3])
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
+    def test_abandoning_a_walk_drains_its_last_pose_before_reuse(self):
+        ctx = Mock()
+        draw = ResidentFrames(ctx, Mock(side_effect=lambda *args, **kwargs: (None, {})))
+        walk = draw.sequence([(0, None), (1, None), (2, None)])
+        next(walk)
+        ctx.finish.assert_not_called()
+        with self.assertRaises(RuntimeError):
+            draw(0)
+        walk.close()
+        ctx.finish.assert_called_once_with()
+        draw(0)
+        self.assertEqual(ctx.finish.call_count, 2)
 
     def test_diffuse_probes_keep_camera_emission_normal_and_wide_albedo(self):
         from outshine.rendering import glsl
@@ -246,19 +298,23 @@ class ResidentFramesTest(unittest.TestCase):
             "place": {"offset_east_north_m": [1., 2.], "heading_deg": 42., "pitch_deg": -3.},
             "config": {}, "renderer": {},
         }
-        draw = Mock(return_value=(None, {}))
+        draw = Mock(side_effect=lambda *args, **kwargs: (None, {}))
+        scene = ResidentFrames(Mock(), draw)
         with (
             patch.object(measure_turn.Image, "open"),
             patch.object(measure_turn, "metadata", return_value=record),
-            patch.object(measure_turn, "resident_scene", return_value=nullcontext(draw)) as prepare,
+            patch.object(measure_turn, "resident_scene", return_value=nullcontext(scene)) as prepare,
         ):
-            result = measure_turn.measure(None, None, 4, travel=(-1., 2.))
+            result = measure_turn.measure(None, None, 4, travel=(-1., 2.), serial=True)
             rotated = measure_turn.measure(None, None, 4, travel=(-1., 2.), rotate=True, laps=3)
             with self.assertRaises(ValueError):
                 measure_turn.measure(None, None, 3, travel=(-1., 2.))
             with self.assertRaises(ValueError):
                 measure_turn.measure(None, None, 4, laps=0)
         self.assertEqual([frame["heading_deg"] for frame in result["frames"]], [42.] * 4)
+        self.assertEqual(result["frames_in_flight"], 1)
+        self.assertEqual(rotated["frames_in_flight"], 2)
+        self.assertEqual(len(rotated["latency_median_p95_p99_ms"]), 3)
         self.assertEqual([frame["heading_deg"] for frame in rotated["frames"]], [132., 222., 312., 42.] * 3)
         self.assertEqual(prepare.call_count, 2)
         self.assertEqual(draw.call_count, 18)
