@@ -14,7 +14,7 @@ uniform bool shadowMoon;
 uniform vec2 clipRange;
 uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
-uniform vec3 groundClip, pageGrid;
+uniform vec4 groundClip, pageGrid;
 uniform mat4 skyFrame[SKY_SAMPLES];
 uniform ivec3 skyTile[SKY_SAMPLES];
 uniform vec3 skyCentre;
@@ -155,8 +155,8 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
   vec2 dy = (camera[1] - ray * dot(camera[1], plane)).xy * span.y;
   vec4 light = textureGrad(ground, uv, dx, dy);
   vec2 page = point.xy / pageGrid.x;
-  vec2 inside = abs(page - groundClip.xy);
-  float inset = groundClip.z - max(inside.x, inside.y);
+  vec2 border = min(page - groundClip.xy, groundClip.zw - page);
+  float inset = min(border.x, border.y);
   if (inset > 0.) {
     // Match the footprint on sloped receivers. The fine pages have only
     // level zero. Hand grazing views back to the filtered outer chart.
@@ -164,7 +164,7 @@ vec4 groundLight(vec3 point, vec3 ray, float range, vec3 n) {
     float gradient = sqrt(max(dot(dx, dx), dot(dy, dy))) * groundSpan * inner / pageGrid.x;
     vec2 offset = abs(page - travel.xy / pageGrid.x);
     float detail = smoothstep(0., .5, inset) * (1. - smoothstep(.9, 2.3, gradient));
-    detail *= 1. - smoothstep(groundClip.z - 1.5, groundClip.z - .5, max(offset.x, offset.y));
+    detail *= 1. - smoothstep(pageGrid.w - 1.5, pageGrid.w - .5, max(offset.x, offset.y));
     if (detail > 0.) {
       vec2 local = (fract(page) * inner + 1.) / pageGrid.z;
       vec2 fineUV = (mod(floor(page), pageGrid.y) + local) / pageGrid.y;

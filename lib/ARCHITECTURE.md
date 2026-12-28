@@ -385,8 +385,9 @@ A filtered plan view covers the foreground. `GroundPages` moves a finer
 window with the eye. A worker selects triangles for missing pages while
 the render thread shades one dirty rectangle at a time. It binds only the
 local footprint of each world map, preserving its source coordinates and
-mip scale. Retain the previous window until the new strip is complete.
-Use the filtered view for grazing rays and jumps beyond the overlap.
+mip scale. Fill the centre first. Clip the fine window at missing edges
+so an unfinished strip cannot hide the entire foreground. Use the
+filtered view for grazing rays and areas still waiting for detail.
 
 A second capture sees past the foreground. `DepthTiles` reads one reciprocal
 depth bound per tile at capture. Cull overlapping panels and offscreen ray

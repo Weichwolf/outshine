@@ -181,7 +181,7 @@ class Travel:
         side = size[0]
         self.pages = None
         self.page_writes = self.page_bytes = 0
-        p["pageGrid"].value = 1., 1., 3.
+        p["pageGrid"].value = 1., 1., 3., 0.
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
         self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes + self.shells.bytes
         if self.panes:
