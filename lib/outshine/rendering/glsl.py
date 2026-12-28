@@ -302,8 +302,6 @@ NEAR_SHADOW_OFFSET = NEAR_SHADOW_WIDTH * 0.375
 REGIONAL_SHADOW_OFFSET = 1000.
 MID_SHADOW_OFFSET = 48.
 LOCAL_SHADOW_OFFSET = 12.
-# The stationary light field spans the forward offsets of all panels.
-TRAVEL_SHADOW_WIDTH = LOCAL_SHADOW_SPAN[0] + 2 * LOCAL_SHADOW_OFFSET
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
 SKYLIGHT_ATLAS_TILES = (8, 4)
@@ -1223,6 +1221,12 @@ def draw_shadow_depth(ctx, prog, casters, projection, tile):
     prog["viewProjection"].write(projection.T.astype("f4").tobytes())
     for count, vao in casters:
         vao.render(instances=count)
+
+
+def travel_light_width(padded):
+    """Use the union of centred panels or the common area of moving windows."""
+    offset = LOCAL_SHADOW_OFFSET if padded else -LOCAL_SHADOW_OFFSET
+    return LOCAL_SHADOW_SPAN[0] + 2 * offset
 
 
 def shadow_atlas_layout(*, resident=False):
@@ -3947,7 +3951,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    travel_reach = Travel.reach_for(TRAVEL_SHADOW_WIDTH)
+    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
+    padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
+    if rotating and not padded_sky:
+        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
+    light_width = travel_light_width(padded_sky)
+    travel_reach = Travel.reach_for(light_width)
     if capturing:
         transforms = {ATLAS_COVER_MAPS[k]: row[1] for k, row in terrain_maps.items() if len(row) > 1}
         if envelope is not None:
@@ -4017,10 +4026,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
-    padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
-    if rotating and not padded_sky:
-        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
     shadow_atlas = ctx.depth_texture(shadow_size)
     shadow_atlas.compare_func = ""
     shadow_atlas.repeat_x = shadow_atlas.repeat_y = False
@@ -4175,7 +4180,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     if rotating:
         # Keep the inner cascade at twice the linear density of a single
         # full-width capture. The outer cascade covers the rest of the walk.
-        width = .5 * TRAVEL_SHADOW_WIDTH if travel is not None and padded_sky else None
+        width = .5 * light_width if travel is not None and padded_sky else None
         direct_tiles = ShadowTiles(world, shadow_direction, shadow_target, station_width=width)
 
     def bind_surfaces(shadow, surfaces=surface_atlas, layout=atlas_layout):

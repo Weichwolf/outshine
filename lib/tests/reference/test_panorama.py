@@ -199,18 +199,21 @@ void main() {
     def test_half_block_walk_keeps_the_last_verge_in_light_and_bounds_parallax(self):
         ctx, target, _ = self._station()
         world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700.)
-        width = glsl.TRAVEL_SHADOW_WIDTH
-        with ExitStack() as resources:
-            station = StationPanorama(ctx, target, resources)
-            trip = Travel(station, resources, world, Travel.reach_for(width), [], {}, shader)
-            self.assertGreaterEqual(trip.radius, 46.)
-            self.assertLessEqual(trip.aperture / (trip.aperture - trip.radius), 3. + 1.e-6)
-            for sign in (-1, 1):
-                window = GroundWindow()
-                window.request((sign * trip.radius, 0.))
-                for x, _ in window.missing:
-                    edge = abs((x + .5) * PAGE_M) + .5 * PAGE_SPAN
-                    self.assertLessEqual(edge, .5 * min(width, trip.span))
+        local_side = glsl.shadow_atlas_layout(resident=True)[2]["localShadowTile"][2]
+        outer = glsl.LOCAL_SHADOW_SPAN[0] * local_side / glsl.LOCAL_SHADOW_RESOLUTION
+        shared = glsl.LOCAL_SHADOW_SPAN[0] - 2 * glsl.LOCAL_SHADOW_OFFSET
+        for padded, walk, available in ((True, 46., outer), (False, 24., shared)):
+            with self.subTest(padded=padded), ExitStack() as resources:
+                station = StationPanorama(ctx, target, resources)
+                reach = Travel.reach_for(glsl.travel_light_width(padded))
+                trip = Travel(station, resources, world, reach, [], {}, shader)
+                self.assertGreaterEqual(trip.radius, walk)
+                self.assertLessEqual(trip.aperture / (trip.aperture - trip.radius), 3. + 1.e-6)
+                for sign in (-1, 1):
+                    window = GroundWindow()
+                    window.request((sign * trip.radius, 0.))
+                    edge = max(abs((x + .5) * PAGE_M) for x, _ in window.missing) + .5 * PAGE_SPAN
+                    self.assertLessEqual(edge, .5 * min(available, trip.span))
 
     def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
         ctx, target, _ = self._station()
