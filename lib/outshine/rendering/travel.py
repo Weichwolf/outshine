@@ -6,11 +6,13 @@ from time import perf_counter
 import moderngl as gl
 import numpy as np
 
+from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     WATER_MATERIALS,
     surface_properties,
 )
+from outshine.materials.roofs import ROOF_SURFACES
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
     OCHRE_PAVEMENT_MARGIN,
@@ -34,6 +36,10 @@ ROUTES = frozenset((
     *ROUTE_MATERIALS, *NATIVE_SOIL_ROADS, OPEN_SOIL_FOOTPATH, "bridge deck", PAVEMENT_MARGIN, OCHRE_PAVEMENT_MARGIN,
 ))
 GROUND = ROUTES.union(SOIL_MATERIALS, (MOSS_MAT, BANK_MOSS, FOREST_ROADSIDE, OCHRE_ROADSIDE))
+BUILDING_SHELL = frozenset((
+    *ROOF_SURFACES, "wall", "glass", WINDOW_GLAZING, "frame", "foundation", "street base", "street trim",
+    "entrance door", "window sill",
+))
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
 
@@ -53,6 +59,8 @@ def _material(name, box_detail=None):
         family = 2
     elif name.endswith((" blades", " straw")):
         family = 4
+    elif base in BUILDING_SHELL:
+        family = 6
     colour = (*rgb, DIFFUSE_TRANSMISSION.get(name, 0.))
     if box_detail is not None and base.endswith(" bark") and (detail := box_detail(base)):
         return NearMaterial(colour, 5, detail)
@@ -79,6 +87,9 @@ class Travel:
         self.radius = 2 * self.aperture / 3
         self.shadow_width = 2 * (self.radius + GROUND_DETAIL_RADIUS)
         self.span = 2 * reach
+        # A corner can hide a second facade entirely in the original view.
+        # Keep the outer shell for gaps through twice the foreground radius.
+        self.shell_reach = 2 * reach
         # Flat water can expose a whole strip behind a bank. Keep the
         # receivers through the local lighting region, without their plants.
         self.water_reach = 4 * reach
@@ -100,8 +111,8 @@ class Travel:
         def surface(name):
             return _material(name, box_detail)
 
-        local, water, cover = [], [], []
-        layers = {0: water, 4: cover}
+        local, water, cover, shells = [], [], [], []
+        layers = {0: water, 4: cover, 6: shells}
         for batch in batches:
             layers.get(_material(batch.name).family, local).append(batch)
         self.ground_index = GroundIndex((b for b in local if is_ground(b.name)), meshes, self.origin, self.span)
@@ -112,6 +123,9 @@ class Travel:
         self.geometry = NearGeometry(
             ctx, resources, self.surface, local, meshes, surface, self.origin, reach, 0., variants=variants,
             impostors=impostors, focal=world.focal, window=window,
+        )
+        self.shells = NearGeometry(
+            ctx, resources, self.surface, shells, meshes, _material, self.origin, self.shell_reach, 0., window=window,
         )
         self.water = NearGeometry(
             ctx, resources, self.surface, water, meshes, _material, self.origin, self.water_reach, 0., window=window,
@@ -138,6 +152,7 @@ class Travel:
         p["grid"].value = station.grid
         p["lookup"].write(np.linalg.inv(station.bases).astype("f4"))
         p["reach"].value = reach
+        p["shellReach"].value = self.shell_reach
         p["bladeMagnification"].value = BLADE_MAGNIFICATION
         p["waterReach"].value = self.water_reach
         p["waterBed"].value = 7
@@ -151,7 +166,7 @@ class Travel:
         self.page_writes = self.page_bytes = 0
         p["pageGrid"].value = 1., 1., 3.
         self.ground = own(ctx.texture((side, side), 4, dtype="f2"))
-        self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes
+        self.bytes = self.geometry.bytes + self.cover.bytes + self.water.bytes + self.shells.bytes
         if impostors:
             self.bytes += impostors.bytes
         self.bytes += self.distant.bytes + size[0] * size[1] * 12 + output[0] * output[1] * 8
@@ -219,6 +234,7 @@ class Travel:
             self.surface["eye"].value = tuple(world.eye)
             self.ground.use(0)
             water_calls, water_triangles = self.water.submit(clip, self.origin)
+            shell_calls, shell_triangles = self.shells.submit(clip, self.origin)
             calls, triangles = self.geometry.submit(clip, world.eye)
             cover_calls, cover_triangles = self.cover.submit(clip, world.eye)
         with measure("near_lighting"):
@@ -233,4 +249,7 @@ class Travel:
             self.program["travel"].value = tuple(delta)
             self.program["camera"].write(ray_basis(world.look, world.focal).astype("f4"))
             self.quad.render(vertices=3)
-        return samples, upload, calls + water_calls + cover_calls, triangles + water_triangles + cover_triangles
+        return (
+            samples, upload, calls + water_calls + shell_calls + cover_calls,
+            triangles + water_triangles + shell_triangles + cover_triangles,
+        )

@@ -344,7 +344,10 @@ geometry. [Image-based rendering](../doc/references/geometry/image-based-distanc
 
 For any translation, `Travel` draws nearby surfaces with live depth and
 normals. `NearGeometry` selects resident index and placement ranges by
-frustum and distance. Intact blades in dense crowns share spatially ordered
+frustum and distance. Ground instances follow a Hilbert curve so neighbouring
+cells can share a draw. Test the original faces of large fixed blocks before
+admitting terrain rings whose bounds surround the whole capture.
+Intact blades in dense crowns share spatially ordered
 vertex buffers. Projected blade length selects folds or a second index
 stream along each outline. Repeated shoots share fitted placements across
 detailed meshes, reduced templates and directional impostors. Fern strips
@@ -358,6 +361,9 @@ Surfaces reuse radiance only from texels whose depth agrees with the
 receiver. Ground detail fades into a height-checked plan view as the
 baseline grows relative to the viewing distance. Newly exposed points
 sample direct shadows, sky visibility and diffuse ground return.
+The padded contact shadow tile covers the walking area and its fine ground
+window in every direction. Trunks retain the same texture coordinates and
+relief as the full scene.
 
 `GroundIndex` retains the fitted triangle indices and their material order.
 A filtered plan view covers the foreground. `GroundPages` moves a finer
@@ -376,6 +382,8 @@ Clear sky is sampled by direction. Newly exposed sky uses the scene's
 sky radiance above the horizon and local silhouette coverage at edges.
 The foreground samples the result on its finer grid. The distant depth
 controls where the live shoreline, water and routes meet the background.
+Use outer walls, glazing and roofs to fill facades exposed around corners.
+Retire ground with its lit overlap to keep unshaded soil out of distant gaps.
 Water uses the same wave and Fresnel functions as the full geometry pass.
 Beyond the overlap, the geometry renderer takes over. Physical ground and
 route queries always use the fitted surfaces.
