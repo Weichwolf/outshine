@@ -533,6 +533,7 @@ def atmosphere(
         prog["stage"].value = stage
         prog["extent"].value = size
         quad.render(vertices=3)
+        target.use()
         dest.release()
         tex.use(unit)
         return tex
@@ -574,6 +575,7 @@ def atmosphere(
         quad.render(vertices=3)
         moon_bands = np.frombuffer(probe.read(components=3, dtype="f4"), dtype="f4")
         cloud_moon = float(np.prod(moon_bands[:channels], dtype=float))
+        target.use()
         probe.release()
         sun_map_target = ctx.simple_framebuffer(
             (SUN_MAP_SIZE, SUN_MAP_SIZE), channels, dtype="f4"
@@ -592,7 +594,10 @@ def atmosphere(
         sun_map = np.frombuffer(
             sun_map_target.read(components=channels, dtype="f4"), dtype="f4"
         ).reshape((SUN_MAP_SIZE, SUN_MAP_SIZE) + (() if channels == 1 else (channels,)))
+        target.use()
         sun_map_target.release()
+    elif lighting_target is not None or airlight_target is not None:
+        target.use()
 
     def release():
         if shape_texture is not None:
@@ -634,6 +639,8 @@ def atmosphere(
 
 
 def export_sky(ctx, world, place, out):
+    # ModernGL restores the bound framebuffer after a read. It must still exist.
+    previous = ctx.fbo or ctx.detect_framebuffer(0)
     _, right, up = projection(world)
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
@@ -672,6 +679,7 @@ def export_sky(ctx, world, place, out):
         cloud_transmission=np.clip(1 - rgba[..., 3:], 0, 1) if world.clouds else None,
         airlight_radiance=airlight,
     )
+    previous.use()
     for resource in (veil, sky, target, airlight_target):
         resource.release()
     if lunar_sky is not None:
@@ -708,6 +716,7 @@ def sky_radiance_texture(ctx, radiance):
 
 
 def sky_specular_atlas(ctx, source):
+    previous = ctx.fbo or ctx.detect_framebuffer(0)
     layout = HERE / "EnvironmentSpecularValues.inc"
     values = dict(re.findall(r"ENV_INT\((\w+), (\d+)\)", layout.read_text()))
     span = int(values["kEnvironmentSide"]) + 2 * int(values["kEnvironmentBorder"])
@@ -728,6 +737,7 @@ def sky_specular_atlas(ctx, source):
         prog["integrateBrdf"].value = integrate_brdf
         prog["extent"].value = texture.size
         quad.render(vertices=3)
+        previous.use()
         target.release()
     for resource in (quad, prog):
         resource.release()

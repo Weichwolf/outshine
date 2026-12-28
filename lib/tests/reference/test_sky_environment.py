@@ -791,6 +791,46 @@ void main() {
             with self.assertRaisesRegex(ValueError, "solar transmission map"):
                 load_environment(path, sun, eye, clouds=clouds)
 
+    def test_cloud_export_leaves_the_resident_context_ready_to_draw(self):
+        from outshine.rendering import glsl
+        from outshine.rendering.image import gl_context
+
+        try:
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+        world = SimpleNamespace(
+            submerged=None, aerosol_extinction=0., frame=SimpleNamespace(datum=0.),
+            eye=(0., 0., 170.), look=np.array([0., 1., 0.]), focal=600., sun=(0., .6, .8),
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=.00465), solar_irradiance_scale=1.,
+                moon=SimpleNamespace(direction=(0., -.6, -.8), distance_au=.00257),
+                lunar_illuminated_fraction=0.,
+            ),
+            weather="broken-cloud", clouds=cloud_profile("broken-cloud", 0, 0, (0, 0), 0, 2083),
+        )
+        with (
+            context as ctx, tempfile.TemporaryDirectory() as directory,
+            patch.object(glsl, "CLOUD_ENVIRONMENT_SIZE", (32, 16)),
+            patch.object(glsl, "SKY_ENVIRONMENT_SIZE", (32, 16)),
+            patch.object(glsl, "SUN_MAP_SIZE", 16),
+            patch.object(glsl, "cloud_noise", return_value=np.full((8, 8, 8, 3), .2, "f4")),
+            patch("builtins.print"),
+        ):
+            scene = ctx.simple_framebuffer((2, 2))
+            scene.use()
+            glsl.export_sky(ctx, world, {"id": "cloud"}, Path(directory))
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+            self.assertIs(ctx.fbo, scene)
+            source = glsl.sky_radiance_texture(ctx, np.full((2, 4, 3), .5, "f4"))
+            atlas, brdf = glsl.sky_specular_atlas(ctx, source)
+            self.assertIs(ctx.fbo, scene)
+            scene.clear(red=1.)
+            self.assertEqual(scene.read(components=3), bytes([255, 0, 0]) * 4)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+            for obj in (atlas, brdf, source, scene):
+                obj.release()
+
     def test_direct_cloud_probe_keeps_attenuation_above_the_receiver_per_band(self):
         try:
             from outshine.rendering import glsl
