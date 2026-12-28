@@ -169,8 +169,8 @@ void main() {
         fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", "1")
         fragment = fragment.split("void main()")[0] + """
 void main() {
-  vec3 point = skyCentre + vec3(gl_FragCoord.x < 1. ? 0. : 20., 0., 0.);
-  colour = vec4(skyVisibility(point, vec3(0., 0., 1.), 0.));
+  float x = gl_FragCoord.x < 1. ? 0. : (gl_FragCoord.x < 2. ? 10. : 20.);
+  colour = vec4(skyVisibility(skyCentre + vec3(x, 0., 0.), vec3(0., 0., 1.), 0., x > 0.));
 }
 """
         program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
@@ -181,18 +181,18 @@ void main() {
         volume = glsl.SkylightVolume(centre, (32., 64.), (8., 10.))
         world = SimpleNamespace(look=direction(0, 0))
         with patch.object(glsl, "SKYLIGHT_TILE", 8):
-            maps = glsl.SkylightMaps(world, volume, 0, False)
+            maps = glsl.SkylightMaps(world, glsl.sky_depth_volume(volume, centre), 0, True)
             maps.window_key = tuple(centre)
             maps.bind_travel(program)
-        depth = ctx.texture((64, 32), 1)
+        depth = ctx.texture((70, 50), 1)
         self.addCleanup(depth.release)
         target.use()
         depth.use(0)
         for value, expected in ((0, .03), (255, 1.)):
-            depth.write(bytes([value]) * 64 * 32)
+            depth.write(bytes([value]) * 70 * 50)
             screen.render(vertices=3)
-            first = target.read(viewport=(0, 0, 2, 1), components=1, dtype="f4")
-            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, 1.], atol=1e-6)
+            first = target.read(viewport=(0, 0, 3, 1), components=1, dtype="f4")
+            np.testing.assert_allclose(np.frombuffer(first, "f4"), [expected, expected, 1.], atol=1e-6)
 
     def test_radiance_crosses_seams_and_poles_with_the_original_camera_restored(self):
         ctx, target, pixels = self._station()

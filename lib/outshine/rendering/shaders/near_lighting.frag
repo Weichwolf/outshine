@@ -15,9 +15,8 @@ uniform vec2 clipRange;
 uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
 uniform vec3 groundClip, pageGrid;
-const int skyTaps = 8;
-uniform mat4 skyFrame[skyTaps];
-uniform ivec3 skyTile[skyTaps];
+uniform mat4 skyFrame[SKY_SAMPLES];
+uniform ivec3 skyTile[SKY_SAMPLES];
 uniform vec3 skyCentre;
 uniform vec2 skyFade;
 uniform float skyTexelDepth;
@@ -79,12 +78,12 @@ float visibility(vec3 point, float nl, bool wideFilter) {
               + visibleFraction(tile, uv + vec3(shift.yy, 0.), bias, 0.));
 }
 
-float skyVisibility(vec3 point, vec3 n, float transmission) {
+float skyVisibility(vec3 point, vec3 n, float transmission, bool shell) {
   if (skyFade.y <= 0.) return 1.;
   float weight = 1. - smoothstep(skyFade.x, skyFade.y, length(point - skyCentre));
   if (weight <= 0.) return 1.;
-  float blocked = 0., total = 0.;
-  for (int i = 0; i < skyTaps; ++i) {
+  float blocked = 0., available = 0., total = 0.;
+  for (int i = 0; i < (shell ? SKY_SAMPLES : SKY_TAPS); ++i) {
     mat4 frame = skyFrame[i];
     float side = dot(n.xy, vec2(frame[0].w, frame[1].w));
     float top = abs(n.z) * frame[2].w;
@@ -96,9 +95,13 @@ float skyVisibility(vec3 point, vec3 n, float transmission) {
     // A broad sky sample covers many incident directions. Fade the
     // contact over one texel instead of switching an entire sector off.
     float lit = visibleFraction(skyTile[i], uv, .4 * skyTexelDepth, skyTexelDepth);
-    blocked += w * (1. - lit) * (1. - smoothstep(.4, .5, edge));
+    float sampleWeight = w * (1. - smoothstep(.4, .5, edge));
+    available += sampleWeight;
+    blocked += sampleWeight * (1. - lit);
   }
-  return 1. - weight * min(.97, blocked / max(total, 1.e-6));
+  // At a map edge the remaining views still measure shelter. Limit
+  // compensation to 2x so a single direction can't black out the facade.
+  return 1. - weight * min(.97, blocked / max(1.e-6, max(available, .5 * total)));
 }
 
 // Keep material detail from the capture only where its depth agrees with
@@ -255,7 +258,7 @@ void main() {
   if (family == 1) {
     captured.a *= smoothstep(.16, .35, dot(n, -normalize(point)));
     if (captured.a < 1.) {
-      sky *= skyVisibility(eye + rel, n, surface.a);
+      sky *= skyVisibility(eye + rel, n, surface.a, shell);
       if (surface.a == 0.) sky += groundBounce(point, n);
     }
   }

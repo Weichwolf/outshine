@@ -307,6 +307,7 @@ LOCAL_SHADOW_OFFSET = 12.
 SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 512
 SKYLIGHT_ATLAS_TILES = (8, 4)
+SKYLIGHT_TRAVEL_TAPS = 8
 SHADOW_TEXTURE_UNIT = 3
 SURFACE_ATLAS_TEXTURE_UNIT = 4
 SHORE_TEXTURE_UNIT = 16
@@ -353,6 +354,9 @@ ATLAS_COVER_MAPS = {
 
 def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
+    if path.name == "near_lighting.frag":
+        columns, rows = SKYLIGHT_ATLAS_TILES
+        src = src.replace("SKY_SAMPLES", str(columns * rows)).replace("SKY_TAPS", str(SKYLIGHT_TRAVEL_TAPS))
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
         return (
@@ -1721,10 +1725,10 @@ class SkylightMaps:
         translation = np.rint(self.projections[i][:2, 3] * (self.side / 2)).astype(int)
         return translation + self.tile(i)[:2] + (self.side - SKYLIGHT_TILE) // 2
 
-    def windows(self, centre):
+    def windows(self, centre=None):
         matrices = np.array(self.projections)
         tiles = np.array([self.tile(i) for i in range(len(matrices))], dtype="i4")
-        if self.side != SKYLIGHT_TILE:
+        if centre is not None and self.side != SKYLIGHT_TILE:
             # Keep depth and the stochastic transmission grid in capture
             # coordinates. Translate only the two receiver axes by whole texels.
             axes = matrices[:, :2, :3] * (self.side / 2)
@@ -1738,15 +1742,22 @@ class SkylightMaps:
         matrices[:, 3, :3] = self.directions
         return matrices, tiles
 
+    @property
+    def travel_fade(self):
+        """Fade between the edge and corner of the full square, including padding."""
+        radius = self.volume.fade[1] * self.side / SKYLIGHT_TILE
+        return radius, sqrt(2.) * radius
+
     def bind_travel(self, prog):
-        """Pick the closest resident shadow view per equal-area hemisphere sample."""
-        directions = _skylight_directions(prog["skyFrame"].array_length)
-        ids = np.argmax(directions @ self.directions.T, axis=1)
-        matrices, tiles = self.windows(np.asarray(self.window_key))
+        """Put the sparse hemisphere first. Smooth facades use the remaining directions too."""
+        directions = _skylight_directions(SKYLIGHT_TRAVEL_TAPS)
+        sparse = np.argmax(directions @ self.directions.T, axis=1)
+        ids = np.concatenate((sparse, np.setdiff1d(np.arange(len(self.directions)), sparse)))
+        matrices, tiles = self.windows()
         prog["skyFrame"].write(np.ascontiguousarray(matrices[ids].transpose(0, 2, 1), dtype="f4"))
         prog["skyTile"].write(tiles[ids])
-        prog["skyCentre"].value = self.window_key
-        prog["skyFade"].value = self.volume.fade
+        prog["skyCentre"].value = tuple(self.centre)
+        prog["skyFade"].value = self.travel_fade
         width, depth = self.volume.span
         prog["skyTexelDepth"].value = width / (self.side * depth)
 
@@ -4488,6 +4499,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         def bind_ground():
             bind_surfaces(shadow_atlas, ground_atlas, ground_layout)
             bed_map.use(TRANSMISSION_TEXTURE_UNIT)
+            if sky_maps is not None:
+                prog["skylightFade"].value = sky_maps.travel_fade
             prog["eyeKm"].value = origin_km
             set_visibility_layers(prog, world, origin_eye[2] + world.frame.datum)
 
