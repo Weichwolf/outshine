@@ -76,6 +76,7 @@ from outshine.terrain.ground_surface import (
     stair_soil_edges,
     surface_elevations,
     surface_labels,
+    trim_walk_terrain_edges,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.lattice import corridor_lattice, lattice, terrain_height
@@ -2367,6 +2368,18 @@ class GroundSurfaceTest(unittest.TestCase):
             )
         np.testing.assert_array_equal(draw.vertices[:3], points)
         np.testing.assert_array_equal(draw.faces, np.arange(6).reshape(2, 3))
+
+    def test_fitted_walk_removes_the_old_dust_line_across_the_join(self):
+        old = shapely.LineString([(-3, 0), (3, 0)])
+        rim = shapely.LineString([(-1, -2), (-1, 2)])
+        ramps = [shapely.box(-1, -2, 1, 0), shapely.box(-1, 0, 1, 2)]
+        edges = trim_walk_terrain_edges(old.union(rim), ramps)
+        self.assertTrue(edges.covers(rim))
+        self.assertTrue(edges.covers(shapely.Point(2, 0)))
+        self.assertAlmostEqual(edges.distance(shapely.Point(0, 0)), 1, delta=1e-5)
+        self.assertIsNone(
+            trim_walk_terrain_edges(shapely.LineString([(0, -1), (0, 1)]), ramps)
+        )
 
     def test_paved_entrance_interrupts_the_sidewalk_soil_margin(self):
         site = assemble(

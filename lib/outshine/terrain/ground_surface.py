@@ -299,6 +299,15 @@ def walk_terrain_edges(walks, extent, excluded):
     )
 
 
+def trim_walk_terrain_edges(edges, fitted):
+    """Remove former soil margins inside joined pavement, retaining its outer rim."""
+    if edges is None:
+        return None
+    interior = shapely.union_all(fitted, grid_size=1e-6).buffer(-CONTACT_TOLERANCE_M)
+    trimmed = edges.difference(interior)
+    return None if trimmed.is_empty else trimmed
+
+
 def stair_soil_edges(walls, walks, soils):
     """Recover actual soil contacts along landings and their adjoining shoulders."""
     if not walls:

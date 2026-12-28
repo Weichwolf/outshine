@@ -341,6 +341,7 @@ from outshine.terrain.ground_surface import (
     route_area,
     stair_soil_edges,
     terrain_triangles,
+    trim_walk_terrain_edges,
     walk_terrain_edges,
 )
 from outshine.terrain.lattice import overlap_indices, terrain_height
@@ -4103,6 +4104,9 @@ def _fit_ground_contacts(
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     if ramps:
+        support.walk_terrain_edges = trim_walk_terrain_edges(
+            support.walk_terrain_edges, [floor.footprint for floor, _ in ramps]
+        )
         street_reservations = (
             bodies,
             track_paving,
