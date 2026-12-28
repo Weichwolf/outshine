@@ -718,11 +718,15 @@ def _rounded_fork(area, collar, paving, arms, width, local):
     if not route_area(branch, width).convex_hull.covers(extra):
         return None
     outline = area.union(paving).simplify(tol / 3)
-    if outline.geom_type != "Polygon" or outline.interiors:
+    if outline.geom_type != "Polygon":
+        return None
+    ring = outline.exterior
+    # Overlaid edges can enclose roundoff slivers. The exterior alone
+    # must still be supported by the original pavement, including holes.
+    if not paving.buffer(tol).covers(shapely.Polygon(ring)):
         return None
     # Sample the actual curves before allocating the interior rows. A
     # chord across a re-entrant edge would cut through the paved corner.
-    ring = outline.exterior
     outside = ~shapely.dwithin(shapely.points(ring.coords), area, tol)
     curved = outside[1:] | outside[:-1]
     edges = shapely.get_segments(ring)

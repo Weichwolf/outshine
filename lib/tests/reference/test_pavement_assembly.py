@@ -1378,6 +1378,24 @@ class PavementAssemblyTest(unittest.TestCase):
             for leg in shapely.get_segments(shapely.LineString([node, fork, end])):
                 self.assertTrue(_direct_walk(leg, surfaces | staged))
 
+    def test_corner_fill_must_not_close_an_island_or_a_side_access(self):
+        legs = [shapely.LineString([(0, 0), end]) for end in [(5, 0), (0, 5)]]
+        arms = [(leg, leg) for leg in legs]
+        area = route_area(shapely.multilinestrings(legs), 2.0)
+        collar = route_area(shapely.multilinestrings(legs), 4.0)
+        landing = area.union(shapely.box(0.6, 0.6, 1.7, 1.7))
+
+        def fit(paving):
+            return service_walks._rounded_fork(
+                area, collar, paving.intersection(collar), arms, 2.0, {}
+            )
+
+        point = shapely.Point(1.35, 1.35)
+        sliver = shapely.box(1.2, 1.35, 1.5, 1.35 + 1e-12)
+        self.assertTrue(fit(landing.difference(sliver)).covers(point))
+        self.assertIsNone(fit(landing.difference(point.buffer(0.25))))
+        self.assertIsNone(fit(landing.union(shapely.box(2, 0.6, 3, 5))))
+
     def test_both_bends_share_one_retained_walk_until_an_access_blocks_it(self):
         course, surfaces = self._hillside_walk(14, 0.15)
         path = shapely.LineString([(-30, -1.5), (-18, 0), (18, 0), (30, 1.5)])
