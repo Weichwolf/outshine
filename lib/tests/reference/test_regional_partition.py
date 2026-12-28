@@ -206,6 +206,14 @@ class RegionalPartitionTest(TestCase):
             self.assertTrue(result.is_valid)
             self.assertTrue(result.equals(expected))
             self.assertEqual(shapely.get_precision(result), 0.)
+            with (
+                patch.object(shapely, "node", side_effect=shapely.errors.GEOSException),
+                patch.object(shapely, "union_all", wraps=shapely.union_all) as overlay,
+            ):
+                recovered = projected_triangles(triangles, grid, 1e-10)
+            overlay.assert_called_once()
+            self.assertIsInstance(overlay.call_args.args[0], shapely.MultiLineString)
+            self.assertTrue(recovered.equals(expected))
 
     def test_projected_triangles_preserve_area_threshold_and_boundary_samples(self):
         from outshine.geometry.polygons import projected_triangles

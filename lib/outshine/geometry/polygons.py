@@ -21,7 +21,7 @@ def mesh_footprint(mesh, *, cache=None):
     if cache is None or not len(xy):
         return _dissolve(xy)
     recipe = (
-        "mesh-xy-v3", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
+        "mesh-xy-v4", MESH_FOOTPRINT_GRID_M, shapely.__version__, shapely.geos_version,
         np.__version__, xy.shape, xy.dtype.str,
     )
     digest = cache_digest(repr(recipe).encode())
@@ -126,7 +126,12 @@ def _triangle_outline(xy, reverse, grid_size, panels=None):
         network = shapely.multilinestrings(points[pairs])
         if len(pairs) >= 128:
             network = shapely.line_merge(network)
-    noded = shapely.node(network)
+    try:
+        noded = shapely.node(network)
+    except shapely.errors.GEOSException:
+        # Nearly coincident cuts can defeat iterative noding. Retry the
+        # boundary with robust overlay before dissolving every triangle.
+        noded = shapely.union_all(network)
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
     samples = shapely.point_on_surface(faces)
     # Index the much smaller set of outline samples. Only triangles whose
