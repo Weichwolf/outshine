@@ -21,11 +21,15 @@ from outshine.architecture.transport.walk_clearance import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.geometry.face_windows import scan_window_faces
+from outshine.geometry.face_windows import face_window_filter, scan_window_faces
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, cut_terrain
+from outshine.terrain.ground_surface import (
+    PASSAGE_WIDTH_M,
+    PAVED_WALK_MATERIALS,
+    cut_terrain,
+)
 from outshine.terrain.support_products import SupportProducts
 
 if TYPE_CHECKING:
@@ -158,6 +162,32 @@ class LocalGeometry(Mapping):
             np.concatenate(triangles).reshape(-1, 3) if triangles else np.empty((0, 3))
         )
         return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+    def linked_walk_surfaces(self):
+        """Ground panels carrying the swept walk from road to building."""
+        lines = [
+            crossing.connected_course
+            for crossing in self.architecture.ground_crosswalks
+            if crossing.connected_course is not None
+        ]
+        for front in self.architecture.building_entrances.values():
+            if not front.upper and front.walk is not None:
+                lines.extend(front.walk.courses)
+        if not lines:
+            return
+        radius = PASSAGE_WIDTH_M / 2
+        bounds = shapely.bounds(lines)
+        nearby = face_window_filter(bounds[:, :2] - radius, bounds[:, 2:] + radius)
+        walk = shapely.union_all(lines).buffer(radius)
+        shapely.prepare(walk)
+        for material in (*PAVED_WALK_MATERIALS, "road"):
+            vertices, faces = self.ground_pavement(material)
+            if len(faces):
+                faces = faces[nearby(vertices, faces)]
+                panels = shapely.polygons(vertices[faces, :2])
+                faces = faces[shapely.intersects(walk, panels)]
+                if len(faces):
+                    yield vertices, faces
 
     def motor_routes(self, source, *, headroom):
         """Augment source motor travel with supported compact-vehicle turns."""

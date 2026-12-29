@@ -23,6 +23,37 @@ class TurningSpace:
     level: float
 
 
+def departure_apron(course, islands, available, width):
+    """Rebuild an isolated landing in the crossing frame, up to its full width."""
+    start, bend = np.asarray(course.coords[:2])
+    axis = bend - start
+    axis /= np.linalg.norm(axis)
+    half = width / 2 * axis[::-1] * [-1, 1]
+    origin = shapely.Point(start)
+    # Adjacent paving triangles can differ by a rounding step at their diagonal.
+    nearby = islands[shapely.dwithin(islands, origin, width)]
+    tol = CONTACT_TOLERANCE_M
+    for part in shapely.get_parts(shapely.union_all(nearby, grid_size=1e-6)):
+        if not part.covers(origin):
+            continue
+        offsets = shapely.get_coordinates(part) - start
+        if np.any(np.linalg.norm(offsets, axis=1) > width):
+            continue
+        # Keep knots from the retained pavement profile. Tiny lateral spurs in
+        # the triangulated outline must not change the solver's transverse edge.
+        depth = round(np.max(offsets @ axis) / tol) * tol
+        if depth <= tol:
+            continue
+        lip = np.stack((start - half, start + half))
+        apron = shapely.Polygon(np.vstack((lip, lip[::-1] + depth * axis)))
+        if (
+            part.buffer(2 * tol).covers(apron)
+            and apron.difference(available).buffer(-tol).is_empty
+        ):
+            return apron, shapely.LineString(lip)
+    return None
+
+
 def landing_seams(port, approach, span, walk, width, spacing):
     """Keep the road intact and move an unsuitable seam inside its paved landing."""
     axis = approach - port

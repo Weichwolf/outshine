@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.hillside_walks import (
     TurningSpace,
+    departure_apron,
     hillside_course,
     turning_floor,
     walk_axes,
@@ -16,6 +17,26 @@ from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
 
 
 class HillsideWalkTest(unittest.TestCase):
+    def test_departure_joins_both_sides_of_a_split_crossing_landing(self):
+        course = shapely.LineString([(0, 0), (3, 0), (6, -1)])
+        site = shapely.box(-2, -2, 8, 2)
+        pieces = np.array(
+            [
+                shapely.Polygon([(-0.1, -0.9), (1, 0.9), (-0.1, 0.9)]),
+                shapely.Polygon([(-0.1, -0.9000001), (1, -0.9), (1, 0.8999999)]),
+            ]
+        )
+        expected = shapely.box(0, -0.9, 1, 0.9)
+        for parts in (pieces, pieces[::-1]):
+            apron, seam = departure_apron(course, parts, site, 1.8)
+            self.assertTrue(apron.equals(expected))
+            self.assertTrue(seam.equals(shapely.LineString([(0, -0.9), (0, 0.9)])))
+
+        blocked = site.difference(shapely.box(0.2, -1, 1.2, -0.6))
+        self.assertIsNone(departure_apron(course, pieces, blocked, 1.8))
+        through = np.array([shapely.box(-0.1, -10, 1, 10)])
+        self.assertIsNone(departure_apron(course, through, site, 1.8))
+
     def test_contour_follows_the_higher_bank_and_stays_out_of_obstacles(self):
         source, approach, centre = np.array([[0, 0], [1, 0], [17, 0]], dtype=float)
         site = shapely.box(-1, -6, 18, 6)

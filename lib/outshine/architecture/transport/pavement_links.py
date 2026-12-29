@@ -49,6 +49,7 @@ def fit_pavement_link(
     maximum_change_m,
     drainage=(),
     landing=None,
+    departure=None,
     through=None,
     strict_ties=False,
     surface_grade=None,
@@ -124,6 +125,10 @@ def fit_pavement_link(
     )
     if landing is not None:
         seams = seams[:1]
+    if departure is not None:
+        if not departure.buffer(CONTACT_TOLERANCE_M).covers(seams[0]):
+            return None
+        seams[0] = departure
     profiles = tuple(pavement_edge_profile(pavement, index, seam) for seam in seams)
     if any(profile is None for profile in profiles):
         return None

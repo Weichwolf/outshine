@@ -1,11 +1,43 @@
 import unittest
+from dataclasses import replace
 
 import numpy as np
+import shapely
+from outshine.architecture.transport.ground_crosswalks import GroundCrosswalk
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation.road_clearance import RoadClearance
+from outshine.world.geometry_products import LocalGeometry
+from outshine.world.scene import SceneView
 
 
 class RoadVegetationClearanceTest(unittest.TestCase):
+    def test_linked_walk_keeps_low_branches_out_and_the_canopy_above(self):
+        local = LocalGeometry()
+        course = shapely.LineString([(0, 0), (4, 0)])
+        crossing = GroundCrosswalk(
+            1, 2, course, course, 1.8, shapely.box(0, -0.9, 1, 0.9), course, None, ()
+        )
+        local.architecture.ground_crosswalks = (crossing,)
+        self.assertFalse(list(local.linked_walk_surfaces()))
+        local.architecture.ground_crosswalks = (
+            replace(crossing, connected_course=course),
+        )
+        deck = np.array([[0, -1, 0], [4, -1, 0.3], [4, 1, 0.3], [0, 1, 0]])
+        for offset in ([0, 0, 0], [0, 8, 0], [0, 0, 3]):
+            local.geometry.add("sidewalk", deck + offset, [[0, 1, 2], [2, 3, 0]])
+        local.support.ground_pavement_faces["sidewalk"] = (slice(0, 4),)
+        view = SceneView.__new__(SceneView)
+        view.local = local
+        self.assertTrue(view.pedestrian_clearance.contains(shapely.Point(3, 0.3)))
+        self.assertFalse(view.pedestrian_clearance.contains(shapely.Point(3, 0.6)))
+
+        branch = MeshBuffers()
+        branch.add("leaves", [[0, 0, 0], [0.1, -0.1, 0], [-0.1, 0.1, 0.1]], [[0, 1, 2]])
+        poses = np.array([[2, 0, 1, 0, 1], [2, 0, 4, 0, 1], [2, 8, 1, 0, 1]])
+        (kept,) = view.walk_headroom.prune([("tree", 0, branch, poses)])
+        self.assertIs(kept[2], branch)
+        np.testing.assert_array_equal(kept[3], poses[1:])
+
     def test_sloped_deck_prunes_only_the_traffic_volume(self):
         deck = np.array([[0, -2, 2], [2, -2, 3], [2, 2, 3], [0, 2, 2]])
         pavement = (deck, [[0, 1, 2], [0, 2, 3]])
