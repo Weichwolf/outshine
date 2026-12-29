@@ -51,6 +51,8 @@ def crossing_key(
             return {"geometry": len(shapes)}
         if isinstance(value, SurfaceSampler):
             return {"sampler": (value.mesh, *_sampling(value))}
+        if isinstance(value, frozenset):
+            return {"frozenset": sorted(value)}
         if is_dataclass(value):
             return {type(value).__qualname__: [getattr(value, f.name) for f in fields(value)]}
         if isinstance(value, slice):

@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_form
+from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport import heights
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world import crossing_contacts
@@ -185,6 +187,29 @@ class CrossingCacheTest(TestCase):
         with patch.object(crossing_contacts, "_fit_crossings", wraps=original) as fit:
             self.compare(first, self.draw())
             fit.assert_called_once()
+
+    def test_station_rail_connections_are_unordered_but_affect_the_key(self):
+        key = crossing_contacts.crossing_key
+        with patch.object(crossing_contacts, "crossing_key", wraps=key) as capture:
+            self.draw()
+        args = capture.call_args.args
+        shed = shapely.box(5, 6, 22, 16)
+        block = building_form(shed, 0, 10, self.source, None, (), "wall", None)
+        rail = shapely.box(5, 9, 22, 13)
+        station = StationHall(rail, rail, 0, 6, ceiling_limit=9)
+
+        def with_joints(*points):
+            form = replace(block, station=replace(station, surface_joints=frozenset(points)))
+            with patch.object(args[-1], "forms", (form,)):
+                return key(*args)
+
+        empty = with_joints()
+        self.assertIsNotNone(empty)
+        first = with_joints((5, 11), (22, 11))
+        self.assertIsNotNone(first)
+        self.assertNotEqual(first, empty)
+        self.assertEqual(first, with_joints((22, 11), (5, 11)))
+        self.assertNotEqual(first, with_joints((22, 11), (5, 12)))
 
     def test_crossing_key_tracks_water_access_reservations_and_rail_heights(self):
         with patch.object(crossing_contacts, "crossing_key", wraps=crossing_contacts.crossing_key) as key:
