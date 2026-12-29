@@ -1,5 +1,7 @@
 """Fit shared walking and running grades where public paths cross embedded tracks."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -25,7 +27,7 @@ from .pavement_junction_fit import (
     _solve,
 )
 from .pavement_link_layouts import LINK_WIDTH_M
-from .rail_crossing_surface import CrossingTrack, _grade_rows
+from .rail_crossing_surface import CrossingTrack, crossing_grade_rows
 from .rail_parameters import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .rail_switch_hardware import drape_section
 from .road_grade_contacts import GRADE_CHANGE_PER_M
@@ -35,51 +37,117 @@ from .walk_approach_grades import PASSAGE_WIDTH_M
 
 _HALF_BED = TRAM_BED_WIDTH_M / 2
 _RUNOUT = TRAM_GRADE_LIMIT / GRADE_CHANGE_PER_M
+_SHOULDER = _HALF_BED + 2 * JUNCTION_SPACING_M
+_APPROACH = _HALF_BED + PASSAGE_WIDTH_M
 
 
-def _walks(axes, slab, transport, roads):
+@dataclass(frozen=True, slots=True)
+class _WalkContact:
+    station: float
+    point: shapely.Point
+    track: CrossingTrack
+    guide: shapely.LineString
+    footprint: shapely.Geometry
+
+
+def _running_section(axis, point, fixed):
+    station = axis.project(point)
+    track = substring(axis, max(0, station - _RUNOUT), station + _RUNOUT)
+    # Terminate the fit before the running heads enter an existing road,
+    # water crossing or structure. Their centreline can continue beyond it.
+    blocked = fixed.query(track, "dwithin", distance=_HALF_BED)
+    if len(blocked):
+        obstacle = shapely.union_all(fixed.geometries[blocked])
+        parts = shapely.get_parts(track.difference(obstacle.buffer(_HALF_BED)))
+        for part in parts:
+            if part.dwithin(point, CONTACT_TOLERANCE_M):
+                return part
+    return track
+
+
+def _contacts(tracks, line, width, pavement, slab, fixed, seen):
+    for i in tracks.query(line, "crosses"):
+        axis = tracks.geometries[i]
+        for point in shapely.get_parts(line.intersection(axis)):
+            if point.geom_type != "Point" or not slab.contains(point):
+                continue
+            direction = transverse_direction(axis, line, point, _APPROACH, _HALF_BED)
+            if direction is None:
+                continue
+            station = line.project(point)
+            guide = substring(line, max(0, station - _APPROACH), station + _APPROACH)
+            # The same walk can arrive reversed or clipped at a tile edge.
+            if any(
+                other.dwithin(point, CONTACT_TOLERANCE_M)
+                and other.hausdorff_distance(guide) <= CONTACT_TOLERANCE_M
+                for other in seen[i]
+            ):
+                continue
+            # Keep the outside of a turn just past a running head.
+            footprint = (
+                guide.buffer(width / 2)
+                .intersection(pavement)
+                .intersection(slab, grid_size=1e-6)
+            )
+            if not footprint.contains(point):
+                continue
+            for owner in tracks.query(point, "dwithin", distance=CONTACT_TOLERANCE_M):
+                seen[owner].append(guide)
+            # A turn beyond the rails must not rotate the slope limits on the bed.
+            tangent = transverse_direction(
+                axis, line, point, _HALF_BED, RAIL_HEAD_SPACING_M / 2
+            )
+            section = _running_section(axis, point, fixed)
+            track = CrossingTrack(
+                section,
+                section.buffer(_SHOULDER, cap_style="flat"),
+                _HALF_BED,
+                direction if tangent is None else tangent,
+                grade=TRAM_GRADE_LIMIT,
+                walk=True,
+            )
+            yield _WalkContact(station, point, track, guide, footprint)
+
+
+def _crossings(axes, slab, transport, roads, fixed):
     tracks = shapely.STRtree(axes)
     shapely.prepare(slab)
-    seen = set()
+    seen = [[] for _ in axes]
     for line, tags in public_paved_walks(transport):
         pavement = roads.get(path_material(tags))
         if pavement is None or not _walk_can_cross(tags) or not slab.intersects(line):
             continue
-        for i in tracks.query(line, "crosses"):
-            track = axes[i]
-            for point in shapely.get_parts(line.intersection(track)):
-                if point.geom_type != "Point" or not slab.contains(point):
-                    continue
-                reach = _HALF_BED + PASSAGE_WIDTH_M
-                direction = transverse_direction(track, line, point, reach, _HALF_BED)
-                if direction is None:
-                    continue
-                station = line.project(point)
-                guide = substring(line, max(0, station - reach), station + reach)
-                # Adjacent source tiles can carry the same crossing in either direction.
-                key = shapely.set_precision(guide, CONTACT_TOLERANCE_M / 2).normalize()
-                if key in seen:
-                    continue
-                strip = guide.buffer(at_grade_width(tags) / 2, cap_style="flat")
-                contact = strip.intersection(pavement).intersection(
-                    slab, grid_size=1e-6
-                )
-                if not contact.contains(point):
-                    continue
-                seen.add(key)
-                offset = track.project(point)
-                axis = substring(track, max(0, offset - _RUNOUT), offset + _RUNOUT)
-                yield point, axis, guide, direction, contact
+        hits = sorted(
+            _contacts(tracks, line, at_grade_width(tags), pavement, slab, fixed, seen),
+            key=lambda hit: hit.station,
+        )
+        # Solve overlapping runouts together so a second track cannot tilt
+        # the first landing back out of grade.
+        first = 0
+        for end, hit in enumerate(hits, 1):
+            if end < len(hits) and hits[end].station - hit.station <= 2 * _SHOULDER:
+                continue
+            reach = _APPROACH - LINK_WIDTH_M / 2
+            span = substring(
+                line, max(0, hits[first].station - reach), hit.station + reach
+            )
+            yield span, hits[first:end]
+            first = end
 
 
-def _fit(surface, faces, point, axis, guide, direction, road):
-    bed = axis.buffer(_HALF_BED, cap_style="flat")
-    walk = guide.buffer(LINK_WIDTH_M / 2, cap_style="flat")
-    area = axis.buffer(_HALF_BED + 2 * JUNCTION_SPACING_M, cap_style="flat").difference(
-        road
+def _fit(surface, faces, span, hits, fixed):
+    tracks = [hit.track for hit in hits]
+    bed = shapely.union_all(
+        [t.axis.buffer(_HALF_BED, cap_style="flat") for t in tracks]
     )
+    walk = span.buffer(LINK_WIDTH_M / 2, quad_segs=6)
+    area = shapely.union_all([t.footprint for t in tracks])
+    blocked = fixed.query(area, "intersects")
+    if len(blocked):
+        area = area.difference(shapely.union_all(fixed.geometries[blocked]))
     if not area.covers(walk):
         return surface, faces
+    centre = shapely.MultiPoint([hit.point for hit in hits]).centroid
     local = _local_surfaces({"ground": (surface, faces)}, area, ("ground",))
     if (
         not projected_union(local["ground"][2], None)
@@ -92,18 +160,15 @@ def _fit(surface, faces, point, axis, guide, direction, road):
         local,
         (walk.boundary, bed.boundary),
         JUNCTION_SPACING_M,
-        origin=np.asarray(point.coords[0]),
+        origin=shapely.get_coordinates(centre)[0],
     )
     if mesh is None:
         return surface, faces
-    track = CrossingTrack(
-        axis, area, _HALF_BED, direction, grade=TRAM_GRADE_LIMIT, walk=True
-    )
-    rows = _grade_rows(
+    rows = crossing_grade_rows(
         mesh,
-        [track],
+        tracks,
         walk.buffer(-CONTACT_TOLERANCE_M),
-        crosslevel=TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M,
+        rail_crossfall=TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M,
         grade_change=GRADE_CHANGE_PER_M,
     )
     if rows is None:
@@ -131,22 +196,23 @@ def _fit(surface, faces, point, axis, guide, direction, road):
     )
 
 
-def fit_tram_walks(surface, faces, axes, slab, transport, roads):
+def fit_tram_walks(surface, faces, axes, slab, transport, roads, *, obstacles=()):
     if slab is None or slab.is_empty or not len(axes):
         return surface, faces, ()
-    walks = tuple(_walks(axes, slab, transport, roads))
-    for point, axis, guide, direction, _ in walks:
-        surface, faces = _fit(
-            surface, faces, point, axis, guide, direction, roads["road"]
-        )
+    fixed = shapely.STRtree([roads["road"], *obstacles])
+    walks = []
+    for span, group in _crossings(axes, slab, transport, roads, fixed):
+        surface, faces = _fit(surface, faces, span, group, fixed)
+        walks.extend(group)
     # The sole spans the narrow flangeways. Share the fitted slab datum, and
     # keep the visible grooves and rail heads as separate hardware.
     contacts = []
-    for _, _, guide, _, area in walks:
+    for walk in walks:
+        area = walk.footprint
         v, f, panels = _local_surfaces({"ground": (surface, faces)}, area, ("ground",))[
             "ground"
         ]
         mesh = Mesh(*drape_section(v[f], shapely.STRtree(panels), area, None, 0.0))
         if len(mesh.triangles):
-            contacts.append((mesh, guide))
+            contacts.append((mesh, walk.guide))
     return surface, faces, tuple(contacts)

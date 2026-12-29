@@ -94,8 +94,8 @@ def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     return mesh, targets, pinned | end, level_ends
 
 
-def _grade_rows(
-    mesh, tracks, pavement, *, crosslevel=RAIL_CROSSFALL, grade_change=MAXIMUM_GRADE_CHANGE
+def crossing_grade_rows(
+    mesh, tracks, pavement, *, rail_crossfall=RAIL_CROSSFALL, grade_change=MAXIMUM_GRADE_CHANGE
 ):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     tree = shapely.STRtree(shapely.polygons(xy[faces]))
@@ -122,7 +122,7 @@ def _grade_rows(
     cap = np.repeat(
         [
             min(bed.grade for bed in tracks),
-            crosslevel,
+            rail_crossfall,
             MAXIMUM_GRADE - 0.0002 if walk else ROAD_GRADE,
             CROSSING_CROSSFALL - 0.0002 if walk else ROAD_GRADE,
         ],
@@ -436,7 +436,7 @@ def fit_crossing_surface(
     mesh, target, pinned, level_ends = prepared
     prior = mesh.vertices[:, 2]
     count = len(prior)
-    constraints = _grade_rows(mesh, tracks, pavement)
+    constraints = crossing_grade_rows(mesh, tracks, pavement)
     if constraints is None:
         return None
     grades, caps = constraints

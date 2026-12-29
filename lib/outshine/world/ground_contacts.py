@@ -3511,7 +3511,8 @@ def _fit_ground_contacts(
         add_ground_surface(passage.route.material, floor.vertices, floor.triangles)
 
     surface, indices, tram_walks = fit_tram_walks(
-        surface, indices, street_axes, tram.get("tram slab"), paved, roads
+        surface, indices, street_axes, tram.get("tram slab"), paved, roads,
+        obstacles=embedded_rail_blockers,
     )
     partitions = partition_tile(
         surface,

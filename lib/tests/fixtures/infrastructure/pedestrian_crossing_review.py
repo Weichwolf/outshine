@@ -31,6 +31,7 @@ from outshine.architecture.transport.stair_guards import HANDRAIL_HEIGHT_M
 from outshine.architecture.transport.tram_rails import (
     FLANGEWAY_DEPTH_M,
     FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_RISE_M,
     RAIL_HEAD_WIDTH_M,
 )
 from outshine.architecture.transport.tunnel_guards import (
@@ -573,13 +574,17 @@ def _tram_walk(world, case, linked):
     path = shapely.LineString(start + interval[:, None] * along)
     assert path.coords[0] == linked.coords[0]
     through = shapely.LineString([path.coords[-1], *linked.coords])
+    return _tram_sweep(world, case, through, path, head_rise_m=0.0)
+
+
+def _tram_sweep(world, case, through, path, *, head_rise_m):
     ground = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     floor, strip, grade, crossfall = _branch_sweep(
         world, case, through, path, (ground, *world.support.rail_walk_contacts)
     )
     height = WallGround.from_triangles(floor).heights
     for material, width, depth in (
-        ("rail head", RAIL_HEAD_WIDTH_M, 0),
+        ("rail head", RAIL_HEAD_WIDTH_M, -head_rise_m),
         ("tram flangeway", FLANGEWAY_WIDTH_M, FLANGEWAY_DEPTH_M),
     ):
         vertices, faces = crop_triangles(*world[material], strip.bounds)
@@ -1608,6 +1613,10 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         "approaches": [round(approach.course.length, 3) for approach in approaches],
         "crossing": None,
     }
+    if "tram_tracks" in case and "tram_walk_m" not in case:
+        report["tram_walk"] = _tram_sweep(
+            world, case, trace, trace, head_rise_m=RAIL_HEAD_RISE_M
+        )
     if "paired_stair_enu_m" in case:
         report["paired_stairs"] = _paired_stairs(source.features, world, case)
     if "lower_landing_enu_m" in case:

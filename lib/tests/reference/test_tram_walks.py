@@ -23,6 +23,32 @@ class TramWalkTests(unittest.TestCase):
     def setUp(self):
         self.tags = {"class": "path", "subclass": "footway", "surface": "paved"}
 
+    def assert_walk(self, world, half_length):
+        for sign in (-1, 1):
+            trace = world.paved_walk_route(
+                (0, -sign * half_length),
+                (0, sign * half_length),
+                shapely.box(-2, -5, 2, 5),
+                width=0.8,
+                maximum_grade=0.08,
+                maximum_crossfall=0.02,
+                maximum_traces=1,
+            )
+            self.assertIsNotNone(trace)
+            self.assertAlmostEqual(trace.length, 2 * half_length)
+
+    def test_turn_beyond_a_double_track_preserves_both_landings(self):
+        tracks = tuple(shapely.LineString([(-16, y), (16, y)]) for y in (-2.1, 2.1))
+        path = shapely.LineString([(0, -14), (0, 3.75), (5, 3.75)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.032 * xy[:, 0],
+            street_tram_lines=tracks,
+            features=[("transportation", path, self.tags)],
+        )
+        world = assemble(source, 12)
+        self.assertEqual(len(world.support.rail_walk_contacts), 2)
+        self.assert_walk(world, 3.5)
+
     def test_swept_walk_crosses_running_heads_in_both_directions(self):
         source = SimpleNamespace(
             height=lambda xy: 0.035 * xy[:, 0],
@@ -33,17 +59,8 @@ class TramWalkTests(unittest.TestCase):
         self.assertEqual(len(world.support.rail_walk_contacts), 1)
         self.assertTrue(len(world["rail head"][1]))
         self.assertTrue(len(world["tram flangeway"][1]))
+        self.assert_walk(world, 1.4)
         for sign in (-1, 1):
-            trace = world.paved_walk_route(
-                (0, -sign * 1.4),
-                (0, sign * 1.4),
-                shapely.box(-3, -3, 3, 3),
-                width=0.8,
-                maximum_grade=0.08,
-                maximum_crossfall=0.02,
-            )
-            self.assertIsNotNone(trace)
-            self.assertAlmostEqual(trace.length, 2.8)
             head = RAIL_HEAD_SPACING_M / 2
             groove = head - (RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M) / 2
             for y in (head, groove):
@@ -61,7 +78,7 @@ class TramWalkTests(unittest.TestCase):
 
         def fit(paths):
             v, f, spans = fit_tram_walks(
-                vertices, faces, [self.track], slab, paths, roads
+                vertices, faces, [self.track, self.track.reverse()], slab, paths, roads
             )
             self.assertIs(v, vertices)
             self.assertIs(f, faces)
@@ -84,9 +101,8 @@ class TramWalkTests(unittest.TestCase):
             ]
         )
         self.assertFalse(fit(invalid))
-        contacts = fit(
-            [*invalid, (self.walk, self.tags), (self.walk.reverse(), self.tags)]
-        )
+        clipped = shapely.LineString([(2e-7, 8), (2e-7, -8)])
+        contacts = fit([*invalid, (self.walk, self.tags), (clipped, self.tags)])
         self.assertEqual(len(contacts), 1)
         mesh, _ = contacts[0]
         self.assertLessEqual(abs(mesh.vertices[:, 0]).max(), 0.9)
