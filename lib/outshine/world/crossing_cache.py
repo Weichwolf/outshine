@@ -24,7 +24,7 @@ def crossing_key(
         return None
     # Bump for grading, clearance, drainage or frontage rule changes.
     recipe = (
-        "ground-crossings-v12-paired-grades", np.__version__, scipy.__version__, clarabel.__version__,
+        "ground-crossings-v13-walk-shoulders", np.__version__, scipy.__version__, clarabel.__version__,
         shapely.__version__, shapely.geos_version, JUNCTION_BUDGET,
     )
     digest = cache_digest(repr(recipe).encode())

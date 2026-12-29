@@ -22,6 +22,9 @@ from outshine.architecture.transport.pavement_link_layouts import (
     receiving_walk_turns,
 )
 from outshine.architecture.transport.pavement_links import fit_pavement_link
+from outshine.architecture.transport.pavement_shoulders import fit_walk_shoulders
+from outshine.architecture.transport.road_grades import SHOULDER_GRADE
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -69,6 +72,31 @@ def _sloping_receiver(receiver, crossfall):
 
 
 class HillsideWalkTest(unittest.TestCase):
+    def test_walk_blends_into_the_bank_and_keeps_a_wall_next_to_a_foundation(self):
+        ground = _empty_surfaces()
+        ground["grass"] = _panels((-1, -2, 2, 0), (2, -2, 5, 0))
+        ground["ground"] = _panels((-1, 0, 2, 2), (2, 0, 5, 2))
+        for vertices, _ in ground.values():
+            vertices[:, 2] = 0.24 + 0.02 * vertices[:, 0]
+        vertices, faces = _panels((0, -0.5, 4, 0.5))
+        vertices[:, 2] = 0.02 * vertices[:, 0]
+        walk = Mesh(vertices, faces)
+        area = shapely.box(0, -1.3, 4, 0.6)
+        patches, (edges, levels), graded = fit_walk_shoulders(walk, area, ground, ground)
+        self.assertTrue(graded.equals(area))
+        # Grass has space to meet the path. On the other side only 10 cm
+        # separate the pavement from a fixed foundation.
+        samples = np.array([[2, -1.4], [2, -1.3], [2, -0.5], [2, 0], [2, 0.5], [2, 0.6]])
+        grass = surface_elevations(patches["grass"], samples)
+        soil = surface_elevations(patches["ground"], samples)
+        np.testing.assert_allclose(grass[:3], [0.28, 0.28, 0.04])
+        np.testing.assert_allclose(soil[-2:], [0.28 - 0.1 * SHOULDER_GRADE, 0.28])
+        self.assertFalse(np.isfinite(grass[3:]).any() or np.isfinite(soil[:4]).any())
+        self.assertAlmostEqual(surface_elevations(patches["sidewalk"], samples[3:4])[0], 0.04)
+        at = np.linalg.norm(edges[:, :, :2] - samples[4], axis=2) < 1e-7
+        self.assertTrue(at.any())
+        np.testing.assert_allclose(levels[at], soil[4])
+
     def test_bent_walk_meets_an_oblique_pavement_edge_without_sliver_faces(self):
         grid = np.arange(-1, 6, 0.25)
         xy = np.stack(np.meshgrid(grid, grid), axis=-1).reshape(-1, 2)

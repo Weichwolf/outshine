@@ -55,6 +55,7 @@ class PavementLinkLayout:
     landing: TurningSpace | None = None
     departure: shapely.LineString | None = None
     destination: GroundCrosswalk | None = None
+    grading_area: shapely.Geometry | None = None
 
 
 def restricted_walk_pavement(routes):
@@ -196,7 +197,12 @@ def _paired_link(neighbours, region, flat, available, start, opposite, approach)
     if not course.is_simple or not available.covers(footprint):
         return None
     traversal = shapely.LineString([opposite, *course.coords, far])
-    return PavementLinkLayout(course, traversal, footprint, destination=other)
+    grading_area = course.buffer(
+        LINK_WIDTH_M / 2 + PASSAGE_WIDTH_M, quad_segs=16, cap_style="flat"
+    ).intersection(available)
+    return PavementLinkLayout(
+        course, traversal, footprint, destination=other, grading_area=grading_area
+    )
 
 
 def _landing_seats(seats, origin, elevations):
