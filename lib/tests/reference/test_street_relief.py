@@ -4,8 +4,10 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.rail_parameters import TRAM_GRADE_LIMIT
-from outshine.architecture.transport.street_relief import street_datum
+from outshine.architecture.transport.road_grades import SHOULDER_GRADE
+from outshine.architecture.transport.street_relief import _fit_profile, street_datum
 from outshine.terrain.lattice import lattice, terrain_height
+from scipy import sparse
 
 
 class StreetReliefTest(unittest.TestCase):
@@ -17,6 +19,27 @@ class StreetReliefTest(unittest.TestCase):
 
     def fit(self, vertices, track, road, water=()):
         return street_datum(vertices, self.quads, (track,), ((road, 3.4, 0.17),), water)
+
+    def test_levelling_a_track_can_transfer_grade_to_a_flat_bank(self):
+        # Two free heights at one metre spacing between fixed rail and water.
+        gradients = sparse.csc_matrix([[1, 0], [-1, 1], [0, -1]], dtype=float)
+        limits = np.array([TRAM_GRADE_LIMIT, SHOULDER_GRADE, SHOULDER_GRADE])
+        for rise in (-0.85, 0.85):
+            prior = np.array([rise, 0.0, 0.0])
+            shift = _fit_profile(
+                sparse.eye(2, format="csc"),
+                np.zeros(2),
+                gradients,
+                prior,
+                limits,
+                1,
+                1,
+                8,
+            )
+            self.assertIsNotNone(shift)
+            grade = abs(gradients @ shift + prior)
+            np.testing.assert_array_less(grade, limits + 1e-4)
+            self.assertGreater(grade[2], 0.23)
 
     def test_parallel_street_and_tram_share_the_hillside(self):
         bank = shapely.box(-96, -96, 96, -64)
