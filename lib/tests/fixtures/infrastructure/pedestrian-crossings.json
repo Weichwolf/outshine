@@ -240,12 +240,16 @@
     "radius_m": 48,
     "walk": 247153020,
     "road": 246667450,
-    "ports_enu_m": [[-7.615501020, 1.164025158], [7.081160319, -19.949548064]],
+    "ports_enu_m": [[7.081160319, -19.949548064], [-6.80088469, 25.96093848]],
+    "retained_port_enu_m": [-7.615501020, 1.164025158],
+    "door_enu_m": [-9.98664557, 25.48578875],
+    "risers": 7,
+    "headroom_m": 2.10,
     "width_m": 0.80,
     "maximum_grade": 0.08,
     "maximum_crossfall": 0.02,
     "minimum_connected_walk_m": 27,
-    "minimum_swept_trace_m": 27
+    "minimum_swept_trace_m": 54
   },
   {
     "id": "new-york-queensboro-walk-link",

@@ -235,6 +235,7 @@ from outshine.water.water_surface import (
     water_bodies,
 )
 from outshine.world.coupled_forks import CoupledForkRepair
+from outshine.world.entrance_connections import connect_entrances
 from outshine.world.geometry_products import (
     LocalGeometry,
     RejectedBridgeCap,
@@ -2007,6 +2008,7 @@ def _assemble(
     )
     for canopy in architecture.entrance_canopies.values():
         draw_entrance_canopy(meshes, canopy)
+    connect_entrances(meshes, support, architecture, bodies)
     approach_start = len(meshes.get("paving", ((), ()))[1])
     excavation, paving = pave_entrances(
         meshes,
