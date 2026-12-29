@@ -40,6 +40,7 @@ from .heights import (
 )
 from .heights import grade_linprog as linprog
 from .junction_grade_constraints import (
+    LOCAL_GRADE_CHANGE,
     GradeSubdivision,
     junction_grade_constraints,
     junction_road_sections,
@@ -506,6 +507,7 @@ def _rebuild_crossing(
     drainage=(),
     retessellate=False,
     exact_walk=False,
+    grade_change_limit=LOCAL_GRADE_CHANGE,
     vehicle_reference=None,
     surface_grade=None,
     solve=_solve,
@@ -528,6 +530,7 @@ def _rebuild_crossing(
             *limits,
             remeshed_faces=remeshed,
             original_road_height=_road_height(road_points, road_faces),
+            grade_change_limit=grade_change_limit,
             vehicle_reference=vehicle_reference,
             surface_grade=surface_grade,
             minimum_walk_overlap=0.0 if retessellate or exact_walk else 1e-8,
