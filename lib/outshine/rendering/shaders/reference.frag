@@ -158,7 +158,6 @@ uniform float solarIrradianceScale = 1.;
 uniform vec3 skyIrradiance[9];
 uniform sampler2DArray waterSky;
 uniform sampler2D skySpecularMap;
-uniform sampler2D skyBrdf;
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
 uniform int skylightStride = 1;
 #include "local_skylight.glsl"
@@ -870,7 +869,8 @@ void main(){
     if (glassIor > 1.) {
       reflectance = vec3(paneReflectance(dielectricFresnel(nv, glassIor)));
     } else {
-      vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
+      vec2 uv = environmentTile(vec2(roughness, nv), float(kEnvironmentBrdfLevel));
+      vec2 brdf = textureLod(skySpecularMap, uv, 0.).rg;
       reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
     }
     vec3 reflection = reflect(-view, n);

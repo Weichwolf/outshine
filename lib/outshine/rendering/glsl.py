@@ -735,21 +735,15 @@ def sky_specular_atlas(ctx, source):
     prog["skyRadiance"].value = 0
     quad = ctx.vertex_array(prog, [])
     atlas = ctx.texture((span, span * int(values["kEnvironmentLevels"])), 4, dtype="f2")
-    brdf = ctx.texture((64, 64), 2, dtype="f2")
-    for integrate_brdf, texture in ((False, atlas), (True, brdf)):
-        texture.repeat_x = texture.repeat_y = False
-        texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
-        target = ctx.framebuffer([texture])
-        target.use()
-        target.clear()
-        prog["integrateBrdf"].value = integrate_brdf
-        prog["extent"].value = texture.size
-        quad.render(vertices=3)
-        previous.use()
-        target.release()
-    for resource in (quad, prog):
+    atlas.repeat_x = atlas.repeat_y = False
+    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    target = ctx.framebuffer([atlas])
+    target.use()
+    quad.render(vertices=3)
+    previous.use()
+    for resource in (target, quad, prog):
         resource.release()
-    return atlas, brdf
+    return atlas
 
 
 def projection(world):
@@ -2321,6 +2315,9 @@ def bind_surface_defaults(ctx, program):
     ):
         program[name].value = unit
         fallback.use(unit)
+    if "opaqueDepth" in program:
+        program["opaqueDepth"].value = OPAQUE_DEPTH_UNIT
+        fallback.use(OPAQUE_DEPTH_UNIT)
     if "spotlightDepth" not in program:
         return (fallback,)
     program["spotlightData"].value = SPOTLIGHT_TEXTURE_UNIT
@@ -3485,7 +3482,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         rotating and world.submerged is None and world.woodland_floor is not None
         and not world.woodland_floor.is_empty
     )
-    use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
+    # The full variant uses 16 fragment samplers. Binding indices address
+    # the combined texture units, independently of the per-stage count.
+    use_prepass = rotating and allow_skylight
     defines = ["OUTSHINE_DIFFUSE_PROBES"] if rotating else []
     if capturing:
         defines.append("OUTSHINE_TRAVEL")
@@ -3559,9 +3558,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     (sun_map_texture or sky).use(11)
     sky_irradiance = diffuse_coefficients(radiance).tobytes()
     prog["skyIrradiance"].write(sky_irradiance)
-    atlas, brdf = sky_specular_atlas(ctx, source)
+    atlas = sky_specular_atlas(ctx, source)
     atlas.use(7)
-    brdf.use(8)
     sky_for_water = (
         (radiance, filter_water_sky(radiance, world.water_waves))
         if world.water_plan and not world.submerged
@@ -3576,7 +3574,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     water_environment.filter = (moderngl.LINEAR, moderngl.LINEAR)
     water_environment.use(10)
     prog["skySpecularMap"].value = 7
-    prog["skyBrdf"].value = 8
     prog["waterSky"].value = 10
     prog["lunarSkyScale"].value = lunar_flux / REFERENCE_SOLAR_IRRADIANCE
     defaults = bind_surface_defaults(ctx, prog)
@@ -4026,7 +4023,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     buffers = resources.enter_context(FrameBuffers(ctx, readable_depth=rotating))
     prepass = None
     if use_prepass:
-        prog["opaqueDepth"].value = OPAQUE_DEPTH_UNIT
         depth_texture = buffers.own(_view_depth(ctx, target.size, True))
         prepass = buffers.own(ctx.framebuffer(depth_attachment=depth_texture))
     attachments = fields
@@ -4069,7 +4065,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         sky.release()
         if lunar_sky is not None:
             lunar_sky.release()
-        for texture in (atlas, brdf, source, water_environment):
+        for texture in (atlas, source, water_environment):
             texture.release()
 
     original_indices = {id(batch.indices) for batch in draws} if probe_plants else set()
@@ -4170,7 +4166,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         defaults[0].use(REFLECTION_TEXTURE_UNIT)
         shadow.use(SHADOW_TEXTURE_UNIT)
         atlas.use(7)
-        brdf.use(8)
         veil.use(1)
         surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
         layout.bind_to_uniform_block(1)

@@ -146,6 +146,7 @@ class GlslShadowTest(unittest.TestCase):
                 ("OUTSHINE_SPOTLIGHTS",),
                 ("OUTSHINE_LOCAL_SKYLIGHT",),
                 ("OUTSHINE_SPOTLIGHTS", "OUTSHINE_LOCAL_SKYLIGHT"),
+                ("OUTSHINE_SPOTLIGHTS", "OUTSHINE_LOCAL_SKYLIGHT", "OUTSHINE_OPAQUE_DEPTH"),
             ):
                 with self.subTest(defines=defines):
                     program = ctx.program(
@@ -160,7 +161,7 @@ class GlslShadowTest(unittest.TestCase):
                     self.assertLessEqual(sum(active.values()), 16, active)
                     defaults = glsl.bind_surface_defaults(ctx, program)
                     supplied_by_scene = {
-                        "veil", "cloudSunMap", "skySpecularMap", "skyBrdf", "surfaceAtlas", "waterSky"
+                        "veil", "cloudSunMap", "skySpecularMap", "surfaceAtlas", "waterSky"
                     }
                     optional = active.keys() - supplied_by_scene
                     units = {program[name].value for name in optional}
