@@ -366,6 +366,12 @@ Surfaces reuse radiance only from texels whose depth agrees with the
 receiver. Ground detail fades into a height-checked plan view as the
 baseline grows relative to the viewing distance. Newly exposed points
 sample direct shadows, sky visibility and diffuse ground return.
+Where resident lamp shadows fit, newly visible receivers also use the
+world-space spotlight lists. Only the live fraction needs a new light
+evaluation. Ground and panorama samples already contain lamp light.
+The receiver ID selects lens and sign emission from the material palette.
+After a full geometry excursion, restore the station's shadow windows
+before shading the first translated view or refilling its ground pages.
 The outer local shadow tile covers the walk and its fine ground pages in
 every direction. The inner tile keeps dense contact shadows near the anchor.
 The light field bounds camera travel. The allowed enlargement of distant
