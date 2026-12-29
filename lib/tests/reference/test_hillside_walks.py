@@ -11,9 +11,29 @@ from outshine.architecture.transport.hillside_walks import (
     walk_axes,
 )
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
-from outshine.architecture.transport.pavement_link_layouts import LINK_WIDTH_M
+from outshine.architecture.transport.pavement_link_layouts import (
+    LINK_WIDTH_M,
+    PavementLinkLayout,
+    receiving_walk_turns,
+)
 from outshine.architecture.transport.pavement_links import fit_pavement_link
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
+
+
+def _sloping_receiver(receiver, crossfall):
+    def panels(area, grade):
+        xy = shapely.get_coordinates(area)[:-1]
+        return np.c_[xy, grade * (xy[:, 0] - 8)]
+
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    surfaces = {name: (np.empty((0, 3)), faces[:0]) for name in PAVED_WALK_MATERIALS}
+    surfaces["sidewalk"] = (
+        np.vstack([panels(shapely.box(-1, -1, 1, 1), 0), panels(receiver, crossfall)]),
+        np.vstack([faces, faces + 4]),
+    )
+    soil = shapely.box(1, -2, receiver.bounds[0], 2)
+    surfaces["ground"] = (panels(soil, 0), faces)
+    return surfaces
 
 
 class HillsideWalkTest(unittest.TestCase):
@@ -54,12 +74,54 @@ class HillsideWalkTest(unittest.TestCase):
                 hillside_course(source, approach, centre, height, blocked, 12)
             )
 
-    def test_turn_is_level_across_the_sloping_receiver(self):
-        def panels(area, grade):
-            xy = shapely.get_coordinates(area)[:-1]
-            return np.c_[xy, grade * (xy[:, 0] - 8)]
+    def test_sloping_walk_has_room_to_turn_after_the_crossing_link(self):
+        course = shapely.LineString([(0, 0), (8 + LINK_WIDTH_M / 2, 0)])
+        receiver = shapely.box(6.8, -9, 9.2, 9)
+        link = PavementLinkLayout(
+            course,
+            shapely.LineString([(-0.5, 0), (0, 0), (8, 0)]),
+            course.buffer(LINK_WIDTH_M / 2, cap_style="flat"),
+            receiver,
+        )
+        flat = _sloping_receiver(receiver, 0.01)
+        self.assertIsNone(next(receiving_walk_turns(link, flat)).landing)
+        narrow = shapely.box(7.3, -9, 8.7, 9)
+        turns = receiving_walk_turns(
+            replace(link, receiving_area=narrow), _sloping_receiver(narrow, 0.12)
+        )
+        self.assertFalse(any(turn.landing for turn in turns))
 
-        entry = shapely.box(-1, -1, 1, 1)
+        for grade in (-0.12, 0.12):
+            surfaces = _sloping_receiver(receiver, grade)
+            turn = next(receiving_walk_turns(link, surfaces))
+            self.assertIsNotNone(turn.landing)
+            self.assertTrue(receiver.covers(turn.landing.floor))
+            built = fit_pavement_link(
+                turn.course,
+                turn.footprint,
+                LINK_WIDTH_M,
+                surfaces,
+                maximum_change_m=0.5,
+                landing=turn.landing,
+            )
+            self.assertIsNotNone(built)
+            end = turn.course.coords[-1]
+            for side in (-0.34, 0.34):
+                path = find_paved_walk(
+                    built,
+                    turn.footprint,
+                    (0.5, 0),
+                    (end[0] + side, end[1]),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_sites=1024,
+                    maximum_traces=128,
+                    verified_guides=(turn.course,),
+                )
+                self.assertIsNotNone(path)
+
+    def test_turn_is_level_across_the_sloping_receiver(self):
         receiver = shapely.box(7.1, -4, 8.9, 4)
         host = shapely.LineString([(8, -4), (8, 4)])
         paths = [(host, {"class": "path", "subclass": "pedestrian"})]
@@ -73,15 +135,7 @@ class HillsideWalkTest(unittest.TestCase):
         course = shapely.LineString([(0, 0), centre])
         strip = course.buffer(LINK_WIDTH_M / 2, cap_style="flat")
         landing = TurningSpace(floor, apron.boundary.difference(strip), 0)
-        faces = np.array([[0, 1, 2], [0, 2, 3]])
-        surfaces = {
-            name: (np.empty((0, 3)), faces[:0]) for name in PAVED_WALK_MATERIALS
-        }
-        surfaces["sidewalk"] = (
-            np.vstack([panels(entry, 0), panels(receiver, 0.065)]),
-            np.vstack([faces, faces + 4]),
-        )
-        surfaces["ground"] = (panels(shapely.box(1, -2, 7.1, 2), 0), faces)
+        surfaces = _sloping_receiver(receiver, 0.065)
         area = strip.union(apron)
 
         def fit(turn):
