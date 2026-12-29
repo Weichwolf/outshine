@@ -186,7 +186,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel, is_ground
+from outshine.rendering.travel import EMITTERS, Travel, is_ground
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -358,6 +358,7 @@ def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
     if path.name == "near_lighting.frag":
         columns, rows = SKYLIGHT_ATLAS_TILES
+        src = src.replace("EMITTER_COUNT", str(len(EMITTERS)))
         src = src.replace("SKY_SAMPLES", str(columns * rows)).replace("SKY_TAPS", str(SKYLIGHT_TRAVEL_TAPS))
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
@@ -4150,7 +4151,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         # merge neighbouring sprays into a solid that fails in silhouette.
         travel = Travel(
             field, resources, world, travel_reach, colour_draws, view_parts, shader, variants=travel_variants,
-            travel_detail=materials.travel_detail,
+            travel_detail=materials.travel_detail, spotlights=bool(fixed_lights),
         )
         _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size

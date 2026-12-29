@@ -246,6 +246,52 @@ void main() {
                     edge = max(abs((x + .5) * PAGE_M) for x, _ in window.missing) + .5 * PAGE_SPAN
                     self.assertLessEqual(edge, .5 * min(available, trip.span))
 
+    def test_walking_past_a_corner_reveals_the_lens_and_a_lit_wall(self):
+        from outshine import Spotlight
+        from outshine.materials.palette import TUNNEL_LIGHT_LENS, surface_emission
+
+        ctx, target, _ = self._station()
+        world = SimpleNamespace(
+            eye=np.array([-3., 0., 1.7]), look=direction(0., 0.), focal=700.,
+            frame=SimpleNamespace(datum=0., metric=lambda lon, lat: [(lon, lat)]),
+            spotlights=(Spotlight(0, 0, 1.7, 0, 0, 38, 300, 12),),
+        )
+        with ExitStack() as resources:
+            program = ctx.program(
+                vertex_shader=shader(SHADERS / "reference.vert"),
+                fragment_shader="#version 410 core\nvoid main() {}",
+            )
+            resources.callback(program.release)
+
+            def panel(name, left, right):
+                batch = upload(
+                    ctx, program, name, [(left, 4., 0.), (right, 4., 0.), (right, 4., 3.), (left, 4., 3.)],
+                    [(0, 1, 2), (0, 2, 3)], [(0., 0., 0., 0., 1.)],
+                )
+                resources.callback(batch.release)
+                return batch
+
+            station = StationPanorama(ctx, target, resources)
+            panels = [panel(TUNNEL_LIGHT_LENS, -3., -2.), panel("wall", -2., 3.)]
+            trip = Travel(station, resources, world, 24., panels, {}, shader, spotlights=True)
+            for field in (station, trip.distant):
+                field.capture(world, lambda _: target.clear(depth=1.))
+            trip.view = DepthReprojection(trip.distant, resources, shader, target=trip.background)
+            trip.shadow = ctx.texture((1, 1), 1)
+            resources.callback(trip.shadow.release)
+            trip.program["spotlightData"].value = glsl.SPOTLIGHT_TEXTURE_UNIT
+            trip.program["spotlightDepth"].value = glsl.SPOTLIGHT_DEPTH_UNIT
+            for texture in glsl.render_spotlight_shadows(ctx, trip.program, (), world):
+                resources.callback(texture.release)
+            world.eye = np.array([0., 0., 1.7])
+            trip.project(world, projection(world)[0], world.eye - trip.origin, nullcontext)
+            pixels = np.frombuffer(target.color_attachments[0].read(), "f4").reshape(*target.size[::-1], 4)
+            row = pixels[target.height // 2, :, :3]
+            np.testing.assert_allclose(row[30], surface_emission(TUNNEL_LIGHT_LENS), atol=1e-5)
+            self.assertGreater(row[96].min(), 0.)
+            self.assertEqual(row[160].max(), 0.)
+            self.assertEqual(ctx.error, "GL_NO_ERROR")
+
     def test_pavement_and_a_more_distant_trunk_move_at_different_rates(self):
         ctx, target, _ = self._station()
         world = SimpleNamespace(eye=np.array([0., 0., 1.7]), focal=700., look=direction(0, -21))
