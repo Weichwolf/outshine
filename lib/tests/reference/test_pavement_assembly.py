@@ -157,7 +157,7 @@ def road_finish(world, material):
     return lambda xy: np.maximum.reduce([sample(xy) for sample in surfaces])
 
 
-def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
+def retained_walk_crossing(rotation, *, neighbouring_crossing=False, cache=None):
     def height(xy):
         x, y = (xy @ rotation).T
         return 0.11 * x + 0.011 * y + 0.35 * np.clip((abs(y) - 5.5) / 2, 0, 1)
@@ -200,7 +200,7 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
                 ),
             )
         )
-    return assemble(SimpleNamespace(height=height, features=features), 34)
+    return assemble(SimpleNamespace(height=height, features=features, partition_cache=cache), 34)
 
 
 class PavementAssemblyTest(unittest.TestCase):

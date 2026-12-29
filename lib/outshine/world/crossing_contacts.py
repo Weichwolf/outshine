@@ -1149,19 +1149,22 @@ def install_crossing_fits(
         return crossings, ramps, approaches
     names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, raised = grade_surfaces(meshes, ground_faces, names)
+    original = crossings, ramps, approaches
     key = None
-    if cache is not None and not (ramps or approaches or ramp_approaches or service_walks):
+    if cache is not None:
         key = crossing_key(
             crossings, routes, pavement, surfaces, meshes, ground_faces,
             extent, reserved, covered_sources, plinths,
+            approaches=approaches, ramps=ramps, ramp_approaches=ramp_approaches,
+            service_walks=service_walks,
         )
     if key is not None:
         path = cache / f"{key}.npz"
-        saved = read_crossings(path, key, crossings, (*names, "retaining wall"))
+        saved = read_crossings(path, key, original, (*names, "retaining wall"))
         if saved is not None:
-            built, edits = saved
+            result, edits = saved
             _publish_crossing_edits(meshes, ground_faces, edits, raised)
-            return built, ramps, ()
+            return result
         token = fit_timeout.set(False)
     try:
         result, edits = _fit_crossings(
@@ -1169,7 +1172,7 @@ def install_crossing_fits(
             list(approaches), ramps, ramp_approaches, service_walks, covered_sources, plinths,
         )
         if key is not None and not fit_timeout.get():
-            store_crossings(path, key, crossings, result[0], edits)
+            store_crossings(path, key, original, result, edits)
     finally:
         if key is not None:
             fit_timeout.reset(token)
