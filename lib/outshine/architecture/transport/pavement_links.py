@@ -48,6 +48,7 @@ def fit_pavement_link(
     *,
     maximum_change_m,
     drainage=(),
+    landing=None,
     through=None,
     strict_ties=False,
     surface_grade=None,
@@ -112,6 +113,8 @@ def fit_pavement_link(
     seams = shapely.linestrings(
         points[[0, -1], None] + width * np.array([[-0.5], [0.5]]) * lateral[:, None]
     )
+    if landing is not None:
+        seams = seams[:1]
     profiles = tuple(pavement_edge_profile(pavement, index, seam) for seam in seams)
     if any(profile is None for profile in profiles):
         return None
@@ -124,6 +127,8 @@ def fit_pavement_link(
     contact_heights = shapely.get_z(
         shapely.line_interpolate_point(profiles, 0.5, normalized=True)
     )
+    if landing is not None:
+        contact_heights = np.append(contact_heights, landing.level)
     reachable_rise = course.length * MAXIMUM_GRADE + 2 * CONTACT_TOLERANCE_M
     if np.ptp(contact_heights) > reachable_rise:
         return None
@@ -151,6 +156,8 @@ def fit_pavement_link(
             knots[:, 0] = x
             knots[[0, -1], 1] = [-width / 2, width / 2]
             breaks.append(shapely.LineString(knots))
+    if landing is not None:
+        breaks.append(landing.floor.boundary)
     lattice = patch_mesh(
         patch,
         lambda xy: np.zeros(len(xy)),
@@ -183,6 +190,16 @@ def fit_pavement_link(
         pinned |= at
     if not np.isfinite(height).all():
         return None
+    if landing is not None:
+        on_floor = shapely.dwithin(locations, landing.floor, 2 * CONTACT_TOLERANCE_M)
+        if np.any(pinned & on_floor) or np.any(
+            abs(height[on_floor] - landing.level) > maximum_change_m
+        ):
+            return None
+        height[on_floor] = landing.level
+        pinned |= on_floor | shapely.dwithin(
+            locations, landing.rim, 2 * CONTACT_TOLERANCE_M
+        )
     mesh = Mesh(np.c_[xy, height], lattice.triangles)
     if strict_ties:
         # A pinned transverse edge fixes the derivative on the adjoining
