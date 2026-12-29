@@ -30,6 +30,7 @@ from .passage_pavement import MINIMUM_END_CROSSFALL_REACH_M
 from .paved_walk_routes import PavedWalkSurface, find_paved_walk, sparse_walk_sites
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET
+from .pavement_links import LINK_SPACING_M
 from .relative_walk_approaches import ROUND_SEGMENTS, _clearance_radius
 from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
 from .route_class import route_class
@@ -167,6 +168,44 @@ def _landing_seats(seats, origin, elevations):
     return tuple(seats[index] for index in chosen)
 
 
+def _receiving_landing(layout, direction, walk, index, support):
+    """Give a steep cross-slope a level approach and room to turn."""
+    tail = np.asarray(layout.traversal.coords[-1])
+    goal = tail + MINIMUM_END_CROSSFALL_REACH_M * direction
+    step = PASSAGE_WIDTH_M * direction
+    required = shapely.LineString([goal - 3 * step, goal + 2 * step]).buffer(
+        PASSAGE_WIDTH_M, cap_style="flat"
+    )
+    receiver = layout.receiving_area
+    if not receiver.covers(required):
+        return None
+    normal = direction[::-1] * [-1, 1] * (LINK_WIDTH_M / 2)
+    edge = shapely.LineString([goal - normal, goal + normal])
+    profile = pavement_edge_profile(walk, index, edge)
+    if profile is None or profile_grade(profile) <= CROSSING_CROSSFALL:
+        return None
+    course = shapely.LineString([*layout.course.coords[:-1], tail, goal])
+    if not course.is_simple:
+        return None
+    floor = shapely.LineString([goal - 2 * step, goal + step]).buffer(
+        PASSAGE_WIDTH_M, cap_style="flat"
+    )
+    # Transition across the existing pavement. Only the outside verge and
+    # the incoming strip can take a retaining edge.
+    strip = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
+    shoulder = course.buffer(LINK_WIDTH_M / 2 + PASSAGE_WIDTH_M, quad_segs=3)
+    blend = shoulder.union(floor.buffer(PASSAGE_WIDTH_M, join_style="mitre"))
+    apron = blend.intersection(receiver)
+    footprint = strip.intersection(support).union(apron)
+    if footprint.geom_type != "Polygon" or footprint.interiors:
+        return None
+    rim = apron.boundary.difference(strip.buffer(LINK_SPACING_M))
+    rim = rim.difference(receiver.boundary.buffer(LINK_SPACING_M))
+    landing = TurningSpace(floor, rim, profile.interpolate(0.5, normalized=True).z)
+    traversal = shapely.LineString([*layout.traversal.coords, goal])
+    return PavementLinkLayout(course, traversal, footprint, receiver, landing)
+
+
 def receiving_walk_turns(layout, surfaces):
     area = layout.receiving_area
     if area is None or area.is_empty:
@@ -193,6 +232,12 @@ def receiving_walk_turns(layout, surfaces):
     original = list(layout.course.coords)[:-1]
     tries = 0
     for direction in (along, -along):
+        landing = _receiving_landing(layout, direction, walk, index, support)
+        if landing is not None:
+            yield landing
+            tries += 1
+            if tries >= _SEAT_TRIALS:
+                return
         order = np.argsort(-(_BEARINGS @ direction), kind="stable")
         for reach in MINIMUM_END_CROSSFALL_REACH_M * np.array([1, 2 / 3, 1 / 3]):
             goal = tail + reach * direction
@@ -311,6 +356,10 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
     def link_layouts(
         origin, opposite, approach, region, target, seats, *, reshape_landing=False
     ):
+        # Cut just inside the snapped crossing end. A cut on its nominal
+        # axis can leave a thin strip of the old, steeper shoulder.
+        lead_in = approach - origin
+        start = origin - CONTACT_TOLERANCE_M * lead_in / np.linalg.norm(lead_in)
         for _, x, y, dx, dy, lead, tail in seats:
             seam = (x, y)
             if reshape_landing:
@@ -329,7 +378,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
             )
             if path is None or not (knots := _shortcuts(path, region)):
                 continue
-            course = shapely.LineString([origin, *knots, seam])
+            course = shapely.LineString([start, *knots, seam])
             outline = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
             footprint = outline.intersection(available).buffer(0)
             if (
