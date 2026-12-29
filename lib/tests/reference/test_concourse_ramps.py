@@ -8,6 +8,7 @@ from outshine.architecture.buildings.building_passages import BuildingPassage
 from outshine.architecture.buildings.concourse_ramps import connect_concourses
 from outshine.architecture.buildings.hall_concourses import HallConcourse
 from outshine.architecture.covered_access import PassagePlan
+from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.stair_hall_grades import (
     _HallWalk,
     grade_hall_floors,
@@ -39,7 +40,7 @@ class ConcourseRampTest(unittest.TestCase):
         head, link = passage(entry, 0), passage(exit, sill)
         hall = HallConcourse(
             self.main,
-            self.main.boundary,
+            shapely.LineString([(26, 6), (26, 9)]),
             sill,
             self.main,
             11,
@@ -99,6 +100,38 @@ class ConcourseRampTest(unittest.TestCase):
             )
             np.testing.assert_allclose(fitted[1][:, 2], (0, sill / 2, sill))
             np.testing.assert_allclose(edge[1][:, 2], sill)
+
+    def test_foundation_retains_the_aisle_but_the_open_rim_still_needs_a_wall(self):
+        plan, _ = self.plan()
+        (hall,) = plan.halls
+        # Two edges alongside the covered link and one exposed end of the hall.
+        ground = np.array(
+            [
+                [29.1, 2, 0],
+                [30.9, 2, 0],
+                [30.9, 5, 0],
+                [29.1, 5, 0],
+                [29.1, 10, 0],
+                [30.9, 10, 0],
+            ]
+        )
+        faces = np.array([[0, 1, 2], [2, 3, 0], [3, 2, 5], [3, 5, 4]])
+        walls = []
+        list(
+            earthwork_meshes(
+                ground,
+                faces,
+                hall,
+                "paving",
+                wall_sections=walls,
+                shared_rims=plan.hall_rims()[id(hall)],
+            )
+        )
+        [(tread, crest)] = walls
+        self.assertEqual(len(tread), 1)
+        np.testing.assert_allclose(tread[:, :, 1], 10)
+        np.testing.assert_allclose(tread[:, :, 2], hall.elevation)
+        np.testing.assert_allclose(crest[:, :, 2], 0)
 
     def test_reject_unsafe_connections_before_cutting_either_passage(self):
         for changes in (

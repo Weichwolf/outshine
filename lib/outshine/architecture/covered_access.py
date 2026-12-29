@@ -53,6 +53,21 @@ class PassagePlan:
     def has_paired_walks(self):
         return any(len(w.ground_branches) == 2 for w in self.walks)
 
+    def hall_rims(self):
+        """Let the fitted building walls retain the ground along covered edges."""
+        rims = {}
+        for hall in self.halls:
+            opening = self.walks[hall.walk_index] if hall.walk_index is not None else None
+            for form in self.forms:
+                if not any(p is opening or p is hall.link for p in form.passages):
+                    continue
+                sole = form.foundation.sole_m if form.foundation else form.bottom
+                if sole > hall.elevation or form.soffit < hall.ceiling:
+                    continue
+                for pier in form.piers:
+                    rims.setdefault(id(hall), []).append((pier.boundary, hall.heights))
+        return rims
+
     def reject_hall(self, failure: HallRejection) -> PassagePlan:
         """Remove one alternative from the original plan before replay."""
         index = failure.walk_index
