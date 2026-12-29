@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.transport import heights
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world import crossing_contacts
 from outshine.world.mesh import assemble
 
@@ -64,6 +65,39 @@ class CrossingCacheTest(TestCase):
             self.assertEqual(fit.call_count, 3)
         self.source.partition_cache = None
         self.compare(changed, self.draw())
+
+    def test_walk_and_retaining_walls_are_reused_together(self):
+        self.source.height = lambda xy: 0.04 * xy[:, 0] + 0.025 * xy[:, 1]
+        self.source.features[1:] = [
+            (
+                "transportation",
+                shapely.LineString([(0, -4), (0, 4)]),
+                {"class": "path", "subclass": "footway", "id": 12},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-6, 11), (18, 11)]),
+                {"class": "path", "subclass": "pedestrian", "id": 13},
+            ),
+        ]
+        first = assemble(self.source, 20)
+        self.assertIsNotNone(first.architecture.ground_crosswalks[0].connected_course)
+        self.assertGreater(len(first["retaining wall"][1]), 0)
+        with patch.object(
+            crossing_contacts, "_fit_crossings", side_effect=AssertionError
+        ):
+            self.compare(first, assemble(self.source, 20))
+
+    def test_restored_wall_indices_follow_existing_walls(self):
+        meshes = MeshBuffers()
+        vertices = np.array([[0, 0, 0], [0, 0, 1], [1, 0, 0]], dtype=float)
+        faces = np.array([[0, 1, 2]])
+        meshes.add("retaining wall", vertices, faces)
+        edits = {"retaining wall": (vertices + [0, 1, 0], faces)}
+        crossing_contacts._publish_crossing_edits(meshes, {}, edits, {})
+        points, triangles = meshes["retaining wall"]
+        np.testing.assert_array_equal(triangles, [[0, 1, 2], [3, 4, 5]])
+        np.testing.assert_array_equal(np.asarray(points)[:, 1], [0, 0, 0, 1, 1, 1])
 
     def test_interrupted_search_is_not_retained(self):
         original = crossing_contacts._fit_crossings
