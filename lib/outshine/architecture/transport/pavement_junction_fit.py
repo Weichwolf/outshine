@@ -161,21 +161,18 @@ def _solve(
     )
     directions = system[:, :-1]
     local = directions[:, free]
-    unit = eye(len(free), format="csc")
-    inequalities = vstack(
-        (
-            hstack((local, csr_matrix(local.shape))),
-            hstack((unit, -unit)),
-            hstack((-unit, -unit)),
-        ),
-        format="csc",
-    )
-    minimum = -vertical_limit if allow_lowering else 0.0
+    local.eliminate_zeros()
+    # A positive volume cost makes fill and cut mutually exclusive at each
+    # vertex. Their difference needs no auxiliary absolute-value constraints.
+    volumes = weight[free]
+    if allow_lowering:
+        local = hstack((local, -local), format="csc")
+        volumes = np.tile(volumes, 2)
     fit = linprog(
-        np.r_[np.zeros(len(free)), weight[free]],
-        A_ub=inequalities,
-        b_ub=np.r_[rhs, np.zeros(2 * len(free))],
-        bounds=[(minimum, vertical_limit)] * len(free) + [(0, None)] * len(free),
+        volumes,
+        A_ub=local,
+        b_ub=rhs,
+        bounds=(0, vertical_limit),
         method="highs-ds",
         options=_linear_options(budget),
     )
@@ -183,6 +180,8 @@ def _solve(
         return None
     result = np.zeros(len(mesh.vertices))
     result[free] = fit.x[: len(free)]
+    if allow_lowering:
+        result[free] -= fit.x[len(free) :]
     if ((directions @ result - rhs) / scale).max() > 1e-7:
         return None
     active = np.flatnonzero(abs(result) > CONTACT_TOLERANCE_M)
@@ -204,8 +203,9 @@ def _solve(
     cost = diags(weight, format="csc") + bending.T @ bending
     limit = eye(len(result), format="csc")
     constraints = vstack((directions, limit, -limit), format="csc")
+    cut_limit = vertical_limit if allow_lowering else 0.0
     bounds = np.r_[
-        rhs, np.full(len(result), vertical_limit), np.full(len(result), -minimum)
+        rhs, np.full(len(result), vertical_limit), np.full(len(result), cut_limit)
     ]
     remaining = deadline - monotonic()
     if remaining <= 0:

@@ -30,6 +30,7 @@ from .pavement_crossing_fit import (
     _transform,
 )
 from .pavement_junction_fit import (
+    _RETAINED_BUDGET,
     JUNCTION_BUDGET,
     _crossing_lattice,
     _solve,
@@ -156,7 +157,16 @@ def fit_crossing_chain(layout, crossing, routes, surfaces, extent, reserved):
         )
     except ValueError:
         return None
-    change = _solve(field, grid, system, rhs, scale, pinned, width * MAXIMUM_GRADE)
+    change = _solve(
+        field,
+        grid,
+        system,
+        rhs,
+        scale,
+        pinned,
+        width * MAXIMUM_GRADE,
+        budget=_RETAINED_BUDGET,
+    )
     if change is None:
         return None
     return (

@@ -3330,6 +3330,19 @@ class PavementAssemblyTest(unittest.TestCase):
                 bool(np.all(constraints @ change <= bounds + 1e-9)), permitted
             )
 
+    def test_crossfall_fit_respects_fill_only_ground_and_fixed_edges(self):
+        # A 14 cm rise across 1 m needs 12 cm of correction to reach 2%.
+        mesh = Mesh(np.array([[0, 0, 0.14], [1, 0, 0], [0, 1, 0]]), [[0, 1, 2]])
+        grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+        slope = csr_matrix([[1.0, -1.0, 0.0, 0.0]])
+        fixed = np.array([False, False, True])
+        args = mesh, grid, slope, np.array([-0.12]), np.ones(1), fixed
+        fit = solve_junction_correction(*args, 0.06)
+        np.testing.assert_allclose(fit, [-0.06, 0.06, 0], atol=1e-7)
+        self.assertIsNone(solve_junction_correction(*args, 0.06, allow_lowering=False))
+        raised = solve_junction_correction(*args, 0.12, allow_lowering=False)
+        np.testing.assert_allclose(raised, [0, 0.12, 0], atol=1e-7)
+
     def test_junction_softens_the_correction_at_fixed_boundary(self):
         area = shapely.box(-2, -2, 2, 2)
         mesh = patch_mesh(area, lambda xy: np.zeros(len(xy)), np.zeros(2), 1.0)
