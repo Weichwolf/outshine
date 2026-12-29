@@ -16,6 +16,7 @@ from .building_passages import (
     VAULT_SLAB_M,
     BuildingPassage,
 )
+from .concourse_ramps import connect_concourses
 from .hall_concourses import opening_piers
 
 
@@ -190,7 +191,9 @@ def open_hall_exits(plan, grades, transport, height, extent, obstacles):
         if start in updates:
             continue
         for walk in path.alternatives():
-            link = _fit_link(plan.forms, hosts, starts[start], walk, height, extent, blocked)
+            link = _fit_link(
+                plan.forms, hosts, starts[start], walk, height, extent, blocked
+            )
             if not link:
                 continue
             profile, changes = link
@@ -201,7 +204,8 @@ def open_hall_exits(plan, grades, transport, height, extent, obstacles):
                 forms=tuple(changes.get(i, f) for i, f in enumerate(plan.forms)),
             )
             break
-    return plan, [
+    grades = [
         (main, *(updates.get(tuple(side.origin), side) for side in sides))
         for main, *sides in grades
     ]
+    return connect_concourses(plan, grades, transport, hosts, blocked)

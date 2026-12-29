@@ -53,6 +53,7 @@ class _HallWalk:
     levels: tuple[float, float]
     blend_end: float | None = None
     indoor_floor: shapely.Polygon | None = None
+    receiver: object | None = None
 
     @property
     def reach(self):
@@ -77,6 +78,29 @@ class _HallWalk:
         run = self._run(shapely.get_coordinates(area))
         limits = np.interp([run.min(), run.max()], [self.start, self.stop], self.levels)
         return limits.min(), limits.max()
+
+    def to_concourse(self, axis, width, strip, landing):
+        """Join two fixed floors with a level turn at each end of the incline."""
+        length = axis.length
+        first, last = np.asarray(axis.coords)
+        levels = self.levels[-1], landing.elevation
+        # A half-width of overlap and a full turning width beyond each doorway.
+        pad = width * 1.5
+        if length <= 2 * pad or abs(levels[1] - levels[0]) > _GRADE * (
+            length - 2 * pad
+        ):
+            return
+        return _HallWalk(
+            axis,
+            first,
+            (last - first) / length,
+            width,
+            pad,
+            length - pad,
+            levels,
+            indoor_floor=strip,
+            receiver=landing,
+        )
 
     def to_indoor_door(self, path, width, height, *, clearances=()):
         """Keep every turn level once the walk reaches its indoor landing."""
@@ -103,7 +127,9 @@ class _HallWalk:
             return np.clip((self._run(points) - pad) / run, 0, 1)
 
         if clearances:
-            bounds = [(weights(samples), ground - MAX_CUT_FILL_M, ground + MAX_CUT_FILL_M)]
+            bounds = [
+                (weights(samples), ground - MAX_CUT_FILL_M, ground + MAX_CUT_FILL_M)
+            ]
             for area, low, high in clearances:
                 bounds.append((weights(shapely.get_coordinates(area)), low, high))
             end = _end_level(start, end, run, bounds)
@@ -308,6 +334,7 @@ def grade_hall_floors(partitions, plans, tops, graded):
     if not plans:
         yield from partitions
         return
+    receivers = [walk for walks in plans for walk in walks if walk.receiver is not None]
     for name, points, faces in partitions:
         if (
             name in PAVED_WALK_MATERIALS
@@ -317,4 +344,10 @@ def grade_hall_floors(partitions, plans, tops, graded):
         ):
             for walks in plans:
                 points = _grade(points, faces, walks)
+        elif name in graded:
+            # Seat the earthwork rim at the receiving floor. A raw terrain
+            # height here would add a retaining face across the new doorway.
+            links = [walk for walk in receivers if walk.receiver is graded[name][0]]
+            if links:
+                points = _grade(points, faces, links)
         yield name, points, faces
