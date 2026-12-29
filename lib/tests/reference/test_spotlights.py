@@ -332,6 +332,12 @@ void main() {
             self.assertAlmostEqual(values[2, 2], expected, delta=1e-8)
             self.assertGreater(values[3, 1], 0)
             np.testing.assert_array_equal(values[3, 2:], 0)
+            for name in ("spotlightGrid", "spotlightCells"):
+                sample[name].value = program[name].value
+            self.assertGreater(sample["spotlightGrid"].value[3], 0)
+            quad.render(vertices=3)
+            indexed = np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+            np.testing.assert_allclose(indexed, values.ravel(), rtol=1e-6)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (quad, target, sample, data, atlas, program, water, *defaults):
                 resource.release()

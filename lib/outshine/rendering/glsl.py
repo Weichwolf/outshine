@@ -171,6 +171,7 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
+from outshine.rendering.spotlight_grid import spotlight_grid
 from outshine.rendering.surface_atlas import (
     ReservedMipChain,
     SurfaceMap,
@@ -1540,9 +1541,12 @@ def render_spotlight_shadows(ctx, prog, draws, world, views=()):
         table[i, 2] = (*light.reference_intensity, inner_cos)
         table[i, 3, 0] = light.reach_m
         table[i, 4:] = projection.T
-    data = ctx.texture((table.shape[1], count), 4, table.tobytes(), dtype="f4")
+    table, origin, cells = spotlight_grid(table, ctx.info["GL_MAX_TEXTURE_SIZE"])
+    data = ctx.texture((table.shape[1], len(table)), 4, table, dtype="f4")
     data.use(SPOTLIGHT_TEXTURE_UNIT)
     prog["spotlightCount"].value = count
+    prog["spotlightGrid"].value = origin
+    prog["spotlightCells"].value = cells
     prog["spotlightShadowColumns"].value = columns
 
     atlas = ctx.depth_texture(atlas_size)
