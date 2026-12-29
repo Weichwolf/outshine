@@ -4138,10 +4138,20 @@ def _fit_ground_contacts(
             )
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
-    if ramps:
-        support.walk_terrain_edges = trim_walk_terrain_edges(
-            support.walk_terrain_edges, [floor.footprint for floor, _ in ramps]
+    if support.walk_terrain_edges is not None:
+        # The verified walking strip can be narrower than the marked crossing.
+        # Where it joins old paving the former soil margin is now an interior seam.
+        joined = [floor.footprint for floor, _ in ramps]
+        joined.extend(
+            item.connected_course.buffer(PASSAGE_WIDTH_M / 2)
+            for item in architecture.ground_crosswalks
+            if item.connected_course is not None
         )
+        if joined:
+            support.walk_terrain_edges = trim_walk_terrain_edges(
+                support.walk_terrain_edges, joined
+            )
+    if ramps:
         street_reservations = (
             bodies,
             track_paving,
