@@ -153,18 +153,22 @@ def _vector_parent(tile):
     return VECTOR_ZOOM, tile[1] >> shift, tile[2] >> shift
 
 
+# NW, NE, SW, SE tiles in map order. Lattice rows increase northward.
+_SEAM_QUADRANTS = ((0, 1), (0, 0), (1, 1), (1, 0))
+
+
 def _shifted_lattice(tiles, project):
     half = CELLS_PER_TILE // 2
-    northwest, northeast, southwest, southeast = tiles
+    northwest, northeast, southwest, _ = tiles
     longitude = np.r_[northwest.longitude[half:-1], northeast.longitude[: half + 1]]
     latitude = np.r_[southwest.latitude[half:-1], northwest.latitude[: half + 1]]
     axes = project(longitude, latitude)
-    south = np.hstack(
-        (_quadrant(southwest.height, 1, 1)[:, :-1], _quadrant(southeast.height, 1, 0))
+    nw, ne, sw, se = (
+        _quadrant(tile.height, *part)
+        for tile, part in zip(tiles, _SEAM_QUADRANTS, strict=True)
     )
-    north = np.hstack(
-        (_quadrant(northwest.height, 0, 1)[:, :-1], _quadrant(northeast.height, 0, 0))
-    )
+    south = np.hstack((sw[:, :-1], se))
+    north = np.hstack((nw[:, :-1], ne))
     return lattice(axes[:, 0], axes[:, 1], np.vstack((south[:-1], north)))
 
 
@@ -597,7 +601,7 @@ class RoadTerrain:
         )
         return None if fitted is vertices else fitted[:, 2].reshape(height.shape)
 
-    def _grade_tile(self, tile):
+    def _grade_tile(self, tile, *, quadrant=None):
         if tile in self.grades:
             return self.grades[tile]
         grade = self._initial_grade(tile)
@@ -608,6 +612,9 @@ class RoadTerrain:
         height = grade.height
         for axis in (0, 1):
             for step in (-1, 1):
+                # Edge profiles replace only the outer quarter of a tile.
+                if quadrant is not None and quadrant[axis] != (step > 0):
+                    continue
                 adjacent = (
                     zoom,
                     (x + step * axis) % (1 << zoom),
@@ -630,7 +637,8 @@ class RoadTerrain:
                 ]
         if height is not grade.height:
             grade = TerrainTile(grade.longitude, grade.latitude, height, True)
-        self.grades[tile] = grade
+        if quadrant is None:
+            self.grades[tile] = grade
         return grade
 
     def grade_promenades(self, parent, longitude, latitude, heights):
@@ -757,6 +765,18 @@ class RoadTerrain:
                     )
                 yield name, geometry, tags
 
+    def _seam_grades(self, keys):
+        base = tuple(self._initial_grade(key) for key in keys)
+        if any(tile is None for tile in base):
+            return None
+        # An outside edge can still be the only reason to fit the street datum.
+        if not any(tile.street_adjusted for tile in base):
+            return tuple(self._grade_tile(key) for key in keys)
+        return tuple(
+            self._grade_tile(key, quadrant=part)
+            for key, part in zip(keys, _SEAM_QUADRANTS, strict=True)
+        )
+
     def _fit_tram_seam(self, tile):
         zoom, x, y = tile
         side = 1 << zoom
@@ -801,8 +821,8 @@ class RoadTerrain:
         trams, plazas = self._embedded_rail(graph, project, local)
         if not trams:
             return None
-        surfaces = tuple(self._grade_tile(key) for key in keys)
-        if any(surface is None for surface in surfaces):
+        surfaces = self._seam_grades(keys)
+        if surfaces is None:
             return None
         vertices, quads = _shifted_lattice(surfaces, project)
         focus = (abs(vertices[quads, :2].mean(axis=1) - centre) <= 2 * margin).any(
