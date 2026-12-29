@@ -1,5 +1,7 @@
 """Solve a sidewalk and its two crossings on the same ground surface."""
 
+from functools import partial
+
 import numpy as np
 import shapely
 
@@ -30,8 +32,10 @@ from .pavement_crossing_fit import (
     _transform,
 )
 from .pavement_junction_fit import (
+    _RETAINED_BUDGET,
     JUNCTION_BUDGET,
     _crossing_lattice,
+    _rebuild_crossing,
     _solve,
     _subdivision,
     project_grade_correction,
@@ -94,7 +98,6 @@ def fit_crossing_chain(layout, crossing, routes, surfaces, extent, reserved):
         surfaces, raw.buffer(VEHICLE_WHEELBASE_M), (*_PAVEMENT, *SOIL_MATERIALS)
     )
     cover = _coverage(local)
-    walking = _close_pavement_contacts(cover)
     supported = shapely.union_all(
         list(cover.values()), grid_size=CONTACT_TOLERANCE_M / 2
     )
@@ -113,12 +116,21 @@ def fit_crossing_chain(layout, crossing, routes, surfaces, extent, reserved):
     )
     if not area.buffer(CONTACT_TOLERANCE_M).covers(swept):
         return None
-    bands = (
-        *_bands(approach, radius, segments=16),
-        *_bands(
-            layout.traversal, _clearance_radius(PASSAGE_WIDTH_M) + 0.008, segments=16
-        ),
+    roads = junction_road_sections(routes, lambda points: points, area, cover["road"])
+    receiver = _bands(
+        layout.traversal, _clearance_radius(PASSAGE_WIDTH_M) + 0.008, segments=16
     )
+    guide = shapely.LineString([*layout.traversal.coords, far])
+    if inset:
+        # The end cap partly rests on a separate surface. Continue the grade
+        # across its fixed edge before testing the shorter pavement alone.
+        through = shapely.LineString([remote - offset * PASSAGE_WIDTH_M / length, tail])
+        bands = (*_bands(through, radius, segments=16), *receiver)
+        fit = _fit_receiving_edge(area, local, origin, roads, bands, width)
+        if fit is not None:
+            return fit, guide
+    bands = (*_bands(approach, radius, segments=16), *receiver)
+    walking = _close_pavement_contacts(cover)
     mesh = _crossing_lattice(
         area,
         local,
@@ -139,7 +151,6 @@ def fit_crossing_chain(layout, crossing, routes, surfaces, extent, reserved):
     if subdivision is None:
         return None
     field = Mesh(np.c_[xy, np.zeros(len(xy))], mesh.triangles)
-    roads = junction_road_sections(routes, lambda points: points, area, cover["road"])
     pinned = shapely.dwithin(shapely.points(xy), area.boundary, 3 * CONTACT_TOLERANCE_M)
     try:
         system, rhs, scale, _ = junction_grade_constraints(
@@ -156,10 +167,45 @@ def fit_crossing_chain(layout, crossing, routes, surfaces, extent, reserved):
         )
     except ValueError:
         return None
-    change = _solve(field, grid, system, rhs, scale, pinned, width * MAXIMUM_GRADE)
+    change = _solve(
+        field,
+        grid,
+        system,
+        rhs,
+        scale,
+        pinned,
+        width * MAXIMUM_GRADE,
+        budget=_RETAINED_BUDGET,
+    )
     if change is None:
         return None
-    return (
-        project_grade_correction(field, grid, fragments, change),
-        shapely.LineString([*layout.traversal.coords, far]),
+    return project_grade_correction(field, grid, fragments, change), guide
+
+
+def _fit_receiving_edge(area, local, origin, roads, bands, width):
+    # One common grade before clipping to finishes. Noding nearly coincident
+    # road and sidewalk edges separately creates steep, needle-thin faces.
+    mesh = _crossing_lattice(
+        area,
+        local,
+        breaks=tuple(region.boundary for region, _ in bands),
+        spacing=_SPACING_M,
+        boundary_noding_m=PASSAGE_WIDTH_M / 4,
+        origin=origin,
+    )
+    if mesh is None:
+        return None
+    return _rebuild_crossing(
+        mesh,
+        area,
+        local,
+        roads,
+        shapely.Polygon(),
+        bands,
+        (MAXIMUM_GRADE - 0.0002, CROSSING_CROSSFALL - 0.0002),
+        width * MAXIMUM_GRADE,
+        None,
+        grade_change_limit=GRADE_CHANGE_PER_M,
+        vehicle_reference=shapely.STRtree(local["road"][2]),
+        solve=partial(_solve, budget=_RETAINED_BUDGET),
     )

@@ -161,6 +161,13 @@ def camera_support(anchor, place, eye_height, surfaces, heights=support_height):
         hits = [
             (h, "tram slab") for h in heights(surfaces["tram slab"], anchor.xy)
         ]
+    if not hits and support in (None, "street", "sidewalk"):
+        contacts = getattr(getattr(surfaces, "support", None), "rail_walk_contacts", ())
+        hits = [
+            (h, "sidewalk")
+            for mesh in contacts
+            for h in heights((mesh.vertices, mesh.triangles), anchor.xy)
+        ]
     if not hits:
         raise ValueError(f"{place['id']}: no walkable surface under camera")
     z, support = max(hits)

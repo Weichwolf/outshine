@@ -20,6 +20,8 @@ from .road_grade_contacts import intersection_points
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE
 from .road_landing_grades import _road_bands
 
+LOCAL_GRADE_CHANGE = VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2
+
 
 @dataclass(frozen=True, slots=True)
 class GradeSubdivision:
@@ -138,7 +140,7 @@ def junction_grade_constraints(
     remeshed_faces=None,
     original_road_height=None,
     minimum_walk_overlap=1e-8,
-    grade_change_limit=VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
+    grade_change_limit=LOCAL_GRADE_CHANGE,
     vehicle_reference=None,
     surface_grade=None,
     surface_frames=1,
@@ -306,7 +308,14 @@ def junction_grade_constraints(
         (-np.ones(len(active)), (active, groups[active] - 1)),
         shape=(len(groups), max(1, group)),
     )
+    bounds = np.concatenate((*upper, *lower))
+    return (*grade_system(matrix, bounds, slack), vehicle_count)
+
+
+def grade_system(matrix, bounds, slack=None):
+    """Scale two-sided grade constraints while keeping physical residuals recoverable."""
+    if slack is None:
+        slack = csc_matrix((len(bounds), 1))
     system = hstack((vstack((matrix, -matrix)), slack), format="csc")
     scale = 1 / np.clip(abs(system).max(axis=1).toarray().ravel(), 1, 1000)
-    bounds = np.concatenate((*upper, *lower))
-    return system.multiply(scale[:, None]).tocsc(), bounds * scale, scale, vehicle_count
+    return system.multiply(scale[:, None]).tocsc(), bounds * scale, scale

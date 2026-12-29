@@ -235,6 +235,55 @@
     "minimum_swept_trace_m": 32
   },
   {
+    "id": "adelaide-railway-station-tram-crossing",
+    "at": [-34.92167633879758, 138.5971051454544],
+    "radius_m": 48,
+    "walk": 284160930,
+    "road": 4851143362,
+    "ports_enu_m": [[-23.653731351, 16.868354379], [-0.093795752, 2.609983448]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02,
+    "minimum_connected_walk_m": 32,
+    "minimum_swept_trace_m": 36
+  },
+  {
+    "id": "casablanca-voyageurs-tram-turn",
+    "at": [33.59067528, -7.59258807],
+    "radius_m": 36,
+    "walk": 5873342970,
+    "ports_enu_m": [[8.2821597, -3.2869806], [4.606964, -9.2156426]],
+    "tram_tracks": 2,
+    "width_m": 0.8,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
+    "id": "helsinki-south-harbour-tram-crossing",
+    "at": [60.16139674318016, 24.956383818253244],
+    "radius_m": 32,
+    "walk": 47560390,
+    "ports_enu_m": [[-2.4536814, 0.4230272], [3.5367159, 0.0627587]],
+    "tram_tracks": 2,
+    "width_m": 0.8,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
+    "id": "melbourne-southern-cross-tram-crossing",
+    "at": [-37.818154965296834, 144.9537334372884],
+    "radius_m": 32,
+    "walk": 338124620,
+    "ports_enu_m": [[-2.6212925, -1.7152641], [3.8900195, 0.6004838]],
+    "tram_tracks": 2,
+    "width_m": 0.8,
+    "headroom_m": 2.1,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
     "id": "quito-san-roque-walk-link",
     "at": [-0.22403093710953384, -78.52307170629501],
     "radius_m": 48,
