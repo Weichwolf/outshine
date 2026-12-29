@@ -1671,14 +1671,31 @@ void main() {
                 target.release()
                 atlas.release()
 
-    def test_sky_and_celestial_depth_tiles_do_not_overlap(self):
+    def test_unlit_sun_and_moon_leave_only_the_sky_or_a_complete_depth_sampler(self):
         try:
             from outshine.rendering import glsl
         except ImportError as error:
             self.skipTest(f"OpenGL reference unavailable: {error}")
 
         for resident in (False, True):
-            (width, height), sky_y, tiles = glsl.shadow_atlas_layout(resident=resident)
+            columns, rows, side = glsl.sky_layout(resident)
+            self.assertEqual(
+                glsl.shadow_atlas_layout(resident=resident, direct=False),
+                ((columns * side, rows * side), 0, {}),
+            )
+            self.assertEqual(
+                glsl.shadow_atlas_layout(resident=resident, direct=False, skylight=False),
+                ((1, 1), 0, {}),
+            )
+
+    def test_sky_and_celestial_depth_tiles_do_not_overlap(self):
+        try:
+            from outshine.rendering import glsl
+        except ImportError as error:
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        for resident, sky in ((False, False), (True, False), (False, True), (True, True)):
+            (width, height), sky_y, tiles = glsl.shadow_atlas_layout(resident=resident, skylight=sky)
             columns, rows, side = glsl.sky_layout(resident)
             if resident:
                 # The sunlight tiles alone determine the resident allocation.
@@ -1686,7 +1703,7 @@ void main() {
                 self.assertEqual(height, tiles["midShadowTile"][2] + tiles["nearShadowTile"][2])
             self.assertGreaterEqual(columns * rows, np.prod(glsl.SKYLIGHT_ATLAS_TILES))
             sky_w, sky_h = columns * side, rows * side
-            bounds = [(0, sky_y, sky_w, sky_y + sky_h)]
+            bounds = [(0, sky_y, sky_w, sky_y + sky_h)] if sky else []
             for x, y, side in tiles.values():
                 bounds.append((x, y, x + side, y + side))
             for i, (left, bottom, right, top) in enumerate(bounds):
