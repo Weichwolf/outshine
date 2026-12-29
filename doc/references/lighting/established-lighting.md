@@ -1,11 +1,14 @@
 # Established lighting and shadow presentation
 
-Primary online references checked 2026-11-19; implementation: [#1965](https://github.com/Weichwolf/outshine/issues/1965).
+[Physical lighting #2372](https://github.com/Weichwolf/outshine/issues/2372) · [Resident views #3999](https://github.com/Weichwolf/outshine/issues/3999)
 
 | Reference | Named method / use | Boundary |
 |---|---|---|
 | [Frostbite PBR, revision 3](siggraph/2014-frostbite-pbr-course-notes.pdf) | Consistent material, light, exposure and camera response | Select useful existing components; historical buffers/pass budgets do not transfer automatically. |
 | [Clustered Deferred and Forward Shading](hpg/2012-clustered-shading.pdf) | Spatial/depth clusters bound per-fragment local-light lists | Include list construction, overflow and memory in measurements. Far emission does not require a full local light per window. |
+| [Filament](https://google.github.io/filament/main/filament.html#light-assignment-with-froxels) · [Apple Forward+](https://developer.apple.com/documentation/metal/rendering-a-scene-with-forward-plus-lighting-using-tile-shaders) | Bin lights per view in depth slices or screen tiles | Rebin for each camera. Metal tile memory is unavailable in the GL reference. |
+| [Sousa, idTech 8, pp. 13–14](https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf#page=13) | World-space light cells can serve probes, glass and the main camera together | Limit storage to resident regions. Compare bit masks and packed lists. Keep all contributing lights when a cell fills. |
+| [MegaLights, SIGGRAPH 2025](https://advances.realtimerendering.com/s2025/content/MegaLights_Stochastic_Direct_Lighting_2025.pdf) | Sample a bounded number of lights where many overlap | Measure noise and history loss at disocclusions. Sparse local lighting can use exact lists. |
 | Zhang, Sun, Nyman, GPU Gems 3 chapter 10: [Parallel-Split Shadow Maps](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-10-parallel-split-shadow-maps-programmable-gpus) | Distance-dependent shadow sampling with split shadow maps | Splits/resolution/filtering are engineering choices; the old DirectX pass setup is not a backend requirement. |
 | [Percentage-Closer Soft Shadows](siggraph/2005-percentage-closer-soft-shadows.pdf) · [Fernando, SIGGRAPH 2005](https://download.nvidia.com/developer/presentations/2005/SIGGRAPH/PCSS.pdf) | Estimate penumbra size from blocker distance and filter depth comparisons | Directional sunlight needs its angular size. Check thin casters, receiver bias and cascade boundaries in the same scene. |
 | Epic: [Virtual Shadow Maps](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine) | Cache demanded regions and invalidate for changed light/casters | Use the caching principle only. Full VSM/Nanite is not mandated and Epic explicitly warns that VSM may not suit non-Nanite targets. |

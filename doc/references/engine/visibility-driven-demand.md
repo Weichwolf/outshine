@@ -1,9 +1,9 @@
 # Hierarchical demand before downloads and geometry
 
-Code reviewed on 2026-10-07. Current work covers
-[presentation #1958](https://github.com/Weichwolf/outshine/issues/1958),
+Current work covers
+[presentation #2049](https://github.com/Weichwolf/outshine/issues/2049),
 [assets #1968](https://github.com/Weichwolf/outshine/issues/1968) and
-[worldwide selection #1977](https://github.com/Weichwolf/outshine/issues/1977).
+[resident movement #3999](https://github.com/Weichwolf/outshine/issues/3999).
 The review used MapLibre and CesiumJS source and Cesium Native documentation
 as of 2026-10-26. Local runtime performance needs separate measurements.
 
@@ -56,6 +56,15 @@ is a separate condition. Track material and shadow errors and functional
 demand separately from geometric SSE. Logical load jobs combine IO and
 decode. Keep CPU scheduling independent. Use the selection method with
 Outshine's own data formats.
+
+## Aggregation under a memory budget
+
+[Makeev, SLIM, SIGGRAPH 2026](https://advances.realtimerendering.com/s2026/content/SMAK_SIG26_SLIM-Scaling_User-Generated_3D_Worlds_on_Roblox_8_Aug_2026.pdf)
+groups static objects and chooses representations by projected error and
+resource cost. Test a station as a distant unit while keeping its walkable
+passages available for local simulation. Split sparse groups that hide
+useful culling boundaries. Measure replacement overlap and churn when a
+traveller reverses direction. Frequent edits reduce reuse.
 
 ## Outshine design
 

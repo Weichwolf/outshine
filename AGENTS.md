@@ -74,6 +74,11 @@ Prioritize usable infrastructure, buildings and vegetation in complete
 scenes. Improve the generators and [reuse their products](lib/ARCHITECTURE.md#realtime-reuse)
 in Python. Address measured limits as scene quality grows.
 
+For major decisions I compare the strongest applicable methods in the
+reference library and current primary sources. I vary scale, density and
+motion, measure time and peak memory, and inspect the result. I revisit
+the choice when the workload or evidence changes.
+
 Maintain the [#3491](https://github.com/Weichwolf/outshine/issues/3491)
 budget. Each Vienna benchmark must take less than 60 seconds from process
 launch with local sources to a complete 1280 × 720 GLSL PNG. Check fresh
