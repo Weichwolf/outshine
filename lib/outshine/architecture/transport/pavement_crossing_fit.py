@@ -34,6 +34,8 @@ from .road_grades import GRADE_LIMITS, SHOULDER_GRADE
 from .route_class import route_class
 
 CROSSING_CROSSFALL = 0.02
+# Leave 0.02 percentage points for rounding at shared mesh edges.
+WALK_GRADE_MARGIN = 0.0002
 CORRECTION_REACH_WIDTHS = 3
 LOCAL_CROSSING_SPEED_M_S = 20 / 3.6
 VERTICAL_ACCELERATION_M_S2 = 1.8

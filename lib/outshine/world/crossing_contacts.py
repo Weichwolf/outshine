@@ -911,6 +911,20 @@ def _stage_crossing_chain(
     )
 
 
+def _paired_span(crossing, other):
+    # A tile may group unrelated footways under one source ID. Only pair
+    # spans of the same street here. Turns use the chain planner.
+    return (
+        other is not crossing
+        and other.source == crossing.source
+        and other.road == crossing.road
+        and other.marked
+        and other.connected_course is None
+        and len(other.course.coords) == len(crossing.course.coords) == 2
+        and other.course.dwithin(crossing.span.centroid, LINK_REACH_M)
+    )
+
+
 def _install_crossing_links(
     built,
     candidates,
@@ -929,23 +943,16 @@ def _install_crossing_links(
         crossing = built[index]
         if crossing.connected_course is not None:
             continue
-        centre = crossing.span.centroid
-        # A tile may group unrelated footways under one source ID. Only
-        # pair spans of the same street here. Turns use the chain planner.
         neighbours = tuple(
-            built[i]
-            for i in candidates
-            if i != index
-            and built[i].source == crossing.source
-            and built[i].road == crossing.road
-            and built[i].connected_course is None
-            and len(built[i].course.coords) == len(crossing.course.coords) == 2
-            and built[i].course.dwithin(centre, LINK_REACH_M)
+            built[i] for i in candidates if _paired_span(crossing, built[i])
         )
         reserved = shapely.union_all(
             [occupied, *(item.footprint for item in built if item is not crossing)]
         )
-        facades = plinths.facade_clearance(centre, LINK_REACH_M) if neighbours else None
+        facades = (
+            plinths.facade_clearance(crossing.span.centroid, LINK_REACH_M)
+            if neighbours else None
+        )
         for layout in pavement_link_layouts(
             crossing, surfaces, extent, reserved, routes=routes,
             neighbours=neighbours, facades=facades,
@@ -1202,6 +1209,15 @@ def _fit_crossings(
                 fit_junction_crossing, ramps=floors, plinths=tuple(plinths.eligible)
             )
             candidates.append((joint, protected.union(plinths.fixed), True))
+        if (
+            plinths is not None
+            and crossing.marked
+            and not crossing.landings
+            and any(_paired_span(crossing, other) for other in crossings)
+            and has_short_observed_approach(crossing, routes)
+        ):
+            refined = partial(fit_junction_crossing, tie_width=PASSAGE_WIDTH_M)
+            candidates.append((refined, fixed, True))
         accepted_planner = None
         for planner, edge_reservations, bearing_check in (
             () if was_pending else candidates

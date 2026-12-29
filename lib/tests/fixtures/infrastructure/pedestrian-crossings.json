@@ -190,10 +190,12 @@
     "walk": 237830010,
     "road": 9997172442,
     "ports_enu_m": [[0.8669998581, -30.0513617751], [-3.5520902958, -26.5955759459]],
+    "connected_via_enu_m": [17.9613, -44.5185],
+    "headroom_m": 2.1,
     "width_m": 0.80,
     "maximum_grade": 0.08,
     "maximum_crossfall": 0.02,
-    "minimum_connected_walk_m": 24
+    "minimum_connected_walk_m": 30
   },
   {
     "id": "wellington-cable-car-walk-terminal",

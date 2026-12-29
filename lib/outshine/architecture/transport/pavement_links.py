@@ -12,7 +12,7 @@ from outshine.terrain.wall_ground import WallGround
 from .bridge_junctions import patch_mesh
 from .crossing_approaches import _bands
 from .passage_pavement import MAXIMUM_GRADE
-from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_crossing_fit import CROSSING_CROSSFALL, WALK_GRADE_MARGIN
 from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
 from .relative_walk_approaches import _clearance_radius
 from .road_grade_contacts import (
@@ -243,16 +243,17 @@ def fit_pavement_link(
                     distance[mesh.triangles].min(axis=1)
                     <= spacing + CONTACT_TOLERANCE_M
                 )
-                limits[near] = slope + 0.0002
+                limits[near] = slope + WALK_GRADE_MARGIN
         surface_grade = limits
+    margin = 0 if through is None else WALK_GRADE_MARGIN
     correction = fit_walk_grades(
         mesh,
         footprint,
         bands,
         pinned,
         maximum_change_m,
-        MAXIMUM_GRADE if through is None else MAXIMUM_GRADE - 0.0002,
-        CROSSING_CROSSFALL if through is None else CROSSING_CROSSFALL - 0.0002,
+        MAXIMUM_GRADE - margin,
+        CROSSING_CROSSFALL - margin,
         surface_grade=surface_grade,
         surface_axes=surface_axes,
         strict_ties=strict_ties,
