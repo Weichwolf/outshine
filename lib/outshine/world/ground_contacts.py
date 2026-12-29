@@ -3488,6 +3488,7 @@ def _fit_ground_contacts(
         [work for work, material in earthworks if material == "rail ballast"],
     )
 
+    station_rims.update(station.passages.hall_rims())
     if station_rims:
         for label, (work, material) in graded.items():
             if material == "rail ballast" and (rims := station_rims.get(id(work))):

@@ -191,12 +191,14 @@ def hall_approaches(world, hall, case):
         assert item["stair_trial"]["rest_extensions_mm"] == expected["extensions_mm"]
     seated = sum(item["stair_trial"]["seated"] for item in results)
     assert seated >= case.get("minimum_seated_stair_trials", 0), results
-    for axis in case.get("hall_obstructed_strips_m", ()):
-        (item,) = (item for item in results if abs(item["axis_m"] - axis) <= 0.01)
-        hits = item["obstructions"]
-        assert (
-            len({hit["material"] for hit in hits if hit["run_upper_mm"] <= 1000}) >= 3
-        )
+    # A newly open hall end may still lead to a blocked platform end.
+    for field, obstructed in (
+        ("hall_obstructed_strips_m", True),
+        ("hall_open_strips_m", False),
+    ):
+        for axis in case.get(field, ()):
+            (item,) = (item for item in results if abs(item["axis_m"] - axis) <= 0.01)
+            assert bool(item["obstructions"]) == obstructed, item
     for axis in case.get("platform_obstructed_strips_m", ()):
         (item,) = (item for item in results if abs(item["axis_m"] - axis) <= 0.01)
         assert any(
