@@ -18,6 +18,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .ground_crosswalks import GroundCrosswalk
 from .hillside_walks import (
     TurningSpace,
     departure_apron,
@@ -53,6 +54,8 @@ class PavementLinkLayout:
     receiving_area: shapely.Geometry | None = None
     landing: TurningSpace | None = None
     departure: shapely.LineString | None = None
+    destination: GroundCrosswalk | None = None
+    grading_area: shapely.Geometry | None = None
 
 
 def restricted_walk_pavement(routes):
@@ -131,7 +134,19 @@ def _receiver_seats(receiver, centre, pavement, origin):
     return seats
 
 
-def _shortcuts(path, centre):
+def _link_path(flat, available, centre, start, finish, width):
+    path = find_paved_walk(
+        flat,
+        available,
+        start,
+        finish,
+        width=width,
+        maximum_grade=0,
+        maximum_sites=3 * JUNCTION_BUDGET.max_vertices,
+        maximum_traces=2 * JUNCTION_BUDGET.max_vertices,
+    )
+    if path is None:
+        return ()
     xyz = shapely.get_coordinates(path)
     out = [xyz[0]]
     position = 0
@@ -144,6 +159,50 @@ def _shortcuts(path, centre):
         out.append(xyz[candidate])
         position = candidate
     return out
+
+
+def _ports(crossing):
+    ends = shapely.get_coordinates(crossing.course)[[0, -1]]
+    for origin, opposite in zip(ends, ends[::-1], strict=True):
+        direction = (origin - opposite) / np.linalg.norm(origin - opposite)
+        # Keep the first turn outside the landing and cut just inside its
+        # snapped edge so the original shoulder cannot leave a steep sliver.
+        yield (
+            origin,
+            opposite,
+            origin + PASSAGE_WIDTH_M * 0.875 * direction,
+            origin - CONTACT_TOLERANCE_M * direction,
+        )
+
+
+def _paired_link(neighbours, region, flat, available, start, opposite, approach):
+    """Join existing landings directly before grading a new receiving apron."""
+    ports = (
+        (np.linalg.norm(origin - start), other, far, lead, end)
+        for other in neighbours
+        for origin, far, lead, end in _ports(other)
+        if np.linalg.norm(approach - lead) < np.linalg.norm(origin - start)
+        and region.covers(shapely.LineString([origin, lead]))
+    )
+    nearest = min(ports, key=lambda item: item[0], default=None)
+    if nearest is None:
+        return None
+    _, other, far, lead, end = nearest
+    centre = available.buffer(-_clearance_radius(LINK_WIDTH_M), quad_segs=ROUND_SEGMENTS)
+    knots = _link_path(flat, available, centre, approach, lead, LINK_WIDTH_M)
+    if not knots:
+        return None
+    course = shapely.LineString([start, *knots, end])
+    footprint = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
+    if not course.is_simple or not available.covers(footprint):
+        return None
+    traversal = shapely.LineString([opposite, *course.coords, far])
+    grading_area = course.buffer(
+        LINK_WIDTH_M / 2 + PASSAGE_WIDTH_M, quad_segs=16, cap_style="flat"
+    ).intersection(available)
+    return PavementLinkLayout(
+        course, traversal, footprint, destination=other, grading_area=grading_area
+    )
 
 
 def _landing_seats(seats, origin, elevations):
@@ -314,7 +373,9 @@ def _hillside_links(
                 return
 
 
-def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
+def pavement_link_layouts(
+    crossing, surfaces, extent, occupied, *, routes=(), neighbours=(), facades=None
+):
     window = crossing.span.centroid.buffer(LINK_REACH_M, quad_segs=4)
     window = window.intersection(extent)
     if window.is_empty:
@@ -338,6 +399,9 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
     )
     available = soil.union(paved).difference(blocked).intersection(window)
     available = available.buffer(CONTACT_TOLERANCE_M)
+    # A new through walk must clear projecting sills. Existing receiving
+    # edges can be deliberately recessed into a facade for street access.
+    through = available.difference(facades) if facades is not None else available
     radius = _clearance_radius(PASSAGE_WIDTH_M)
     centre = available.buffer(-radius - 0.004, quad_segs=ROUND_SEGMENTS)
     paving_areas = shapely.get_parts(paved)
@@ -354,29 +418,16 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
     ))
 
     def link_layouts(
-        origin, opposite, approach, region, target, seats, *, reshape_landing=False
+        origin, opposite, approach, start, region, target, seats, *, reshape_landing=False
     ):
-        # Cut just inside the snapped crossing end. A cut on its nominal
-        # axis can leave a thin strip of the old, steeper shoulder.
-        lead_in = approach - origin
-        start = origin - CONTACT_TOLERANCE_M * lead_in / np.linalg.norm(lead_in)
         for _, x, y, dx, dy, lead, tail in seats:
             seam = (x, y)
             if reshape_landing:
                 seam = tail + LINK_WIDTH_M / 2 * np.array([dx, dy])
                 if not target.covers(shapely.LineString([(x, y), seam])):
                     continue
-            path = find_paved_walk(
-                flat,
-                available,
-                approach,
-                lead,
-                width=PASSAGE_WIDTH_M,
-                maximum_grade=0,
-                maximum_sites=3 * JUNCTION_BUDGET.max_vertices,
-                maximum_traces=2 * JUNCTION_BUDGET.max_vertices,
-            )
-            if path is None or not (knots := _shortcuts(path, region)):
+            knots = _link_path(flat, available, region, approach, lead, PASSAGE_WIDTH_M)
+            if not knots:
                 continue
             course = shapely.LineString([start, *knots, seam])
             outline = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
@@ -409,10 +460,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
     landings = []
     elevations = None
     axes = ground = None
-    ports = shapely.get_coordinates(crossing.course)[[0, -1]]
-    for origin, opposite in zip(ports, ports[::-1], strict=True):
-        direction = (origin - opposite) / np.linalg.norm(origin - opposite)
-        approach = origin + PASSAGE_WIDTH_M * 0.875 * direction
+    for origin, opposite, approach, start in _ports(crossing):
         origin_point = shapely.Point(origin)
         opposite_point = shapely.Point(opposite)
         region = next(
@@ -421,6 +469,10 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
         )
         if region is None or not region.covers(shapely.LineString([origin, approach])):
             continue
+        if neighbours:
+            link = _paired_link(neighbours, region, flat, through, start, opposite, approach)
+            if link is not None:
+                yield link
         targets = [
             receiver.intersection(region)
             for receiver in receivers
@@ -456,7 +508,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
                     crossing.width,
                 )
             sampled = seats[:: max(len(seats) // _SEAT_TRIALS, 1)][:_SEAT_TRIALS]
-            yield from link_layouts(origin, opposite, approach, region, target, sampled)
-            landings.append((origin, opposite, approach, region, target, turns))
+            yield from link_layouts(origin, opposite, approach, start, region, target, sampled)
+            landings.append((origin, opposite, approach, start, region, target, turns))
     for landing in landings:
         yield from link_layouts(*landing, reshape_landing=True)

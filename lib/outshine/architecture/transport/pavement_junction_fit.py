@@ -50,6 +50,7 @@ from .pavement_crossing_fit import (
     CORRECTION_REACH_WIDTHS,
     CROSSING_CROSSFALL,
     VEHICLE_WHEELBASE_M,
+    WALK_GRADE_MARGIN,
     CrossingGroundFit,
     _frame,
     _local_panels,
@@ -598,6 +599,7 @@ def fit_junction_crossing(
     simplify_road_edge=False,
     rebuild_width=None,
     swept_width=None,
+    tie_width=None,
     outlet=None,
     drainage=None,
     windows=None,
@@ -641,6 +643,10 @@ def fit_junction_crossing(
         north + width,
     )
     spacing = JUNCTION_SPACING_M
+    if tie_width is not None:
+        # Allow separate corrections on both sides of the incoming walk
+        # while preserving the full marked width and original road faces.
+        spacing = min(spacing, tie_width / 2)
     if rebuild_width is not None:
         area = area.buffer(-VEHICLE_WHEELBASE_M, join_style="mitre")
         spacing = rebuild_width / 2
@@ -675,6 +681,8 @@ def fit_junction_crossing(
         ramp_bands.extend((zone, forward @ axes.T) for zone, forward in bands)
     local = dict(_local_panels(surfaces, origin, axes, work, windows=windows))
     limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL])
+    if tie_width is not None:
+        limits -= WALK_GRADE_MARGIN
     walking = (local[name] for name in ("road", *PAVED_WALK_MATERIALS))
     if not walk_needs_fit(walking, walk_bands, limits + 1e-7):
         return None

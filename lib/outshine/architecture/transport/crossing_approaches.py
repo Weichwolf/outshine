@@ -22,7 +22,7 @@ from .junction_grade_constraints import (
 )
 from .passage_pavement import MAXIMUM_GRADE
 from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
-from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_crossing_fit import CROSSING_CROSSFALL, WALK_GRADE_MARGIN
 from .pavement_junction_fit import (
     JUNCTION_BUDGET,
     _local_panels,
@@ -198,8 +198,8 @@ def _approach_mesh(
             (),
             shapely.Polygon(),
             bands,
-            MAXIMUM_GRADE - 0.0002,
-            CROSSING_CROSSFALL - 0.0002,
+            MAXIMUM_GRADE - WALK_GRADE_MARGIN,
+            CROSSING_CROSSFALL - WALK_GRADE_MARGIN,
             surface_grade=surface_grade,
         )
     except ValueError:

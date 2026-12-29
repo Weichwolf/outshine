@@ -44,6 +44,7 @@ from outshine.architecture.transport.pavement_crossing_fit import (
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
 from outshine.architecture.transport.pavement_link_layouts import (
+    LINK_REACH_M,
     LINK_WIDTH_M,
     pavement_link_layouts,
     receiving_walk_turns,
@@ -51,6 +52,7 @@ from outshine.architecture.transport.pavement_link_layouts import (
 )
 from outshine.architecture.transport.pavement_links import fit_pavement_link
 from outshine.architecture.transport.pavement_paint import draw_pavement_finish
+from outshine.architecture.transport.pavement_shoulders import fit_walk_shoulders
 from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
     refit_ramp,
@@ -745,6 +747,7 @@ class GradedWalkLink:
     walls: tuple
     route: shapely.LineString
     patches: dict
+    affected: shapely.Geometry
 
 
 def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
@@ -776,7 +779,8 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
         return patches
 
     def traverse(ground, guide):
-        surface, domain = _walk_surface(crossing, (course,), ground)
+        additional = (layout.destination,) if layout.destination is not None else ()
+        surface, domain = _walk_surface(crossing, (course,), ground, additional=additional)
         return find_paved_walk(
             surface,
             domain,
@@ -832,7 +836,21 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
             if walls is None:
                 return None
             route = shapely.force_2d(path).simplify(CONTACT_TOLERANCE_M / 4)
-            return GradedWalkLink(fitted, walls, route, staged)
+            link = GradedWalkLink(fitted, walls, route, staged, area)
+            if layout.grading_area is None or np.array_equal(walls[0][:, :, 2], walls[1]):
+                return link
+            graded = fit_walk_shoulders(fitted, layout.grading_area, local, surfaces)
+            if graded is None:
+                return link
+            patches, contacts, extended = graded
+            combined = surfaces | patches
+            if not accepts(surfaces, combined, extended):
+                return link
+            path = traverse(combined, route)
+            if path is None:
+                return link
+            route = shapely.force_2d(path).simplify(CONTACT_TOLERANCE_M / 4)
+            return GradedWalkLink(fitted, contacts, route, patches, extended)
         if (
             plinths is None
             or not retries
@@ -845,6 +863,8 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
 def _stage_crossing_chain(
     crossing, layout, built, routes, surfaces, extent, occupied, pavement, accepts
 ):
+    if layout.destination is not None:
+        return None
     tail = shapely.get_point(layout.traversal, -1)
     near = (
         item
@@ -907,6 +927,20 @@ def _stage_crossing_chain(
     )
 
 
+def _paired_span(crossing, other):
+    # A tile may group unrelated footways under one source ID. Only pair
+    # spans of the same street here. Turns use the chain planner.
+    return (
+        other is not crossing
+        and other.source == crossing.source
+        and other.road == crossing.road
+        and other.marked
+        and other.connected_course is None
+        and len(other.course.coords) == len(crossing.course.coords) == 2
+        and other.course.dwithin(crossing.span.centroid, LINK_REACH_M)
+    )
+
+
 def _install_crossing_links(
     built,
     candidates,
@@ -925,11 +959,19 @@ def _install_crossing_links(
         crossing = built[index]
         if crossing.connected_course is not None:
             continue
+        neighbours = tuple(
+            built[i] for i in candidates if _paired_span(crossing, built[i])
+        )
         reserved = shapely.union_all(
             [occupied, *(item.footprint for item in built if item is not crossing)]
         )
+        facades = (
+            plinths.facade_clearance(crossing.span.centroid, LINK_REACH_M)
+            if neighbours else None
+        )
         for layout in pavement_link_layouts(
-            crossing, surfaces, extent, reserved, routes=routes
+            crossing, surfaces, extent, reserved, routes=routes,
+            neighbours=neighbours, facades=facades,
         ):
             proposal = stage_crossing_link(
                 crossing, layout, surfaces, accepts, plinths=plinths
@@ -956,8 +998,12 @@ def _install_crossing_links(
                         layout, proposal = turn, extended
                         break
                 staged, route = proposal.patches, proposal.route
+                if (destination := layout.destination) is not None:
+                    built[built.index(destination)] = replace(destination, connected_course=route)
+                    end = shapely.get_point(layout.course, -1)
+                    route = substring(route, 0, route.project(end))
                 vertical_faces(meshes, "retaining wall", *proposal.walls)
-                area = layout.footprint
+                area = proposal.affected
             else:
                 previous, crossing_at_end, route, staged, area = chain
                 built[built.index(previous)] = crossing_at_end
@@ -1179,6 +1225,15 @@ def _fit_crossings(
                 fit_junction_crossing, ramps=floors, plinths=tuple(plinths.eligible)
             )
             candidates.append((joint, protected.union(plinths.fixed), True))
+        if (
+            plinths is not None
+            and crossing.marked
+            and not crossing.landings
+            and any(_paired_span(crossing, other) for other in crossings)
+            and has_short_observed_approach(crossing, routes)
+        ):
+            refined = partial(fit_junction_crossing, tie_width=PASSAGE_WIDTH_M)
+            candidates.append((refined, fixed, True))
         accepted_planner = None
         for planner, edge_reservations, bearing_check in (
             () if was_pending else candidates

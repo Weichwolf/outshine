@@ -18,6 +18,7 @@ from outshine.terrain.wall_ground import WallGround
 from .building_envelope import building_neighbours
 from .building_foundations import SINK_M
 from .entrances import STREET_STOREY_M
+from .facade_layout import RELIEF_M
 from .frontage_cache import fitted_frontages
 
 DRAINAGE_SAMPLE_M = 0.20
@@ -65,6 +66,11 @@ class PlinthGradeContacts:
             [shape for shape in structures if shape not in self.eligible]
         )
         self.reserved = self.fixed.union(shapely.union_all(list(self.eligible)))
+
+    def facade_clearance(self, centre, reach):
+        """Reserve projecting sills on nearby buildings before fitting a walk."""
+        nearby = self.index.query(centre, "dwithin", distance=reach + RELIEF_M)
+        return shapely.union_all(self.index.geometries[nearby]).buffer(RELIEF_M)
 
     def drainage_outlet(self, before, after, area):
         return self._drainage_hint(before, after, area, retained_drainage_outlet)

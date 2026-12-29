@@ -79,6 +79,7 @@ def _offset_window(case, offset):
     for key in (
         "ports_enu_m",
         "retained_port_enu_m",
+        "connected_via_enu_m",
         "through_walk_enu_m",
         "paired_stair_enu_m",
         "lower_landing_enu_m",
@@ -1784,6 +1785,7 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
                 (joined.coords[0], joined.coords[-1]),
                 joined.buffer(5 * case["width_m"]),
                 case,
+                retained=case.get("connected_via_enu_m"),
             )["swept_trace_m"]
             report["crossing"]["connected_trace_m"] = connected
         guides.append(crossing.course)
