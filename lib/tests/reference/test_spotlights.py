@@ -237,11 +237,14 @@ class SpotlightsTest(unittest.TestCase):
                     (128 * i, 0, 128),
                 )
             expected = depth.read()
-            self.assertTrue((np.frombuffer(expected, dtype="f4") < 1).any())
-            np.testing.assert_array_equal(np.frombuffer(opaque, "f4"), np.frombuffer(expected, "f4"))
-            np.testing.assert_array_equal(
-                np.frombuffer(actual, "f4"), np.frombuffer(expected, "f4")
-            )
+            expected = np.frombuffer(expected, "f4")
+            opaque = np.frombuffer(opaque, "f4")
+            self.assertTrue((expected < 1).any())
+            np.testing.assert_array_equal(np.frombuffer(actual, "f4"), opaque)
+            # The full shader writes gl_FragCoord.z explicitly. Hardware
+            # depth can round once differently at the same covered sample.
+            np.testing.assert_array_equal(opaque < 1, expected < 1)
+            np.testing.assert_array_max_ulp(opaque, expected, maxulp=1)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for obj in (*draws, target, depth, water, *defaults, program):
                 obj.release()
