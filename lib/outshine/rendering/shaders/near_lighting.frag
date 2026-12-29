@@ -281,9 +281,12 @@ void main() {
   vec3 direct = transmittedSun(eye + rel) * (lit * beam / kPi);
   vec3 albedo = surface.rgb * surface.rgb;
   vec3 radiance = emitted + albedo * (sky + direct);
+  float keep = captured.a * grain;
+  float captureWeight = pavement ? keep : captured.a;
+  float chartWeight = detail.a * (1. - keep);
 #ifdef OUTSHINE_SPOTLIGHTS
   // Captured light and ground charts already include the local lamps.
-  if (!glass && captured.a < 1. && detail.a < 1.) {
+  if (!glass && captureWeight < 1. && chartWeight < 1.) {
     vec3 view = normalize(-rel);
     vec3 diffuse;
     radiance += localSpotlightRadiance(eye + rel, n, view, dot(plane, n) > .9 ? plane : n,
@@ -294,7 +297,6 @@ void main() {
     vec4 reflected = paneReflection(point, normalize(-rel), n);
     radiance = reflected.rgb + (1. - reflected.a) * radiance;
   }
-  float keep = captured.a * grain;
   if (pavement && nl > 0.) {
     // Geometry fills gaps along road markings and kerbs. Only the chart
     // already contains the specular lobe seen from straight above.
@@ -304,7 +306,7 @@ void main() {
     radiance += direct * (kPi * current);
     detail.rgb = max(vec3(0.), detail.rgb + direct * (kPi * (current - chart)));
   }
-  radiance = mix(radiance, captured.rgb, pavement ? keep : captured.a);
-  radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
+  radiance = mix(radiance, captured.rgb, captureWeight);
+  radiance = mix(radiance, detail.rgb, chartWeight);
   colour.rgb = mix(radiance, colour.rgb, fade);
 }
