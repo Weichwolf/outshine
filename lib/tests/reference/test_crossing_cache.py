@@ -88,6 +88,27 @@ class CrossingCacheTest(TestCase):
         ):
             self.compare(first, assemble(self.source, 20))
 
+    def test_bent_terminal_survives_a_cache_hit_beyond_the_road_span(self):
+        self.grade = 0.04
+        self.source.features[1] = (
+            "transportation",
+            shapely.LineString([(-15, 12), (0, 12), (0, -15)]),
+            {"class": "path", "subclass": "footway", "footway": "crossing", "id": 12},
+        )
+        first = self.draw()
+        with patch.object(crossing_contacts, "_fit_crossings", side_effect=AssertionError):
+            restored = self.draw()
+        self.compare(first, restored)
+        course = restored.architecture.ground_crosswalks[0].connected_course
+        self.assertIsNotNone(course)
+        start, end = (-14.1, 12), (0, -14.1)
+        for a, b in ((start, end), (end, start)):
+            walk = restored.paved_walk_route(
+                a, b, course.buffer(4), width=0.8, maximum_grade=0.08, maximum_crossfall=0.02
+            )
+            self.assertIsNotNone(walk)
+            self.assertGreater(walk.length, 40)
+
     def test_restored_wall_indices_follow_existing_walls(self):
         meshes = MeshBuffers()
         vertices = np.array([[0, 0, 0], [0, 0, 1], [1, 0, 0]], dtype=float)
