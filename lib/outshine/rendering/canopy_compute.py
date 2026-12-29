@@ -20,6 +20,7 @@ from outshine.materials.far_vegetation import FAR_LAYER_COVER
 from outshine.materials.meadow_material import sward_mask_kernel
 from outshine.materials.palette import SURFACES
 from outshine.rendering.compute import compute_program, supports_compute
+from outshine.rendering.crown_light import CrownLightRaster, light_grid
 from outshine.rendering.crown_sky import CrownSkyRaster, sky_rays
 from outshine.terrain.horizon_cover import (
     horizon_kernel,
@@ -56,32 +57,6 @@ def _positions(xyz):
     points = np.zeros((len(xyz), 4), dtype=np.float64)
     points[:, :xyz.shape[1]] = xyz
     return points
-
-
-def _grid(stand):
-    # Bin along the two widest axes. The shader still measures all three,
-    # so oblique ECEF frames and stands spanning the dateline need no seam.
-    xyz = stand.positions
-    axes = np.argsort(np.ptp(xyz, axis=0))[-2:]
-    origin = xyz.min(axis=0)[axes]
-    reach = float(CROWN_LIGHT_RADIUS * stand.height.max())
-    pitch = reach / 3
-    cells = np.floor((xyz[:, axes] - origin) / pitch)
-    width, height = (int(last) + 1 for last in cells.max(axis=0))
-    if width * height > MAX_POINTS:
-        return None
-    x, y = cells.astype(np.int32).T
-    indices = y * width + x
-    order = np.argsort(indices, kind="stable")
-    offsets = np.empty(width * height + 1, dtype=np.int32)
-    offsets[0] = 0
-    np.cumsum(np.bincount(indices, minlength=width * height), out=offsets[1:])
-    crowns = _positions(xyz[order])
-    crowns[:, 3] = stand.height[order]
-    uniforms = {
-        "axes": tuple(axes), "origin": tuple(origin), "dims": (width, height), "reach": reach, "pitch": pitch,
-    }
-    return uniforms, (offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64))
 
 
 class CanopyCompute:
@@ -607,10 +582,13 @@ class CanopyCompute:
         return buffer
 
     def _upload(self, stand):
-        grid = _grid(stand)
+        grid = light_grid(stand, MAX_POINTS)
         if grid is None:
             return None
-        uniforms, arrays = grid
+        uniforms, offsets, order, _ = grid
+        crowns = _positions(stand.positions[order])
+        crowns[:, 3] = stand.height[order]
+        arrays = offsets, crowns, np.asarray(stand.overhead[order], dtype=np.float64)
         return uniforms, [self._buffer(self.resources, data=a) for a in arrays]
 
     def __call__(self, stand, xy):
@@ -645,6 +623,8 @@ def canopy_compute(ctx):
     with ExitStack() as resources:
         if not supports_compute(ctx):
             if getattr(ctx, "version_code", 0) >= 410:
+                depth = canopy_depth_kernel.set(CrownLightRaster(ctx, resources))
+                resources.callback(canopy_depth_kernel.reset, depth)
                 sky = crown_sky_kernel.set(CrownSkyRaster(ctx, resources))
                 resources.callback(crown_sky_kernel.reset, sky)
             yield
