@@ -89,6 +89,15 @@ def fit_pavement_link(
                 shape, lambda xy: np.einsum("ij,kj->ik", xy - points[0], axes)
             )
 
+    elif landing is not None:
+        # Snap the turning floor and its approach relative to the fixed seam.
+        # Moving the map window must not change which side of a grade limit
+        # a pinned edge falls on.
+        origin = np.zeros(2)
+
+        def project(shape):
+            return shapely.transform(shape, lambda xy: xy - points[0])
+
     else:
         origin = points[0]
 
@@ -157,7 +166,7 @@ def fit_pavement_link(
             knots[[0, -1], 1] = [-width / 2, width / 2]
             breaks.append(shapely.LineString(knots))
     if landing is not None:
-        breaks.append(landing.floor.boundary)
+        breaks.append(project(landing.floor.boundary))
     lattice = patch_mesh(
         patch,
         lambda xy: np.zeros(len(xy)),
@@ -175,6 +184,8 @@ def fit_pavement_link(
         end = xy[:, 0] == xy[:, 0].max()
         xy[end, 0] = course.length
         xy = xy @ axes + points[0]
+    elif landing is not None:
+        xy = xy + points[0]
     locations = shapely.points(xy)
     height = WallGround(local).heights(xy, tolerance=2 * CONTACT_TOLERANCE_M)
     pinned = np.zeros(len(xy), dtype=bool)

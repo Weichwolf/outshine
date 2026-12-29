@@ -1,6 +1,6 @@
 """Commit a crossing edit only after its pavement contacts have been rebuilt."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 from types import SimpleNamespace
 
@@ -741,7 +741,16 @@ def _fit_observed_approaches(
     return trial[:3] if trial is not None else None
 
 
-def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
+@dataclass(frozen=True, slots=True)
+class GradedWalkLink:
+    mesh: Mesh
+    walls: tuple
+    route: shapely.LineString
+    patches: dict
+
+
+def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
+    """Check the fitted strip in context before assigning it to a walk or entrance."""
     course = layout.traversal
     window = course.buffer(5 * PASSAGE_WIDTH_M)
     local = {
@@ -775,7 +784,12 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
 
     if traverse(local, course) is not None:
         return None
-    landing = crossing.span.distance(shapely.get_point(course, 0))
+    # An extension must still reach the far end of the retained walk.
+    landing = (
+        crossing.span.distance(shapely.get_point(course, 0))
+        if crossing.connected_course is None
+        else 0.0
+    )
     starts = np.arange(
         STATION_SPACING_M, min(landing, PASSAGE_WIDTH_M), STATION_SPACING_M
     )
@@ -811,9 +825,11 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
             if walls is None:
                 return None
             route = shapely.force_2d(path).simplify(CONTACT_TOLERANCE_M / 4)
-            return staged, walls, route
-        if not retries or not _add_drainage_paths(
-            drainage, plinths, surfaces, revised, area
+            return GradedWalkLink(fitted, walls, route, staged)
+        if (
+            plinths is None
+            or not retries
+            or not _add_drainage_paths(drainage, plinths, surfaces, revised, area)
         ):
             break
     return None
@@ -908,8 +924,8 @@ def _install_crossing_links(
         for layout in pavement_link_layouts(
             crossing, surfaces, extent, reserved, routes=routes
         ):
-            proposal = _stage_crossing_link(
-                crossing, layout, surfaces, plinths, accepts
+            proposal = stage_crossing_link(
+                crossing, layout, surfaces, accepts, plinths=plinths
             )
             if proposal is None:
                 continue
@@ -926,14 +942,14 @@ def _install_crossing_links(
             )
             if chain is None:
                 for turn in receiving_walk_turns(layout, surfaces):
-                    extended = _stage_crossing_link(
-                        crossing, turn, surfaces, plinths, accepts
+                    extended = stage_crossing_link(
+                        crossing, turn, surfaces, accepts, plinths=plinths
                     )
                     if extended is not None:
                         layout, proposal = turn, extended
                         break
-                staged, walls, route = proposal
-                vertical_faces(meshes, "retaining wall", *walls)
+                staged, route = proposal.patches, proposal.route
+                vertical_faces(meshes, "retaining wall", *proposal.walls)
                 area = layout.footprint
             else:
                 previous, crossing_at_end, route, staged, area = chain

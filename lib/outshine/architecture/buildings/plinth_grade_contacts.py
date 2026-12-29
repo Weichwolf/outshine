@@ -26,6 +26,23 @@ DRAINAGE_SAMPLE_LIMIT = 131_072
 DRAINAGE_DEPTH_RESOLUTION_M = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
 
 
+def keeps_drainage(old_ground, new_ground, area, barriers, *, added_barriers=None):
+    # At coarse pitch a pair of narrow piers can close an open drain.
+    refinement = 2 if added_barriers is not None else 1
+    ponding = added_ponding_depth(
+        old_ground.heights,
+        new_ground.heights,
+        area,
+        barriers,
+        added_barriers=added_barriers,
+        pitch_m=DRAINAGE_SAMPLE_M / refinement,
+        margin_m=DRAINAGE_MARGIN_M,
+        max_samples=DRAINAGE_SAMPLE_LIMIT * refinement**2,
+        refine_above_m=DRAINAGE_DEPTH_RESOLUTION_M,
+    )
+    return ponding is not None and ponding <= DRAINAGE_DEPTH_RESOLUTION_M
+
+
 class PlinthGradeContacts:
     def __init__(self, forms, structures, features, water, *, cache=None):
         self._cache = cache
@@ -136,22 +153,15 @@ class PlinthGradeContacts:
             ceiling = min(form.top, form.bottom + STREET_STOREY_M)
             if proposed[1] > max(previous[1], ceiling) + CONTACT_TOLERANCE_M:
                 return False
-        # At coarse pitch a pair of narrow piers can close an open drain.
-        refinement = 2 if added_barriers is not None else 1
-        ponding = added_ponding_depth(
-            old_ground.heights,
-            new_ground.heights,
+        if not keeps_drainage(
+            old_ground,
+            new_ground,
             area,
             self.reserved.union(self.water)
             if added_barriers is None
             else self.passage_obstacles(area),
             added_barriers=added_barriers,
-            pitch_m=DRAINAGE_SAMPLE_M / refinement,
-            margin_m=DRAINAGE_MARGIN_M,
-            max_samples=DRAINAGE_SAMPLE_LIMIT * refinement**2,
-            refine_above_m=DRAINAGE_DEPTH_RESOLUTION_M,
-        )
-        if ponding is None or ponding > DRAINAGE_DEPTH_RESOLUTION_M:
+        ):
             return False
         if not forms:
             return True

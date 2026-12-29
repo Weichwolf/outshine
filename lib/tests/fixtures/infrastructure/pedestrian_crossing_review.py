@@ -127,7 +127,8 @@ def _route_traces(world, ports, window, case, *, retained=None, to_entrance=Fals
         if retained is not None and crossfall is not None:
             assert route is not None and route.is_simple, traces
             assert route.dwithin(shapely.Point(retained), 0.02), traces
-            _check_paved_strip(world, route, case, (*PAVED_WALK_MATERIALS, "road"))
+            if not to_entrance:
+                _check_paved_strip(world, route, case, (*PAVED_WALK_MATERIALS, "road"))
         traces[name] = None if route is None else round(route.length, 3)
     return traces
 
@@ -182,11 +183,16 @@ def _junction_sweeps(world, case, exit_port):
     return lengths
 
 
+def _entrance_landing(case):
+    path = case["entrance_enu_m"] if "entrance_enu_m" in case else case["ports_enu_m"]
+    return np.asarray(path[-1])
+
+
 def _check_entrance_walk(world, trace, case):
     """The paved sweep and the stair apron must share the same landing."""
     assert trace is not None and trace.is_simple
     ends = shapely.get_coordinates(trace, include_z=True)[[0, -1]]
-    landing = np.asarray(case["entrance_enu_m"][-1])
+    landing = _entrance_landing(case)
     distance = np.linalg.norm(ends[:, :2] - landing, axis=1)
     assert distance.min() <= CONTACT_TOLERANCE_M
     apron = WallGround(
@@ -200,7 +206,7 @@ def _check_entrance_walk(world, trace, case):
 def _entrance_steps(world, case):
     """Trace the central walking strip up the emitted flight to its door."""
     target = shapely.Point(case["door_enu_m"])
-    landing = np.array(case["entrance_enu_m"][-1])
+    landing = _entrance_landing(case)
     (front,) = (
         item
         for item in world.architecture.building_entrances.values()
@@ -1779,7 +1785,14 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     if retained is not None:
         guides.append(shapely.LineString([retained, ports[-1]]))
     window = shapely.union_all(guides).buffer(5 * case["width_m"])
-    report.update(_route_traces(world, ports, window, case, retained=retained))
+    to_entrance = "door_enu_m" in case and "entrance_enu_m" not in case
+    if to_entrance:
+        report["entrance"] = _entrance_steps(world, case)
+    report.update(
+        _route_traces(
+            world, ports, window, case, retained=retained, to_entrance=to_entrance
+        )
+    )
     if retained is not None:
         for key, pair in (
             ("retained_trace_m", (ports[0], retained)),

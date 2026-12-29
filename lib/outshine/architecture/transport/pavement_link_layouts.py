@@ -37,7 +37,7 @@ from .walk_approach_grades import PASSAGE_WIDTH_M
 
 LINK_WIDTH_M = 1.05 * PASSAGE_WIDTH_M
 _SEAT_SPACING_M = PASSAGE_WIDTH_M / 4
-_SEARCH_REACH_M = PASSAGE_WIDTH_M * np.sqrt(JUNCTION_BUDGET.max_vertices) / 2
+LINK_REACH_M = PASSAGE_WIDTH_M * np.sqrt(JUNCTION_BUDGET.max_vertices) / 2
 _SEAT_TRIALS = 14
 _AZIMUTH = np.arange(32) * np.pi / 16 - np.pi
 _BEARINGS = np.stack((np.cos(_AZIMUTH), np.sin(_AZIMUTH)), axis=-1)
@@ -252,7 +252,7 @@ def _hillside_links(seams, opposite, approach, seats, axes, paved, available, gr
 
 
 def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
-    window = crossing.span.centroid.buffer(_SEARCH_REACH_M, quad_segs=4)
+    window = crossing.span.centroid.buffer(LINK_REACH_M, quad_segs=4)
     window = window.intersection(extent)
     if window.is_empty:
         return

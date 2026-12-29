@@ -71,6 +71,28 @@ class HillsideWalkTest(unittest.TestCase):
         self.assertIsNone(fit(replace(landing, level=1)))
         built = fit(landing)
         self.assertIsNotNone(built)
+        # A different window moves the origin by a non-integral grid step.
+        shift = np.array([12.0718294, -8.4613304, 0])
+
+        def moved(shape):
+            return shapely.transform(shape, lambda xy: xy + shift[:2])
+
+        shifted = fit_pavement_link(
+            moved(course),
+            moved(area),
+            LINK_WIDTH_M,
+            {name: (v + shift, f) for name, (v, f) in surfaces.items()},
+            maximum_change_m=0.5,
+            landing=TurningSpace(moved(floor), moved(landing.rim), landing.level),
+        )
+        self.assertIsNotNone(shifted)
+        self.assertLess(
+            shapely.hausdorff_distance(
+                shapely.multipoints(shifted.vertices[:, :2] - shift[:2]),
+                shapely.multipoints(built.vertices[:, :2]),
+            ),
+            1e-9,
+        )
         for side in (-1, 1):
             path = find_paved_walk(
                 built,
