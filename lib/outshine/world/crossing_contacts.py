@@ -789,6 +789,7 @@ def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
             local,
             maximum_change_m=0.5,
             drainage=tuple(drainage.values()),
+            landing=layout.landing,
         )
         if fitted is None:
             return None
@@ -904,7 +905,9 @@ def _install_crossing_links(
         reserved = shapely.union_all(
             [occupied, *(item.footprint for item in built if item is not crossing)]
         )
-        for layout in pavement_link_layouts(crossing, surfaces, extent, reserved):
+        for layout in pavement_link_layouts(
+            crossing, surfaces, extent, reserved, routes=routes
+        ):
             proposal = _stage_crossing_link(
                 crossing, layout, surfaces, plinths, accepts
             )
