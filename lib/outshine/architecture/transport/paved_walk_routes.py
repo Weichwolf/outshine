@@ -193,6 +193,32 @@ def _planned_lines(guides, maximum_sites):
     return shapely.get_parts(shapely.line_merge(joined))
 
 
+def _entry_courses(projected, ends, width):
+    """Keep the guide bearing through steep sections when a port is off axis."""
+    ports = projected[[0, -1]]
+    offset = np.linalg.norm(ends - ports, axis=1)
+    shifted = np.flatnonzero(offset > CONTACT_TOLERANCE_M)
+    if not len(shifted):
+        return
+    inward = projected[[1, -2]] - ports
+    lengths = np.linalg.norm(inward, axis=1)
+    # Merge over one walk width. If a landing itself has no crossfall
+    # to spare, leave its end cap on the original tangent first.
+    for cap in (0.0, width / 2):
+        reach = cap + width
+        if (lengths[shifted] <= reach).any():
+            continue
+        if len(projected) == 2 and lengths[0] <= len(shifted) * reach:
+            continue
+        legs = [[ends[0]], [ends[1]]]
+        for i in shifted:
+            tangent = inward[i] / lengths[i]
+            if cap:
+                legs[i].append(ends[i] + cap * tangent)
+            legs[i].append(ports[i] + reach * tangent)
+        yield np.vstack((legs[0], projected[1:-1], legs[1][::-1]))
+
+
 def _planned_courses(lines, centre, ends, width):
     sites = shapely.points(ends)
     candidates = set()
@@ -214,6 +240,7 @@ def _planned_courses(lines, centre, ends, width):
             high = -2 if np.linalg.norm(direct[-2] - ends[1]) < width / 2 else -1
             if low != 1 or high != -1:
                 options.append(np.vstack((ends[:1], direct[low:high], ends[1:])))
+        options.extend(_entry_courses(projected, ends, width))
         for points in options:
             distinct = np.r_[
                 True,
