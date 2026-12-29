@@ -855,7 +855,7 @@ void main(){
   // Keep the entire quad live through the last material derivative.
   if (dot(eyeOffset, eyeOffset) < apertureSquared) discard;
 #endif
-  float visibility = celestialVisibility(point, geometricNormal);
+  float visibility = regionalShadowTile.z > 0 ? celestialVisibility(point, geometricNormal) : 1.;
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);

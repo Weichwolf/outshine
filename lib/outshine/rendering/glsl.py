@@ -1232,13 +1232,16 @@ def travel_light_width(padded):
     return LOCAL_SHADOW_SPAN[0] + 2 * offset
 
 
-def shadow_atlas_layout(*, resident=False):
-    """Pack sunlight and skylight in a single depth sampler."""
+def shadow_atlas_layout(*, resident=False, direct=True, skylight=True):
+    """Pack the active celestial and sky maps in one depth sampler."""
     side = REGIONAL_SHADOW_RESOLUTION
     local = LOCAL_SHADOW_RESOLUTION
     near = NEAR_SHADOW_RESOLUTION
     columns, rows, tile = sky_layout(resident)
-    sky_width, sky_height = columns * tile, rows * tile
+    sky_width, sky_height = (columns * tile, rows * tile) if skylight else (0, 0)
+    if not direct:
+        # Keep the sampler complete even when only local lights cast shadows.
+        return (max(1, sky_width), max(1, sky_height)), 0, {}
 
     def padded(size, span, offset, count=SHADOW_CELLS):
         if not resident:
@@ -3932,10 +3935,14 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         **detail_maps,
         **sward_shadow_maps,
     }
-    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(resident=rotating)
+    # A cloud over the observer can still leave nearby receivers in sunlight.
+    cast_direct = bool(direct_sun.any() or moonlight.any())
+    shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(
+        resident=rotating, direct=cast_direct, skylight=allow_skylight,
+    )
     padded_sky = rotating and max(shadow_size) <= ctx.info["GL_MAX_TEXTURE_SIZE"]
     if rotating and not padded_sky:
-        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout()
+        shadow_size, sky_origin_y, shadow_tiles = shadow_atlas_layout(direct=cast_direct, skylight=allow_skylight)
     light_width = travel_light_width(padded_sky)
     travel_reach = Travel.reach_for(light_width)
     if capturing:
@@ -4093,15 +4100,17 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     depth = shadow_program(ctx, resources)
     sun_draws, sky_draws = [], []
-    for batch in draws:
+    for batch in draws if cast_direct or allow_skylight else ():
         if not casts_opaque_shadow(batch):
             continue
-        caster = depth_batch(ctx, depth, batch, resources)
-        sun_draws.append(caster)
-        # Only foliage substitutes a separate mesh for diffuse shadowing.
-        if (foliage := skylight_foliage.get(id(batch))) is not None:
-            caster = depth_batch(ctx, depth, foliage, resources)
-        sky_draws.append(caster)
+        caster = depth_batch(ctx, depth, batch, resources) if cast_direct else None
+        if caster is not None:
+            sun_draws.append(caster)
+        if allow_skylight:
+            foliage = skylight_foliage.get(id(batch), batch)
+            if caster is None or foliage is not batch:
+                caster = depth_batch(ctx, depth, foliage, resources)
+            sky_draws.append(caster)
 
     sky_columns, sky_rows, sky_side = sky_layout(padded_sky)
     groups = SkyGroups(ctx, resources, sky_draws, sky_side) if allow_skylight else None
@@ -4157,7 +4166,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
     view_parts.clear()
     direct_tiles = None
-    if rotating:
+    if rotating and cast_direct:
         # Keep the inner cascade at twice the linear density of a single
         # full-width capture. The outer cascade covers the rest of the walk.
         width = .5 * light_width if travel is not None and padded_sky else None
@@ -4187,7 +4196,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             elif padded_sky:
                 refresh = sky_maps.move_window(window.centre)
         reuse_sky = capture is not None and not refresh
-        if direct_tiles is None:
+        if not rotating:
             shadow_target.clear(depth=1)
         elif refresh and len(refresh) == len(sky_maps.projections):
             width, height = sky_columns * sky_side, sky_rows * sky_side
@@ -4196,10 +4205,12 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
             for i in refresh:
                 x, y, size = sky_maps.tile(i)
                 shadow_target.clear(depth=1, viewport=(x, y, size, size))
-        shadow_time = render_shadows(
-            ctx, prog, sun_draws, view, shadow_tiles, shadow_direction,
-            depth=depth, instances=shadow_instances, retained=direct_tiles,
-        )
+        shadow_time = None
+        if cast_direct:
+            shadow_time = render_shadows(
+                ctx, prog, sun_draws, view, shadow_tiles, shadow_direction,
+                depth=depth, instances=shadow_instances, retained=direct_tiles,
+            )
         skylight_time = None
         if volume is not None:
             if not reuse_sky:
@@ -4396,7 +4407,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                         return buffers.surroundings("rear", extent, rear_view, draw_opaque)
 
                 if rotating and not portal_weight and not world.spotlights:
-                    if not reuse_sky or direct_tiles.updated:
+                    if not reuse_sky or (direct_tiles is not None and direct_tiles.updated):
                         previous_rear = None
                     rear_probe = _RearProbe.acquire(previous_rear, world, rear_view, origin_eye, capture_rear)
                     reuse_rear = rear_probe is previous_rear

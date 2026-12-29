@@ -276,9 +276,12 @@ void main() {
   // Relief changes the shading normal, not the plane that receives the shadow.
   vec3 plane = normalize(cross(dFdx(rel), dFdy(rel)));
   if (dot(plane, n) < 0.) plane = -plane;
-  float lit = shell ? shellVisibility(eye + rel, dot(plane, n) > .9 ? plane : n)
-                    : visibility(eye + rel, nl, pavement);
-  vec3 direct = transmittedSun(eye + rel) * (lit * beam / kPi);
+  vec3 direct = vec3(0.);
+  if (beam > 0. && any(greaterThan(directSunRadiance, vec3(0.)))) {
+    float lit = shell ? shellVisibility(eye + rel, dot(plane, n) > .9 ? plane : n)
+                      : visibility(eye + rel, nl, pavement);
+    direct = transmittedSun(eye + rel) * (lit * beam / kPi);
+  }
   vec3 albedo = surface.rgb * surface.rgb;
   vec3 radiance = emitted + albedo * (sky + direct);
   float keep = captured.a * grain;
