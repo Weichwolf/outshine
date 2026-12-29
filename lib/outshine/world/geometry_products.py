@@ -46,6 +46,17 @@ if TYPE_CHECKING:
     from outshine.water.water_surface import WaterBody
 
 
+def _receiving_walks(courses, receiver, point, radius):
+    """Join a fitted course to a nearby destination on the same landing."""
+    for course in courses:
+        if course.dwithin(shapely.Point(point), radius):
+            continue
+        for index in (0, -1):
+            if receiver.dwithin(shapely.get_point(course, index), radius):
+                line = course if index == -1 else course.reverse()
+                yield shapely.LineString([*line.coords, point])
+
+
 @dataclass(frozen=True, slots=True)
 class RejectedBridgeCap:
     source_id: int | None
@@ -333,15 +344,14 @@ class LocalGeometry(Mapping):
             for point in (start, finish):
                 if not front.approach.covers(shapely.Point(point)):
                     continue
-                for course in courses:
-                    if course.dwithin(shapely.Point(point), width / 2):
-                        continue
-                    for index in (0, -1):
-                        if front.approach.dwithin(
-                            shapely.get_point(course, index), width / 2
-                        ):
-                            line = course if index == -1 else course.reverse()
-                            extensions.append(shapely.LineString([*line.coords, point]))
+                extensions.extend(_receiving_walks(courses, front.approach, point, width / 2))
+        rail_guides = tuple(
+            line for line in self.support.rail_walk_guides if line.intersects(window)
+        )
+        for guide in rail_guides:
+            for point in (start, finish):
+                if guide.dwithin(shapely.Point(point), width / 2):
+                    extensions.extend(_receiving_walks(courses, guide, point, width / 2))
         if not allowed.is_empty:
             allowed = allowed.difference(
                 self._pavement_obstructions(surfaces, allowed, headroom)
@@ -365,11 +375,7 @@ class LocalGeometry(Mapping):
                     for hall in self.architecture.hall_concourses
                     for line in hall.walk_guides(start, finish)
                 ),
-                *(
-                    line
-                    for line in self.support.rail_walk_guides
-                    if line.intersects(window)
-                ),
+                *rail_guides,
                 *(crossing.course for crossing in crossings),
                 *(
                     approach.course

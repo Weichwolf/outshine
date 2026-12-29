@@ -94,7 +94,9 @@ def _crossing_mesh(tracks, outline, pavement, vertices, terrain):
     return mesh, targets, pinned | end, level_ends
 
 
-def _grade_rows(mesh, tracks, pavement):
+def _grade_rows(
+    mesh, tracks, pavement, *, crosslevel=RAIL_CROSSFALL, grade_change=MAXIMUM_GRADE_CHANGE
+):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     tree = shapely.STRtree(shapely.polygons(xy[faces]))
     gradients = _gradient_weights(xy, faces)
@@ -120,7 +122,7 @@ def _grade_rows(mesh, tracks, pavement):
     cap = np.repeat(
         [
             min(bed.grade for bed in tracks),
-            RAIL_CROSSFALL,
+            crosslevel,
             MAXIMUM_GRADE - 0.0002 if walk else ROAD_GRADE,
             CROSSING_CROSSFALL - 0.0002 if walk else ROAD_GRADE,
         ],
@@ -158,7 +160,7 @@ def _grade_rows(mesh, tracks, pavement):
         step = samples[1] - samples[0]
         curvature.append((heights[:-2] - 2 * heights[1:-1] + heights[2:]) / step**2)
     return sparse.vstack((table, *curvature), format="csr"), np.r_[
-        cap, np.full(sum(block.shape[0] for block in curvature), MAXIMUM_GRADE_CHANGE)
+        cap, np.full(sum(block.shape[0] for block in curvature), grade_change)
     ]
 
 

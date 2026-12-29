@@ -121,11 +121,8 @@ class LevelCrossing:
             yield FixedRailTrack(axis, RECIPE.gauge_m, ballast_height)
 
 
-def rail_walk_guides(transport, crossings):
-    """Use the same local paths as the pavement, including joins at tile edges."""
-    index = shapely.STRtree(
-        [c.footprint for c in crossings if c.walk_contact is not None]
-    )
+def public_paved_walks(transport):
+    """Ground-level public paths that can receive a rail crossing."""
     for geometry, tags in transport:
         if (
             tags.get("class") != "path"
@@ -139,8 +136,18 @@ def rail_walk_guides(transport, crossings):
         ):
             continue
         for line in shapely.get_parts(geometry):
-            if line.geom_type == "LineString" and len(index.query(line, "intersects")):
-                yield line
+            if line.geom_type == "LineString":
+                yield line, tags
+
+
+def rail_walk_guides(transport, crossings):
+    """Use the same local paths as the pavement, including joins at tile edges."""
+    index = shapely.STRtree(
+        [c.footprint for c in crossings if c.walk_contact is not None]
+    )
+    for line, _ in public_paved_walks(transport):
+        if len(index.query(line, "intersects")):
+            yield line
 
 
 def _pavement_direction(graph, node, project):

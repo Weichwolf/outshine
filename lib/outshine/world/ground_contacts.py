@@ -275,6 +275,7 @@ from outshine.architecture.transport.tram_tunnels import (
     draw_tram_tunnel,
     plan_tram_tunnels,
 )
+from outshine.architecture.transport.tram_walks import fit_tram_walks
 from outshine.architecture.transport.tunnel_guards import (
     RECESSED_GUARD_REACH_M,
     RETAINING_GUARD_DROP_M,
@@ -3509,6 +3510,9 @@ def _fit_ground_contacts(
         floor = passage.surface.mesh
         add_ground_surface(passage.route.material, floor.vertices, floor.triangles)
 
+    surface, indices, tram_walks = fit_tram_walks(
+        surface, indices, street_axes, tram.get("tram slab"), paved, roads
+    )
     partitions = partition_tile(
         surface,
         indices,
@@ -4107,11 +4111,11 @@ def _fit_ground_contacts(
         crossing.walk_contact
         for crossing in level_crossings
         if crossing.walk_contact is not None
-    )
+    ) + tuple(contact for contact, _ in tram_walks)
     if support.rail_walk_contacts:
         support.rail_walk_guides = tuple(
             rail_walk_guides(ground_transport, level_crossings)
-        )
+        ) + tuple(guide for _, guide in tram_walks)
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
             if name not in ROUTE_MATERIALS:
