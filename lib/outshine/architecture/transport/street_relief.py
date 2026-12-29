@@ -210,17 +210,40 @@ def street_datum(
 def _fit_profile(
     cost, objective, gradients, prior, limits, rail_rows, corridor_rows, reach
 ):
+    # Relative costs. Prefer rail continuity over holding the original bank.
+    penalties = np.full(len(limits), reach / 0.14)
+    penalties[:corridor_rows] = reach / 0.04
+    penalties[:rail_rows] = reach / 0.001
+
+    # Every corridor participates. Start the banks at steep edges, their
+    # immediate neighbours and fixed water or tile boundaries. The fraction
+    # only trades initial work against retries. All grade limits still apply.
+    gradients.eliminate_zeros()
+    bank = abs(gradients[corridor_rows:].tocsr())
+    steep = abs(prior[corridor_rows:]) >= 0.2 * limits[corridor_rows:]
+    adjacent = bank.T @ steep > 0
+    selected = (bank @ adjacent > 0) | (np.diff(bank.indptr) == 1)
+    if corridor_rows and not selected.all():
+        keep = np.r_[np.ones(corridor_rows, dtype=bool), selected]
+        shift = _solve_profile(
+            cost, objective, gradients[keep], prior[keep], limits[keep], penalties[keep]
+        )
+        # An omitted penalty is nonnegative. If all omitted terms vanish
+        # at the relaxed minimum, it also minimizes the full objective.
+        if shift is not None:
+            grade = gradients @ shift + prior
+            if np.all(abs(grade[~keep]) <= limits[~keep]):
+                return shift
+    return _solve_profile(cost, objective, gradients, prior, limits, penalties)
+
+
+def _solve_profile(cost, objective, gradients, prior, limits, penalties):
     # Penalize excess on both sides of each directional bound. An immovable
     # edge can force a miss, which must not cancel the rest of the corridor.
     count = len(limits)
     slack = eye(count, format="csc")
     constraints = sparse.bmat([[gradients, -slack], [-gradients, -slack]], format="csc")
     rhs = np.r_[limits - prior, limits + prior]
-    # Relative costs, not acceptance thresholds. Prefer rail continuity
-    # over holding a bank at its original slope.
-    penalties = np.full(count, reach / 0.14)
-    penalties[:corridor_rows] = reach / 0.04
-    penalties[:rail_rows] = reach / 0.001
     quadratic = sparse.block_diag((cost, sparse.diags(penalties**2)), format="csc")
     settings = clarabel.DefaultSettings()
     settings.verbose = False
