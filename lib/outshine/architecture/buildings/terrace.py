@@ -8,6 +8,7 @@ import shapely
 
 from .balcony_bays import door_opening
 from .balcony_planters import DEPTH, HEIGHT, WIDTH, planted_trough
+from .building_envelope import FACE_EPSILON_M
 from .facade import draw_facade
 from .facade_geometry import placed, wall_panel
 from .facade_layout import BAY_PITCH_M, RIBBON
@@ -75,7 +76,7 @@ def draw_terrace_fronts(meshes, storey, walk, form, view, *, deck=None):
         corners = CornerRooms(plan) if ring_index == 0 else None
         for side, (a, b) in enumerate(pairwise(shapely.get_coordinates(ring))):
             width = np.linalg.norm(b - a)
-            if width < 0.01:
+            if width <= FACE_EPSILON_M:
                 continue
             axis = (b - a) / width
             normal = np.array([axis[1], -axis[0]])

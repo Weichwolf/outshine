@@ -24,6 +24,24 @@ from .walk_clearance import WALK_HEADROOM_M
 _GRADE = MAXIMUM_GRADE - 0.0002
 
 
+def _end_level(start, target, run, bounds):
+    """Intersect the admissible end heights of one ramp and its two level pads."""
+    lower, upper = start - _GRADE * run, start + _GRADE * run
+    for weights, low, high in bounds:
+        fixed = weights == 0
+        low, high = np.broadcast_arrays(low, high, weights)[:2]
+        if np.any(fixed & ((start < low) | (start > high))):
+            return None
+        if np.all(fixed):
+            continue
+        w = weights[~fixed]
+        lower = max(lower, start + np.max((low[~fixed] - start) / w))
+        upper = min(upper, start + np.min((high[~fixed] - start) / w))
+        if lower > upper:
+            return None
+    return np.clip(target, lower, upper)
+
+
 @dataclass(frozen=True)
 class _HallWalk:
     spine: shapely.Geometry
@@ -34,6 +52,7 @@ class _HallWalk:
     stop: float
     levels: tuple[float, float]
     blend_end: float | None = None
+    indoor_floor: shapely.Polygon | None = None
 
     @property
     def reach(self):
@@ -51,7 +70,15 @@ class _HallWalk:
             centre = self.origin + station * self.along
             yield shapely.LineString([centre + side, centre - side])
 
-    def to_indoor_door(self, path, width, height):
+    def _run(self, points):
+        return (points - self.origin) @ self.along
+
+    def floor_range(self, area):
+        run = self._run(shapely.get_coordinates(area))
+        limits = np.interp([run.min(), run.max()], [self.start, self.stop], self.levels)
+        return limits.min(), limits.max()
+
+    def to_indoor_door(self, path, width, height, *, clearances=()):
         """Keep every turn level once the walk reaches its indoor landing."""
         corners = shapely.get_coordinates(path)
         first = corners[1] - self.origin
@@ -59,18 +86,32 @@ class _HallWalk:
         if first @ self.along <= 0 or abs(first @ normal) > CONTACT_TOLERANCE_M:
             return
         pad = width / np.sqrt(2)
-        stop = np.min((corners[1:] - self.origin) @ self.along) - pad
+        stop = np.min(self._run(corners[1:])) - pad
         if stop <= pad:
             return
         end = height(corners[-1:])[0]
         start = self.levels[0]
-        if not np.isfinite(end) or abs(end - start) > _GRADE * (stop - pad):
+        if not np.isfinite(end):
             return
         samples = shapely.get_coordinates(path.segmentize(width / 2))
-        line = np.interp(
-            (samples - self.origin) @ self.along, [pad, stop], [start, end]
-        )
-        if not np.all(abs(line - height(samples)) <= MAX_CUT_FILL_M):
+        ground = height(samples)
+        if not np.isfinite(ground).all():
+            return
+        run = stop - pad
+
+        def weights(points):
+            return np.clip((self._run(points) - pad) / run, 0, 1)
+
+        if clearances:
+            bounds = [(weights(samples), ground - MAX_CUT_FILL_M, ground + MAX_CUT_FILL_M)]
+            for area, low, high in clearances:
+                bounds.append((weights(shapely.get_coordinates(area)), low, high))
+            end = _end_level(start, end, run, bounds)
+            if end is None:
+                return
+        elif abs(end - start) > _GRADE * run or not np.all(
+            abs(start + weights(samples) * (end - start) - ground) <= MAX_CUT_FILL_M
+        ):
             return
         return replace(
             self,
@@ -83,7 +124,7 @@ class _HallWalk:
         )
 
     def fit(self, xy, ground, distance):
-        run = (xy - self.origin) @ self.along
+        run = self._run(xy)
         level = np.interp(run, [self.start, self.stop], self.levels)
         weight = np.minimum(
             1,

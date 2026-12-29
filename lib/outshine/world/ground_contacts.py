@@ -3005,6 +3005,12 @@ def _fit_ground_contacts(
                 ]
             ),
         )
+    indoor = [
+        side.indoor_floor for _, *sides in hall_grades for side in sides
+        if side.indoor_floor is not None
+    ]
+    if indoor:
+        roads["sidewalk"] = shapely.union_all([roads["sidewalk"], *indoor])
     connections = ramps = ramp_approaches = ()
     ramp_cut = shapely.Polygon()
     if architecture.relative_walk_approaches:

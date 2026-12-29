@@ -38,6 +38,7 @@ from outshine.architecture.buildings.street_facade import (
     draw_street_storey,
     street_openings,
 )
+from outshine.architecture.buildings.terrace import draw_terrace_fronts
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.glazing import WINDOW_GLAZING
@@ -48,6 +49,21 @@ from shapely.affinity import rotate
 
 
 class FacadeTest(unittest.TestCase):
+    def test_short_chamfer_closes_the_wall_around_a_turn(self):
+        plan = shapely.Polygon([(0, 0), (3, 0), (3, 2.996), (2.996, 3), (0, 3)])
+        view = FacadeView((1, 1))
+        lower, upper = MeshBuffers(), MeshBuffers()
+        building_walls(lower, plan, 0, 3, view, [], bays=False, wall="wall")
+        draw_terrace_fronts(
+            upper, SimpleNamespace(plan=plan, base=3), shapely.Polygon(),
+            SimpleNamespace(top=5, wall="wall"), view,
+        )
+        for mesh, height in ((lower, 3), (upper, 2)):
+            points, faces = mesh["wall"]
+            a, b, c = np.asarray(points)[faces].transpose(1, 0, 2)
+            areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+            self.assertAlmostEqual(areas.sum(), plan.length * height)
+
     def test_ribbon_clears_a_low_wing_without_changing_openings_at_distance(self):
         # The upper sill is at 4 m. The wing leaves room for flashing only.
         for roof, open_above in ((3.95, True), (3.99, False)):

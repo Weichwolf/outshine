@@ -14,6 +14,7 @@ from outshine.architecture.buildings.sliding_shutters import draw_shutters
 from outshine.architecture.buildings.sunshades import draw_sunshades
 from outshine.materials.glazing import WINDOW_GLAZING
 
+from .building_envelope import FACE_EPSILON_M
 from .facade_geometry import (
     clipped_wall,
     face_grid,
@@ -418,7 +419,7 @@ def draw_facade(
 ):
     span = b - a
     width = np.linalg.norm(span)
-    if width < 0.01:
+    if width <= FACE_EPSILON_M:
         return
     if exposed is not None and exposed.is_empty:
         return

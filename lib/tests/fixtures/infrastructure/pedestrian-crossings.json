@@ -105,6 +105,8 @@
     "id": "sydney-central-service-walks",
     "passage_walk": 1737370680,
     "hall_exit_walk": 4000854270,
+    "hall_corridors": [4000718070, 3304632380],
+    "minimum_indoor_walk_m": 57.3,
     "paired_stair_enu_m": [[42.93022, -22.165024], [41.937683, -23.646953], [6.206323, 100.835921], [3.228710, 98.859990]],
     "paired_stair_risers": [4, 3, 12, 12],
     "hall_outline": 5979414350,
