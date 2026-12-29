@@ -44,6 +44,7 @@ from outshine.architecture.transport.pavement_crossing_fit import (
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
 from outshine.architecture.transport.pavement_link_layouts import (
+    LINK_REACH_M,
     LINK_WIDTH_M,
     pavement_link_layouts,
     receiving_walk_turns,
@@ -776,7 +777,8 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
         return patches
 
     def traverse(ground, guide):
-        surface, domain = _walk_surface(crossing, (course,), ground)
+        additional = (layout.destination,) if layout.destination is not None else ()
+        surface, domain = _walk_surface(crossing, (course,), ground, additional=additional)
         return find_paved_walk(
             surface,
             domain,
@@ -845,6 +847,8 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
 def _stage_crossing_chain(
     crossing, layout, built, routes, surfaces, extent, occupied, pavement, accepts
 ):
+    if layout.destination is not None:
+        return None
     tail = shapely.get_point(layout.traversal, -1)
     near = (
         item
@@ -925,11 +929,26 @@ def _install_crossing_links(
         crossing = built[index]
         if crossing.connected_course is not None:
             continue
+        centre = crossing.span.centroid
+        # A tile may group unrelated footways under one source ID. Only
+        # pair spans of the same street here. Turns use the chain planner.
+        neighbours = tuple(
+            built[i]
+            for i in candidates
+            if i != index
+            and built[i].source == crossing.source
+            and built[i].road == crossing.road
+            and built[i].connected_course is None
+            and len(built[i].course.coords) == len(crossing.course.coords) == 2
+            and built[i].course.dwithin(centre, LINK_REACH_M)
+        )
         reserved = shapely.union_all(
             [occupied, *(item.footprint for item in built if item is not crossing)]
         )
+        facades = plinths.facade_clearance(centre, LINK_REACH_M) if neighbours else None
         for layout in pavement_link_layouts(
-            crossing, surfaces, extent, reserved, routes=routes
+            crossing, surfaces, extent, reserved, routes=routes,
+            neighbours=neighbours, facades=facades,
         ):
             proposal = stage_crossing_link(
                 crossing, layout, surfaces, accepts, plinths=plinths
@@ -956,6 +975,10 @@ def _install_crossing_links(
                         layout, proposal = turn, extended
                         break
                 staged, route = proposal.patches, proposal.route
+                if (destination := layout.destination) is not None:
+                    built[built.index(destination)] = replace(destination, connected_course=route)
+                    end = shapely.get_point(layout.course, -1)
+                    route = substring(route, 0, route.project(end))
                 vertical_faces(meshes, "retaining wall", *proposal.walls)
                 area = layout.footprint
             else:

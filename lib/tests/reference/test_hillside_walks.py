@@ -4,6 +4,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.facade_layout import RELIEF_M
+from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
+from outshine.architecture.transport.ground_crosswalks import GroundCrosswalk
 from outshine.architecture.transport.hillside_walks import (
     TurningSpace,
     departure_apron,
@@ -19,13 +22,17 @@ from outshine.architecture.transport.pavement_link_layouts import (
     receiving_walk_turns,
 )
 from outshine.architecture.transport.pavement_links import fit_pavement_link
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
     surface_elevations,
 )
-from outshine.world.crossing_contacts import stage_crossing_link
+from outshine.world.crossing_contacts import (
+    _install_crossing_links,
+    stage_crossing_link,
+)
 from scipy.spatial import Delaunay
 
 
@@ -34,6 +41,14 @@ def _empty_surfaces():
         name: (np.empty((0, 3)), np.empty((0, 3), int))
         for name in (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     }
+
+
+def _panels(*boxes):
+    xy = np.vstack([shapely.get_coordinates(shapely.box(*b))[:4] for b in boxes])
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    return np.c_[xy, np.zeros(len(xy))], np.vstack(
+        [faces + 4 * i for i in range(len(boxes))]
+    )
 
 
 def _sloping_receiver(receiver, crossfall):
@@ -74,25 +89,16 @@ class HillsideWalkTest(unittest.TestCase):
             self.assertFalse(at[deck.triangles].all(axis=1).any())
 
     def test_link_replaces_the_steep_shoulder_at_a_rounded_crossing_end(self):
-        def panels(*boxes):
-            xy = np.vstack(
-                [shapely.get_coordinates(shapely.box(*b))[:4] for b in boxes]
-            )
-            faces = np.array([[0, 1, 2], [0, 2, 3]])
-            return np.c_[xy, np.zeros(len(xy))], np.vstack(
-                [faces + 4 * i for i in range(len(boxes))]
-            )
-
         surfaces = _empty_surfaces()
         # The fitted crossing ends a fraction of a micron before the design port.
         end = 2 - 3e-7
-        surfaces["road"] = panels((-1, -4, 1, 4))
-        walk, faces = panels(
+        surfaces["road"] = _panels((-1, -4, 1, 4))
+        walk, faces = _panels(
             (-3, -1, -1, 1), (1, -1, end, 1), (end, -1, 2.1, 1), (7, -1, 10, 1)
         )
         walk[8:12, 2] = 0.12 * (walk[8:12, 0] - end)
         surfaces["sidewalk"] = walk, faces
-        ground, faces = panels((2.1, -1, 7, 1))
+        ground, faces = _panels((2.1, -1, 7, 1))
         ground[:, 2] = 0.12 * (2.1 - end) * (7 - ground[:, 0]) / (7 - 2.1)
         surfaces["ground"] = ground, faces
         crossing = SimpleNamespace(
@@ -110,6 +116,37 @@ class HillsideWalkTest(unittest.TestCase):
                 for p in plans
             )
         )
+
+    def test_two_crossings_share_a_walk_around_a_facade_in_either_order(self):
+        def crossing(x):
+            course = shapely.LineString([(x - 2, 0), (x + 2, 0)])
+            span = shapely.LineString([(x - 1, 0), (x + 1, 0)])
+            return GroundCrosswalk(
+                100, 10, course, span, 1.8, span.buffer(0.9, cap_style="flat"),
+                shapely.force_3d(course), "mapped", (),
+            )
+
+        surfaces = _empty_surfaces()
+        surfaces["road"] = _panels((-1, -4, 1, 4), (10, -4, 12, 4))
+        surfaces["sidewalk"] = _panels(
+            (-3, -1, -1, 1), (1, -1, 2.2, 1), (7, -1, 10, 1), (12, -1, 14, 1)
+        )
+        surfaces["ground"] = _panels((2.2, -3, 7, 3))
+        house = shapely.box(4, -0.5, 5, 0.5)
+        form = SimpleNamespace(polygon=house, foundation=None)
+        plinths = PlinthGradeContacts([form], [house], (), shapely.Polygon())
+        for order in ((0, 11), (11, 0)):
+            built = [crossing(x) for x in order]
+            revised, _ = _install_crossing_links(
+                built, (0, 1), surfaces, shapely.box(-4, -4, 15, 4),
+                house, MeshBuffers(), plinths, lambda *_: True, routes=(), pavement=(),
+            )
+            self.assertIs(revised["road"], surfaces["road"])
+            self.assertIsNotNone(built[0].connected_course)
+            route = built[1].connected_course
+            self.assertIsNotNone(route)
+            self.assertEqual({route.coords[0], route.coords[-1]}, {(-2, 0), (13, 0)})
+            self.assertGreaterEqual(route.distance(house), RELIEF_M + LINK_WIDTH_M / 2)
 
     def test_departure_joins_both_sides_of_a_split_crossing_landing(self):
         course = shapely.LineString([(0, 0), (3, 0), (6, -1)])
