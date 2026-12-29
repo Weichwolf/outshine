@@ -192,6 +192,7 @@ def fit_pavement_link(
     elif landing is not None:
         xy = xy + points[0]
     locations = shapely.points(xy)
+    triangles = lattice.triangles
     height = WallGround(local).heights(xy, tolerance=2 * CONTACT_TOLERANCE_M)
     pinned = np.zeros(len(xy), dtype=bool)
     for seam, profile in zip(seams, profiles, strict=True):
@@ -200,9 +201,16 @@ def fit_pavement_link(
             return None
         knots = shapely.get_coordinates(profile, include_z=True)
         station = shapely.line_locate_point(seam, shapely.points(knots[:, :2]))
-        height[at] = np.interp(
-            shapely.line_locate_point(seam, locations[at]), station, knots[:, 2]
-        )
+        offset = shapely.line_locate_point(seam, locations[at])
+        height[at] = np.interp(offset, station, knots[:, 2])
+        if through is None and len(seam.coords) == 2:
+            # Rounding an oblique edge can turn three collinear ties into
+            # a fully pinned face with a fictitious transverse slope.
+            collapsed = at[triangles].all(axis=1)
+            if collapsed.any():
+                xy = xy.copy()
+                xy[at] = shapely.get_coordinates(shapely.line_interpolate_point(seam, offset))
+                triangles = triangles[~collapsed]
         pinned |= at
     if not np.isfinite(height).all():
         return None
@@ -216,7 +224,7 @@ def fit_pavement_link(
         pinned |= on_floor | shapely.dwithin(
             locations, landing.rim, 2 * CONTACT_TOLERANCE_M
         )
-    mesh = Mesh(np.c_[xy, height], lattice.triangles)
+    mesh = Mesh(np.c_[xy, height], triangles)
     if strict_ties:
         # A pinned transverse edge fixes the derivative on the adjoining
         # triangle. Confine any steeper inherited slope to the first two

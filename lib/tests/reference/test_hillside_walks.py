@@ -26,6 +26,7 @@ from outshine.terrain.ground_surface import (
     surface_elevations,
 )
 from outshine.world.crossing_contacts import stage_crossing_link
+from scipy.spatial import Delaunay
 
 
 def _empty_surfaces():
@@ -53,6 +54,25 @@ def _sloping_receiver(receiver, crossfall):
 
 
 class HillsideWalkTest(unittest.TestCase):
+    def test_bent_walk_meets_an_oblique_pavement_edge_without_sliver_faces(self):
+        grid = np.arange(-1, 6, 0.25)
+        xy = np.stack(np.meshgrid(grid, grid), axis=-1).reshape(-1, 2)
+        surfaces = _empty_surfaces()
+        surfaces["sidewalk"] = np.c_[xy, xy @ [0.005, 0.012]], Delaunay(xy).simplices
+        angle = np.deg2rad(2)
+        along = np.array([np.cos(angle), np.sin(angle)])
+        across = along[::-1] * [-1, 1]
+        points = np.array([[0, 0], [1, 0], [3, 1], [3.7, 1]]) @ [along, across]
+        course = shapely.LineString(points)
+        area = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
+        deck = fit_pavement_link(course, area, LINK_WIDTH_M, surfaces, maximum_change_m=0.5)
+        self.assertIsNotNone(deck)
+        for port in points[[0, -1]]:
+            seam = shapely.LineString(port + np.array([[-0.5], [0.5]]) * LINK_WIDTH_M * across)
+            at = shapely.dwithin(shapely.points(deck.vertices[:, :2]), seam, 2e-6)
+            self.assertGreaterEqual(at.sum(), 2)
+            self.assertFalse(at[deck.triangles].all(axis=1).any())
+
     def test_link_replaces_the_steep_shoulder_at_a_rounded_crossing_end(self):
         def panels(*boxes):
             xy = np.vstack(
