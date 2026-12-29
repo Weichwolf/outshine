@@ -33,6 +33,7 @@ from outshine.architecture.buildings.entrances import (
     _flight_depth,
     _landing_depths,
     _public_frontages,
+    _street_reservations,
     _walk_outlines,
     _walk_reservation,
     door_opening,
@@ -443,6 +444,25 @@ class LowFacadeTest(unittest.TestCase):
                 self.assertAlmostEqual(walk.intersection(section).length, WALK_WIDTH_M)
                 self.assertFalse(walk.covers(shapely.Point(-side * 0.7, 3.1)))
                 self.assertTrue(walk.covers(shapely.Point(turn).buffer(half - 0.002)))
+
+    def test_street_window_preserves_the_turn_and_an_island_in_the_road(self):
+        approach = shapely.LineString([(0, 0), (0, 3), (6, 3)]).buffer(WALK_WIDTH_M / 2)
+        road = shapely.box(5, -100, 10, 100).segmentize(0.5)
+        island = shapely.box(5.3, 2.8, 5.6, 3.2)
+        barrier = shapely.box(-1, 2.5, -0.5, 4)
+        reserved = road.difference(island).union(barrier)
+        window, local = _street_reservations(reserved, shapely.box(-4, -8, 4, 0))
+
+        self.assertTrue(window.contains_properly(approach))
+        self.assertLess(
+            shapely.get_num_coordinates(local), shapely.get_num_coordinates(reserved)
+        )
+        self.assertTrue(
+            approach.intersection(local).equals(approach.intersection(reserved))
+        )
+        self.assertTrue(
+            approach.difference(local).equals(approach.difference(reserved))
+        )
 
     def test_clipped_street_tie_keeps_its_edge_without_stair_cheeks(self):
         half = WALK_WIDTH_M / 2

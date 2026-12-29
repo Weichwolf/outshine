@@ -474,6 +474,16 @@ def _door_stations(form, polygon, paths, neighbours, tall, street):
             yield side, length, u, point, axis, normal
 
 
+def _street_reservations(reserved, footprint):
+    """Share nearby street edges across doors and turns on the same building."""
+    west, south, east, north = footprint.bounds
+    reach = ENTRY_REACH_M + WALK_WIDTH_M
+    bounds = west - reach, south - reach, east + reach, north + reach
+    local = shapely.clip_by_rect(reserved, *bounds)
+    # Rectangle clipping can split a courtyard into an invalid polygon.
+    return shapely.box(*bounds), local if local.is_valid else reserved
+
+
 def _entry_candidates(
     form,
     paths,
@@ -488,6 +498,7 @@ def _entry_candidates(
 ):
     polygon = shapely.orient_polygons(form.polygon)
     candidates = []
+    window = None
     doors = _door_stations(form, polygon, paths, neighbours, tall, street)
     # Bound door × flight × tread-edge samples while sharing spatial
     # queries across the short walls of the same building.
@@ -565,12 +576,15 @@ def _entry_candidates(
                         approach, turn, tie, axis, normal, reserved, obstacles
                     )
                 if street:
-                    overlap = approach.intersection(reserved)
+                    if window is None:
+                        window, nearby = _street_reservations(reserved, polygon)
+                    local = nearby if window.contains_properly(approach) else reserved
+                    overlap = approach.intersection(local)
                     if not shapely.Point(tie).buffer(WALK_WIDTH_M).covers(
                         overlap
                     ) or not route.covers(overlap.buffer(-CONTACT_TOLERANCE_M)):
                         continue
-                    approach = approach.difference(reserved)
+                    approach = approach.difference(local)
                     if approach.geom_type == "MultiPolygon":
                         # Retriangulated street edges can leave isolated slivers
                         # inside the carriageway at the mesh contact tolerance.
