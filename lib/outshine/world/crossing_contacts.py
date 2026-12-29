@@ -804,6 +804,7 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
             maximum_change_m=0.5,
             drainage=tuple(drainage.values()),
             landing=layout.landing,
+            departure=layout.departure,
         )
         if fitted is None:
             return None

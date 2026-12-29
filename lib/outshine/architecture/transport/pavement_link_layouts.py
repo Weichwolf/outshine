@@ -20,6 +20,7 @@ from outshine.terrain.ground_surface import (
 
 from .hillside_walks import (
     TurningSpace,
+    departure_apron,
     hillside_course,
     landing_seams,
     turning_floor,
@@ -50,6 +51,7 @@ class PavementLinkLayout:
     footprint: shapely.Polygon
     receiving_area: shapely.Geometry | None = None
     landing: TurningSpace | None = None
+    departure: shapely.LineString | None = None
 
 
 def restricted_walk_pavement(routes):
@@ -219,7 +221,9 @@ def receiving_walk_turns(layout, surfaces):
                     return
 
 
-def _hillside_links(seams, opposite, approach, seats, axes, paved, available, ground):
+def _hillside_links(
+    seams, opposite, approach, seats, axes, paved, available, ground, width
+):
     tries = 0
     emitted = set()
     for *_, tail in seats:
@@ -245,6 +249,20 @@ def _hillside_links(seams, opposite, approach, seats, axes, paved, available, gr
                 continue
             traversal = shapely.LineString([opposite, *course.coords])
             landing = TurningSpace(floor, apron.boundary.difference(strip), level)
+            start_pad = departure_apron(
+                course, shapely.get_parts(paved), available, width
+            )
+            if start_pad is not None:
+                pad, edge = start_pad
+                wider = area.union(pad, grid_size=1e-6)
+                if (
+                    edge.length > LINK_WIDTH_M
+                    and wider.geom_type == "Polygon"
+                    and not wider.interiors
+                ):
+                    yield PavementLinkLayout(
+                        course, traversal, wider, landing=landing, departure=edge
+                    )
             yield PavementLinkLayout(course, traversal, area, landing=landing)
             tries += 1
             if tries >= _SEAT_TRIALS:
@@ -385,7 +403,8 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
                         (support.vertices, support.triangles)
                     )
                 yield from _hillside_links(
-                    seams, opposite, approach, turns, axes, paved, available, ground
+                    seams, opposite, approach, turns, axes, paved, available, ground,
+                    crossing.width,
                 )
             sampled = seats[:: max(len(seats) // _SEAT_TRIALS, 1)][:_SEAT_TRIALS]
             yield from link_layouts(origin, opposite, approach, region, target, sampled)
