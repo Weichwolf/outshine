@@ -657,7 +657,14 @@ class CanopyComputeTest(unittest.TestCase):
             self.assertIsNone(woodland_pixels_kernel.get())
 
     def test_stands_stay_resident_across_reordered_receiver_batches(self):
-        ctx = self.context()
+        self.check_stand_light(self.context(), rtol=1e-12, atol=1e-14)
+
+    def test_fragment_light_reuses_local_and_earth_centred_stands(self):
+        ctx = self.context(require_compute=False)
+        with patch("outshine.rendering.canopy_compute.supports_compute", return_value=False):
+            self.check_stand_light(ctx, rtol=0, atol=2e-6)
+
+    def check_stand_light(self, ctx, *, rtol, atol):
         rng = np.random.default_rng(415)
         roots = rng.uniform(-80, 80, (1271, 2))
         crowns = [
@@ -672,10 +679,27 @@ class CanopyComputeTest(unittest.TestCase):
             expected = CanopyLight(crowns, frame=local)(xy)
             with self.compute(ctx), patch("outshine.vegetation.canopy_light.cKDTree", side_effect=AssertionError):
                 light = CanopyLight(crowns, frame=local)
-                np.testing.assert_allclose(light(xy), expected, rtol=1e-12, atol=1e-14)
-                with patch("outshine.rendering.canopy_compute._grid", side_effect=AssertionError):
-                    np.testing.assert_allclose(light(xy[::-1]), expected[::-1], rtol=1e-12, atol=1e-14)
+                np.testing.assert_allclose(light(xy), expected, rtol=rtol, atol=atol)
+                with (
+                    patch("outshine.rendering.canopy_compute.light_grid", side_effect=AssertionError),
+                    patch("outshine.rendering.crown_light.light_grid", side_effect=AssertionError),
+                ):
+                    np.testing.assert_allclose(light(xy[::-1]), expected[::-1], rtol=rtol, atol=atol)
             self.assertIsNone(canopy_depth_kernel.get())
+
+    def test_fragment_light_preserves_cpu_fallback_for_sparse_and_short_queries(self):
+        ctx = self.context(require_compute=False)
+        roots = np.array([[0., 0.], [1e6, 1e6]])
+        xy = np.column_stack((np.linspace(-25., 25., 4097), np.zeros(4097)))
+        with (
+            patch("outshine.rendering.canopy_compute.supports_compute", return_value=False),
+            self.compute(ctx),
+        ):
+            kernel = canopy_depth_kernel.get()
+            stand = CanopyLight([(roots, 3., 8., 1.8)]).stands[0]
+            self.assertIsNone(kernel(stand, xy))
+            self.assertIsNone(kernel(stand, xy[:4]))
+        self.assertIsNone(canopy_depth_kernel.get())
 
     def test_kernel_edges_cache_revision_and_sparse_fallback(self):
         ctx = self.context()
