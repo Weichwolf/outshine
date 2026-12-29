@@ -54,7 +54,8 @@ def _observed_footway(crossing, ends, routes):
     observed = {
         shapely.normalize(axis)
         for geometry, tags in routes
-        if route_class(tags) == "path"
+        if (not tags.get("id") or tags["id"] == crossing.source)
+        and route_class(tags) == "path"
         and tags.get("foot") not in NON_PUBLIC
         and tags.get("access") not in NON_PUBLIC
         and geometry.dwithin(crossing.course, CONTACT_TOLERANCE_M)

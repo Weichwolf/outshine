@@ -692,31 +692,17 @@ def _fit_joint_crossing(
 
 
 def _fit_observed_crossing(
-    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, approaches
-):
-    receivers = shapely.union_all([item.footprint for item in approaches])
-    trial = _fit_observed_approaches(
-        crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, receivers
-    )
-    if trial is not None:
-        return trial
-    for corridor, fit in fork_crossing_fits(
-        crossing, routes, surfaces, extent, fixed.union(plinths.water), receivers
-    ):
-        if _approach_passage(crossing, (), surfaces) is not None:
-            return None
-        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fit)
-        if trial is not None and accepts(surfaces, surfaces | trial[1], fit.affected):
-            return trial
-    return None
-
-
-def _fit_observed_approaches(
-    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, receivers
+    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts, approaches,
+    *, terminal_only=False,
 ):
     pair = observed_crossing_approaches(crossing, routes)
-    if not pair:
+    terminals = (
+        observed_crossing_approaches(crossing, routes, include_terminals=True)
+        if pair else ()
+    )
+    if terminal_only and terminals == pair:
         return None
+    receivers = shapely.union_all([item.footprint for item in approaches])
     fit = partial(
         _fit_joint_crossing,
         crossing,
@@ -730,7 +716,6 @@ def _fit_observed_approaches(
         keep_landing_ports=True,
         receiver_reservations=receivers,
     )
-    terminals = observed_crossing_approaches(crossing, routes, include_terminals=True)
     if terminals != pair and (trial := fit(terminals)) is not None:
         product, staged, _, _ = trial
         retained = tuple(
@@ -739,8 +724,19 @@ def _fit_observed_approaches(
         )
         if _approach_passage(product, retained, surfaces | staged) is not None:
             return trial[:3]
-    trial = fit(pair)
-    return trial[:3] if trial is not None else None
+    if terminal_only:
+        return None
+    if pair and (trial := fit(pair)) is not None:
+        return trial[:3]
+    for corridor, fork in fork_crossing_fits(
+        crossing, routes, surfaces, extent, fixed.union(plinths.water), receivers
+    ):
+        if _approach_passage(crossing, (), surfaces) is not None:
+            return None
+        trial = _stage_corridor(crossing, pavement, surfaces, corridor, fork)
+        if trial is not None and accepts(surfaces, surfaces | trial[1], fork.affected):
+            return trial
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1234,9 +1230,30 @@ def _fit_crossings(
                             swept_ramps,
                         )
                         fit, revised = sweep, swept
+            # A valid road span can still leave a nearby path terminal stranded.
+            # Compare on the original surface before publishing either fit.
+            affected = fit.affected
+            if (
+                crossing.marked
+                and not crossing.landings
+                and crossing.connected_course is None
+                and plinths is not None
+                and not any(
+                    _crossing_serves_approach(crossing, item)
+                    for item in (*approaches, *ramp_approaches)
+                )
+            ):
+                terminal = _fit_observed_crossing(
+                    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts,
+                    approaches, terminal_only=True,
+                )
+                if terminal is not None:
+                    product, staged, area = terminal
+                    revised, revised_ramps = surfaces | staged, ramps
+                    affected = area.union(product.footprint)
             surfaces = revised
             ramps = revised_ramps
-            reserved = reserved.union(fit.affected)
+            reserved = reserved.union(affected)
             edited.update(staged)
             crossing = product
             accepted_planner = planner
