@@ -82,6 +82,8 @@
     "walk": 8360914210,
     "road": 64868660,
     "ports_enu_m": [[-37.83, 0.40], [36.41, -0.38]],
+    "retained_port_enu_m": [0.000163, -0.000232],
+    "headroom_m": 2.1,
     "width_m": 0.80,
     "maximum_grade": 0.08,
     "maximum_crossfall": 0.02,
