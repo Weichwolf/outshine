@@ -44,6 +44,9 @@ class HillsideWalkTest(unittest.TestCase):
         paths = [(host, {"class": "path", "subclass": "pedestrian"})]
         axes = walk_axes(paths, receiver)
         centre, floor, apron = turning_floor(axes, (8.2, 0), receiver)
+        self.assertIsNone(turning_floor(axes, (12, 0), receiver))
+        private = walk_axes([(host, paths[0][1] | {"foot": "no"})], receiver)
+        self.assertIsNone(turning_floor(private, (8.2, 0), receiver))
         self.assertIsNone(turning_floor(axes, (8, 3.9), receiver))
         self.assertIsNone(turning_floor(axes, (8, 0), receiver.buffer(-0.4)))
         course = shapely.LineString([(0, 0), centre])

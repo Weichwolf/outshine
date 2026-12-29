@@ -12,6 +12,7 @@ from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
 from .route_class import route_class
+from .route_graph import _attributes
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 
@@ -54,6 +55,7 @@ def walk_axes(routes, window):
             and (width := at_grade_width(tags)) is not None
             and width >= 2 * PASSAGE_WIDTH_M
             and window.intersects(lines)
+            and "walk" in _attributes(tuple(tags.items())).public_modes
             for axis in shapely.get_parts(lines)
             if axis.geom_type == "LineString" and not axis.is_empty
         ]
@@ -78,7 +80,7 @@ def turning_floor(axes, tail, support):
     if chord.length < 2 * run - CONTACT_TOLERANCE_M:
         return None
     apron = chord.buffer(PASSAGE_WIDTH_M, cap_style="flat")
-    if not support.covers(apron):
+    if not apron.covers(point) or not support.covers(apron):
         return None
     floor = shapely.LineString([(centre + start) / 2, (centre + end) / 2])
     return centre, floor.buffer(PASSAGE_WIDTH_M, cap_style="flat"), apron
