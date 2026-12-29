@@ -67,6 +67,7 @@ from outshine.architecture.transport.relative_walk_approaches import _clearance_
 from outshine.architecture.transport.retaining_contacts import (
     pavement_retaining_contacts,
 )
+from outshine.architecture.transport.road_grades import SHOULDER_GRADE
 from outshine.architecture.transport.service_walks import (
     service_walk_fits,
     service_walk_returns,
@@ -91,6 +92,7 @@ from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     cut_terrain,
     replace_terrain_patch,
+    surface_elevations,
 )
 from outshine.terrain.wall_ground import WallGround
 
@@ -758,15 +760,22 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
     }
     walk_materials = (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     area = layout.footprint
+    finish = "sidewalk"
+    shoulder = None
+    if layout.receiving_area is not None and layout.landing is not None:
+        shoulder = SHOULDER_GRADE
+        end = np.asarray(course.coords[-1:])
+        if np.isfinite(surface_elevations(local["paving"], end)[0]):
+            finish = "paving"
 
     def install_patch(base, fitted):
         patches = {
             name: cut_terrain(*base[name], area)
             for name in walk_materials
-            if name != "sidewalk" and len(local[name][1])
+            if name != finish and len(local[name][1])
         }
-        patches["sidewalk"] = replace_terrain_patch(
-            *base["sidewalk"], fitted.vertices, fitted.triangles, footprint=area
+        patches[finish] = replace_terrain_patch(
+            *base[finish], fitted.vertices, fitted.triangles, footprint=area
         )
         return patches
 
@@ -805,6 +814,7 @@ def stage_crossing_link(crossing, layout, surfaces, accepts, *, plinths=None):
             drainage=tuple(drainage.values()),
             landing=layout.landing,
             departure=layout.departure,
+            surface_grade=shoulder,
         )
         if fitted is None:
             return None

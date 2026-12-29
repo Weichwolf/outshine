@@ -173,10 +173,11 @@ def _receiving_landing(layout, direction, walk, index, support):
     tail = np.asarray(layout.traversal.coords[-1])
     goal = tail + MINIMUM_END_CROSSFALL_REACH_M * direction
     step = PASSAGE_WIDTH_M * direction
-    apron = shapely.LineString([goal - 3 * step, goal + 2 * step]).buffer(
+    required = shapely.LineString([goal - 3 * step, goal + 2 * step]).buffer(
         PASSAGE_WIDTH_M, cap_style="flat"
     )
-    if not layout.receiving_area.covers(apron):
+    receiver = layout.receiving_area
+    if not receiver.covers(required):
         return None
     normal = direction[::-1] * [-1, 1] * (LINK_WIDTH_M / 2)
     edge = shapely.LineString([goal - normal, goal + normal])
@@ -186,18 +187,23 @@ def _receiving_landing(layout, direction, walk, index, support):
     course = shapely.LineString([*layout.course.coords[:-1], tail, goal])
     if not course.is_simple:
         return None
-    strip = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
-    footprint = strip.union(apron).intersection(support)
-    if footprint.geom_type != "Polygon" or footprint.interiors:
-        return None
     floor = shapely.LineString([goal - 2 * step, goal + step]).buffer(
         PASSAGE_WIDTH_M, cap_style="flat"
     )
-    # Leave a lattice step for the slope to transition to the fixed rim.
-    rim = apron.boundary.difference(strip.union(floor).buffer(LINK_SPACING_M))
+    # Transition across the existing pavement. Only the outside verge and
+    # the incoming strip can take a retaining edge.
+    strip = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
+    shoulder = course.buffer(LINK_WIDTH_M / 2 + PASSAGE_WIDTH_M, quad_segs=3)
+    blend = shoulder.union(floor.buffer(PASSAGE_WIDTH_M, join_style="mitre"))
+    apron = blend.intersection(receiver)
+    footprint = strip.intersection(support).union(apron)
+    if footprint.geom_type != "Polygon" or footprint.interiors:
+        return None
+    rim = apron.boundary.difference(strip.buffer(LINK_SPACING_M))
+    rim = rim.difference(receiver.boundary.buffer(LINK_SPACING_M))
     landing = TurningSpace(floor, rim, profile.interpolate(0.5, normalized=True).z)
     traversal = shapely.LineString([*layout.traversal.coords, goal])
-    return PavementLinkLayout(course, traversal, footprint, landing=landing)
+    return PavementLinkLayout(course, traversal, footprint, receiver, landing)
 
 
 def receiving_walk_turns(layout, surfaces):
