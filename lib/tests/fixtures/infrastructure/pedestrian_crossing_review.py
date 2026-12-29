@@ -924,6 +924,27 @@ def _passage_approach(world, case, passage):
     }
 
 
+def _concourse_walk(world, case, exit_path):
+    (hall,) = (
+        floor
+        for floor in world.architecture.hall_concourses
+        if floor.source_way == case["hall_outline"]
+    )
+    landing = hall.link.route.coords[-1]
+    (ramp,) = (
+        passage.route
+        for passage in world.architecture.covered_walks
+        if passage.properties.get("id") == case["concourse_aisle"]
+        and passage.route.coords[-1] == landing
+    )
+    path = shapely.line_merge(
+        shapely.multilinestrings([exit_path, ramp, hall.link.route])
+    )
+    assert path.geom_type == "LineString" and path.is_simple
+    assert path.length >= case["minimum_concourse_walk_m"]
+    return path
+
+
 def _ground_passage(features, world, case):
     passage = _passage_path(world, case)
     path = passage.route
@@ -942,17 +963,27 @@ def _ground_passage(features, world, case):
     ]
     # A corridor ID may also label a disconnected passage on a different floor.
     (approach,) = (
-        walk.route for walk in world.architecture.covered_walks
+        walk.route
+        for walk in world.architecture.covered_walks
         if walk.properties.get("id") == case["hall_exit_walk"]
     )
     (exit_path,) = (
-        part for part in shapely.get_parts(shapely.line_merge(shapely.multilinestrings(axes)))
+        part
+        for part in shapely.get_parts(
+            shapely.line_merge(shapely.multilinestrings(axes))
+        )
         if part.buffer(CONTACT_TOLERANCE_M).covers(approach)
     )
     assert exit_path.length >= case["minimum_indoor_walk_m"]
     report["indoor_walk_m"] = round(exit_path.length, 3)
+    pavement = _upper_pavement(world)
     report["indoor_peak_slope"] = _installed_hall_walk(
-        world, exit_path, _upper_pavement(world), case, doorway=True
+        world, exit_path, pavement, case, doorway=True
+    )
+    path = _concourse_walk(world, case, exit_path)
+    report["concourse_walk_m"] = round(path.length, 3)
+    report["concourse_peak_slope"] = _installed_hall_walk(
+        world, path, pavement, case, doorway=True
     )
     return report
 
