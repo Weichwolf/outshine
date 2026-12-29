@@ -9,7 +9,9 @@ import numpy as np
 from outshine.materials.glazing import WINDOW_GLAZING
 from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
+    SURFACE_EMISSION,
     WATER_MATERIALS,
+    surface_emission,
     surface_properties,
 )
 from outshine.materials.pavement_rain import (
@@ -46,6 +48,8 @@ BUILDING_SHELL = frozenset((
     *ROOF_SURFACES, "wall", "glass", WINDOW_GLAZING, "frame", "foundation", "street base", "street trim",
     "entrance door", "window sill",
 ))
+# The receiver byte follows the surface families in near_lighting.frag.
+EMITTERS = {name: i for i, name in enumerate(SURFACE_EMISSION, 10)}
 # Restore the live blades as their projected width grows by 20%.
 BLADE_MAGNIFICATION = 1.2
 # Start the distant field in the last tenth of the live meshes. Moving
@@ -60,7 +64,7 @@ def is_ground(name):
 
 def _material(name, travel_detail=None, pavement=PAVEMENT_DRY):
     base, rgb, _ = surface_properties(name)
-    family = 1
+    family = EMITTERS.get(name, 1)
     if name in WATER_MATERIALS:
         family = 0
     elif name in ROUTES or base in ROUTES:
@@ -94,7 +98,10 @@ class Travel:
         """Cover the entire walkable light field, including the last ground page."""
         return (.5 * shadow_width - GROUND_DETAIL_RADIUS) / TRAVEL_FRACTION
 
-    def __init__(self, station, resources, world, reach, batches, meshes, shader, *, variants=None, travel_detail=None):
+    def __init__(
+        self, station, resources, world, reach, batches, meshes, shader, *,
+        variants=None, travel_detail=None, spotlights=False,
+    ):
         self.ctx = ctx = station.ctx
         self.shader = shader
         self.station = station
@@ -166,12 +173,16 @@ class Travel:
         self.backdrop = own(ctx.texture(output, 4, dtype="f2"))
         self.backdrop.repeat_x = self.backdrop.repeat_y = False
         self.background = own(ctx.framebuffer([self.backdrop]))
-        fragment = shader(SHADERS / "near_lighting.frag").replace("PANEL_COUNT", str(len(station.bases)))
+        directives = ("#define OUTSHINE_SPOTLIGHTS",) if spotlights else ()
+        fragment = shader(SHADERS / "near_lighting.frag", directives=directives)
+        fragment = fragment.replace("PANEL_COUNT", str(len(station.bases)))
         self.program = p = own(ctx.program(vertex_shader=SCREEN, fragment_shader=fragment))
         self.quad = own(ctx.vertex_array(p, []))
         for unit, name in enumerate(("field", "backdrop", "paint", "shade", "surfaceDepth", "shadowDepth")):
             p[name].value = unit
         bind_reflections(p, self)
+        level = getattr(world, "exterior_entrance_light_level", 1.)
+        p["emission"].write(np.asarray([surface_emission(name, level) for name in EMITTERS], dtype="f4"))
         self.panes = TravelPanes(self, resources, panes, meshes) if panes else None
         p["bladeMagnification"].value = BLADE_MAGNIFICATION
         p["waterBed"].value = 7
@@ -210,6 +221,12 @@ class Travel:
             "waterBedTransform", "bedAlbedo", "waterIor", "waterWaveFilter", "waterWhitecaps",
         ):
             p[key].value = program[key].value
+        if "spotlightCount" in p:
+            for key in (
+                "spotlightCount", "spotlightData", "spotlightDepth", "spotlightShadowColumns",
+                "spotlightGrid", "spotlightCells",
+            ):
+                p[key].value = program[key].value
         self.shadow = shadow
         bind_ground()
         self.light = GroundLight(

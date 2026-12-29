@@ -1,6 +1,6 @@
 ENV_INT(kEnvironmentSide, 64)
 ENV_INT(kEnvironmentBorder, 1)
 ENV_INT(kEnvironmentSpecularLevels, 7)
-ENV_INT(kEnvironmentDiffuseLevel, 7)
+ENV_INT(kEnvironmentBrdfLevel, 7)
 ENV_INT(kEnvironmentLevels, 8)
 ENV_INT(kEnvironmentSamples, 128)

@@ -6,6 +6,7 @@ import re
 import struct
 import weakref
 from contextlib import ExitStack, contextmanager, nullcontext
+from copy import copy
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain, compress
@@ -171,6 +172,7 @@ from outshine.rendering.snow import (
     snow_radiance,
     visible_snow,
 )
+from outshine.rendering.spotlight_grid import spotlight_grid
 from outshine.rendering.surface_atlas import (
     ReservedMipChain,
     SurfaceMap,
@@ -184,7 +186,7 @@ from outshine.rendering.track_visibility import (
     track_groups,
     track_probe,
 )
-from outshine.rendering.travel import Travel, is_ground
+from outshine.rendering.travel import EMITTERS, Travel, is_ground
 from outshine.rendering.view_instances import (
     MIN_PART_INDICES,
     ViewInstances,
@@ -356,6 +358,7 @@ def shader(path, *, material_block=None, directives=()):
     src = path.read_text()
     if path.name == "near_lighting.frag":
         columns, rows = SKYLIGHT_ATLAS_TILES
+        src = src.replace("EMITTER_COUNT", str(len(EMITTERS)))
         src = src.replace("SKY_SAMPLES", str(columns * rows)).replace("SKY_TAPS", str(SKYLIGHT_TRAVEL_TAPS))
     if path.name == "local_skylight.glsl":
         columns, rows = SKYLIGHT_ATLAS_TILES
@@ -734,21 +737,15 @@ def sky_specular_atlas(ctx, source):
     prog["skyRadiance"].value = 0
     quad = ctx.vertex_array(prog, [])
     atlas = ctx.texture((span, span * int(values["kEnvironmentLevels"])), 4, dtype="f2")
-    brdf = ctx.texture((64, 64), 2, dtype="f2")
-    for integrate_brdf, texture in ((False, atlas), (True, brdf)):
-        texture.repeat_x = texture.repeat_y = False
-        texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
-        target = ctx.framebuffer([texture])
-        target.use()
-        target.clear()
-        prog["integrateBrdf"].value = integrate_brdf
-        prog["extent"].value = texture.size
-        quad.render(vertices=3)
-        previous.use()
-        target.release()
-    for resource in (quad, prog):
+    atlas.repeat_x = atlas.repeat_y = False
+    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    target = ctx.framebuffer([atlas])
+    target.use()
+    quad.render(vertices=3)
+    previous.use()
+    for resource in (target, quad, prog):
         resource.release()
-    return atlas, brdf
+    return atlas
 
 
 def projection(world):
@@ -1540,9 +1537,12 @@ def render_spotlight_shadows(ctx, prog, draws, world, views=()):
         table[i, 2] = (*light.reference_intensity, inner_cos)
         table[i, 3, 0] = light.reach_m
         table[i, 4:] = projection.T
-    data = ctx.texture((table.shape[1], count), 4, table.tobytes(), dtype="f4")
+    table, origin, cells = spotlight_grid(table, ctx.info["GL_MAX_TEXTURE_SIZE"])
+    data = ctx.texture((table.shape[1], len(table)), 4, table, dtype="f4")
     data.use(SPOTLIGHT_TEXTURE_UNIT)
     prog["spotlightCount"].value = count
+    prog["spotlightGrid"].value = origin
+    prog["spotlightCells"].value = cells
     prog["spotlightShadowColumns"].value = columns
 
     atlas = ctx.depth_texture(atlas_size)
@@ -2317,6 +2317,9 @@ def bind_surface_defaults(ctx, program):
     ):
         program[name].value = unit
         fallback.use(unit)
+    if "opaqueDepth" in program:
+        program["opaqueDepth"].value = OPAQUE_DEPTH_UNIT
+        fallback.use(OPAQUE_DEPTH_UNIT)
     if "spotlightDepth" not in program:
         return (fallback,)
     program["spotlightData"].value = SPOTLIGHT_TEXTURE_UNIT
@@ -3481,7 +3484,9 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         rotating and world.submerged is None and world.woodland_floor is not None
         and not world.woodland_floor.is_empty
     )
-    use_prepass = rotating and allow_skylight and ctx.info["GL_MAX_TEXTURE_IMAGE_UNITS"] > OPAQUE_DEPTH_UNIT
+    # The full variant uses 16 fragment samplers. Binding indices address
+    # the combined texture units, independently of the per-stage count.
+    use_prepass = rotating and allow_skylight
     defines = ["OUTSHINE_DIFFUSE_PROBES"] if rotating else []
     if capturing:
         defines.append("OUTSHINE_TRAVEL")
@@ -3555,9 +3560,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     (sun_map_texture or sky).use(11)
     sky_irradiance = diffuse_coefficients(radiance).tobytes()
     prog["skyIrradiance"].write(sky_irradiance)
-    atlas, brdf = sky_specular_atlas(ctx, source)
+    atlas = sky_specular_atlas(ctx, source)
     atlas.use(7)
-    brdf.use(8)
     sky_for_water = (
         (radiance, filter_water_sky(radiance, world.water_waves))
         if world.water_plan and not world.submerged
@@ -3572,7 +3576,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     water_environment.filter = (moderngl.LINEAR, moderngl.LINEAR)
     water_environment.use(10)
     prog["skySpecularMap"].value = 7
-    prog["skyBrdf"].value = 8
     prog["waterSky"].value = 10
     prog["lunarSkyScale"].value = lunar_flux / REFERENCE_SOLAR_IRRADIANCE
     defaults = bind_surface_defaults(ctx, prog)
@@ -4022,7 +4025,6 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
     buffers = resources.enter_context(FrameBuffers(ctx, readable_depth=rotating))
     prepass = None
     if use_prepass:
-        prog["opaqueDepth"].value = OPAQUE_DEPTH_UNIT
         depth_texture = buffers.own(_view_depth(ctx, target.size, True))
         prepass = buffers.own(ctx.framebuffer(depth_attachment=depth_texture))
     attachments = fields
@@ -4065,7 +4067,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         sky.release()
         if lunar_sky is not None:
             lunar_sky.release()
-        for texture in (atlas, brdf, source, water_environment):
+        for texture in (atlas, source, water_environment):
             texture.release()
 
     original_indices = {id(batch.indices) for batch in draws} if probe_plants else set()
@@ -4149,7 +4151,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         # merge neighbouring sprays into a solid that fails in silhouette.
         travel = Travel(
             field, resources, world, travel_reach, colour_draws, view_parts, shader, variants=travel_variants,
-            travel_detail=materials.travel_detail,
+            travel_detail=materials.travel_detail, spotlights=bool(fixed_lights),
         )
         _bind_detail_frame(travel.surface, frame)
         travel.bytes += ground_atlas.width * ground_atlas.height * 16 + ground_layout.size
@@ -4166,13 +4168,57 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         defaults[0].use(REFLECTION_TEXTURE_UNIT)
         shadow.use(SHADOW_TEXTURE_UNIT)
         atlas.use(7)
-        brdf.use(8)
         veil.use(1)
         surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
         layout.bind_to_uniform_block(1)
 
+    def update_shadows(view, volume):
+        nonlocal sky_maps
+        shadow_target.use()
+        window = skylight_capture(volume, view.eye, sky_anchor) if rotating and volume is not None else volume
+        capture = sky_depth_volume(window, sky_anchor) if padded_sky and window is not None else window
+        refresh = ()
+        if capture is not None:
+            if not rotating or sky_maps is None or not sky_maps.matches(capture):
+                sky_maps = SkylightMaps(view, capture, sky_origin_y, padded_sky)
+                if padded_sky:
+                    sky_maps.move_window(window.centre)
+                refresh = tuple(range(len(sky_maps.projections)))
+            elif padded_sky:
+                refresh = sky_maps.move_window(window.centre)
+        reuse_sky = capture is not None and not refresh
+        if direct_tiles is None:
+            shadow_target.clear(depth=1)
+        elif refresh and len(refresh) == len(sky_maps.projections):
+            width, height = sky_columns * sky_side, sky_rows * sky_side
+            shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
+        else:
+            for i in refresh:
+                x, y, size = sky_maps.tile(i)
+                shadow_target.clear(depth=1, viewport=(x, y, size, size))
+        shadow_time = render_shadows(
+            ctx, prog, sun_draws, view, shadow_tiles, shadow_direction,
+            depth=depth, instances=shadow_instances, retained=direct_tiles,
+        )
+        skylight_time = None
+        if volume is not None:
+            if not reuse_sky:
+                skylight_time = render_skylight(
+                    ctx, prog, sky_draws, view, radiance, sky_maps,
+                    depth=depth, groups=groups, instances=shadow_instances, tiles=refresh,
+                )
+            sky_maps.bind(prog, window.centre, volume)
+        elif allow_skylight:
+            sky_maps = None
+            # All nonnegative distances are outside this fade interval.
+            prog["skylightFade"].value = (-2., -1.)
+        shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+        return shadow_time, skylight_time, reuse_sky, refresh
+
+    restore_station = False
+
     def draw_frame(look, *, offset_east_north_m=None, frame=None):
-        nonlocal sky_maps, prepare_turn, rear_probe
+        nonlocal restore_station, prepare_turn, rear_probe
         # A skipped or ineligible rear pass invalidates the capture.
         previous_rear, rear_probe = rear_probe, None
         start = perf_counter()
@@ -4205,6 +4251,17 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                     station.project(look, world.focal)
             else:
                 representation = "travel"
+                if restore_station:
+                    # A full view can move both shared atlases out of the walking area.
+                    ctx.enable(moderngl.DEPTH_TEST)
+                    direct, sky, _, _ = update_shadows(station_view, sky_volume)
+                    ctx.disable(moderngl.DEPTH_TEST)
+                    travel.bind_shadows(prog, sky_maps)
+                    if direct is not None:
+                        frame.active["shadow"] = direct
+                    if sky is not None:
+                        frame.active["skylight"] = sky
+                    restore_station = False
                 samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
             with measure("display"):
                 display = resolve(frame.index)
@@ -4260,47 +4317,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         right_axis, up_axis = reflection_axes(world.look, world.focal)
         prog["reflectionRight"].value = tuple(right_axis)
         prog["reflectionUp"].value = tuple(up_axis)
-        shadow_target.use()
-        window = skylight_capture(volume, world.eye, sky_anchor) if rotating and volume is not None else volume
-        capture = sky_depth_volume(window, sky_anchor) if padded_sky and window is not None else window
-        refresh = ()
-        if capture is not None:
-            if not rotating or sky_maps is None or not sky_maps.matches(capture):
-                sky_maps = SkylightMaps(world, capture, sky_origin_y, padded_sky)
-                if padded_sky:
-                    sky_maps.move_window(window.centre)
-                refresh = tuple(range(len(sky_maps.projections)))
-            elif padded_sky:
-                refresh = sky_maps.move_window(window.centre)
-        reuse_sky = capture is not None and not refresh
-        if direct_tiles is None:
-            shadow_target.clear(depth=1)
-        elif refresh and len(refresh) == len(sky_maps.projections):
-            width, height = sky_columns * sky_side, sky_rows * sky_side
-            shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
-        else:
-            for i in refresh:
-                x, y, size = sky_maps.tile(i)
-                shadow_target.clear(depth=1, viewport=(x, y, size, size))
-        shadow_time = render_shadows(
-            ctx, prog, sun_draws, world, shadow_tiles, shadow_direction,
-            depth=depth, instances=shadow_instances, retained=direct_tiles,
-        )
-        skylight_time = None
-        if volume is not None:
-            if not reuse_sky:
-                skylight_time = render_skylight(
-                    ctx, prog, sky_draws, world, radiance, sky_maps,
-                    depth=depth, groups=groups, instances=shadow_instances, tiles=refresh,
-                )
-            sky_maps.bind(prog, window.centre, volume)
-        elif allow_skylight:
-            sky_maps = None
-            # All nonnegative distances are outside this fade interval.
-            prog["skylightFade"].value = (-2., -1.)
-        if station is not None:
-            travel.bind_shadows(prog, sky_maps)
-        shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+        shadow_time, skylight_time, reuse_sky, refresh = update_shadows(world, volume)
+        restore_station = station is not None
         shadow_maps = ()
         if fixed_lights:
             fixed_lights[0].use(SPOTLIGHT_TEXTURE_UNIT)
@@ -4492,6 +4510,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     finish_stage("atlas_and_pass_setup")
     if capturing:
+        station_view = copy(world)
         field.capture(world, draw_frame)
         capturing_backdrop = True
         origin_km = atmospheric_eye_km(world)

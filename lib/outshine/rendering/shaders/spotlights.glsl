@@ -2,6 +2,12 @@ uniform int spotlightCount;
 uniform int spotlightShadowColumns;
 uniform sampler2D spotlightData;
 uniform sampler2DShadow spotlightDepth;
+uniform vec4 spotlightGrid;
+uniform ivec3 spotlightCells;
+
+vec4 spotlightIndices(int texel) {
+  return texelFetch(spotlightData, ivec2(texel & 7, spotlightCount + (texel >> 3)), 0);
+}
 
 float spotlightVisibility(int index, vec3 position, vec3 normal) {
   mat4 matrix = mat4(texelFetch(spotlightData, ivec2(4, index), 0),
@@ -24,7 +30,20 @@ vec3 localSpotlightRadiance(vec3 position, vec3 normal, vec3 view, vec3 shadowNo
                             float transmission, float f90, out vec3 diffuseExit) {
   diffuseExit = vec3(0.);
   vec3 radiance = vec3(0.);
-  for (int index = 0; index < spotlightCount; ++index) {
+  if (spotlightCount == 0) return radiance;
+  ivec2 range = ivec2(0, spotlightCount);
+  bool indexed = spotlightGrid.w > 0.;
+  if (indexed) {
+    vec3 cell = floor(position * spotlightGrid.w) - spotlightGrid.xyz;
+    if (any(lessThan(cell, vec3(0))) || any(greaterThanEqual(cell, vec3(spotlightCells))))
+      return radiance;
+    ivec3 c = ivec3(cell);
+    int id = (c.z * spotlightCells.y + c.y) * spotlightCells.x + c.x;
+    vec4 ends = spotlightIndices(id >> 1);
+    range = ivec2((id & 1) == 0 ? ends.xy : ends.zw);
+  }
+  for (int p = range.x; p < range.y; ++p) {
+    int index = indexed ? int(spotlightIndices(p >> 2)[p & 3]) : p;
     vec4 centre = texelFetch(spotlightData, ivec2(0, index), 0);
     vec3 unnormalised = centre.xyz - position;
     float distance2 = dot(unnormalised, unnormalised);

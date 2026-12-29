@@ -48,9 +48,12 @@ vec3 environmentCosineDirection(vec2 samplePoint, vec3 n) {
          n * sqrt(1.0 - samplePoint.x);
 }
 
-vec2 environmentUv(vec3 direction, float level) {
-  vec2 uv = octCoordinates(direction);
+vec2 environmentTile(vec2 uv, float level) {
   float span = float(kEnvironmentSide + 2 * kEnvironmentBorder);
   return (vec2(kEnvironmentBorder) + uv * float(kEnvironmentSide) + vec2(0.0, level * span)) /
          vec2(span, span * float(kEnvironmentLevels));
+}
+
+vec2 environmentUv(vec3 direction, float level) {
+  return environmentTile(octCoordinates(direction), level);
 }

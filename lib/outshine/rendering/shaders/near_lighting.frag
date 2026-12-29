@@ -12,6 +12,7 @@ uniform vec3 shadowSpan;
 uniform float sunHalfAngleRad, moonHalfAngleRad;
 uniform bool shadowMoon;
 uniform vec2 clipRange;
+uniform vec3 emission[EMITTER_COUNT];
 uniform float reach, shellReach, groundSpan, bladeMagnification;
 uniform sampler2D fineGround;
 uniform vec4 groundClip, pageGrid;
@@ -23,6 +24,9 @@ uniform float skyTexelDepth;
 
 const float kPi = 3.14159265359;
 #include "metalRoughBrdf.glsl"
+#ifdef OUTSHINE_SPOTLIGHTS
+#include "spotlights.glsl"
+#endif
 #include "sky_irradiance.glsl"
 #include "cloud_sun.glsl"
 #include "shadow_atlas.glsl"
@@ -209,6 +213,11 @@ void main() {
   vec3 point = rel + travel;
   vec4 face = texelFetch(shade, pixel, 0);
   int family = int(round(255. * face.a));
+  vec3 emitted = vec3(0.);
+  if (family >= 10) {
+    emitted = emission[family - 10];
+    family = 1;
+  }
   bool pavement = family == 7;
   if (pavement) family = 3;
   bool glass = family == 9;
@@ -270,12 +279,24 @@ void main() {
   float lit = shell ? shellVisibility(eye + rel, dot(plane, n) > .9 ? plane : n)
                     : visibility(eye + rel, nl, pavement);
   vec3 direct = transmittedSun(eye + rel) * (lit * beam / kPi);
-  vec3 radiance = surface.rgb * surface.rgb * (sky + direct);
+  vec3 albedo = surface.rgb * surface.rgb;
+  vec3 radiance = emitted + albedo * (sky + direct);
+  float keep = captured.a * grain;
+  float captureWeight = pavement ? keep : captured.a;
+  float chartWeight = detail.a * (1. - keep);
+#ifdef OUTSHINE_SPOTLIGHTS
+  // Captured light and ground charts already include the local lamps.
+  if (!glass && captureWeight < 1. && chartWeight < 1.) {
+    vec3 view = normalize(-rel);
+    vec3 diffuse;
+    radiance += localSpotlightRadiance(eye + rel, n, view, dot(plane, n) > .9 ? plane : n,
+      albedo, vec3(.04), pavement ? roughness : .8, max(.001, dot(n, view)), surface.a, 1., diffuse);
+  }
+#endif
   if (glass) {
     vec4 reflected = paneReflection(point, normalize(-rel), n);
     radiance = reflected.rgb + (1. - reflected.a) * radiance;
   }
-  float keep = captured.a * grain;
   if (pavement && nl > 0.) {
     // Geometry fills gaps along road markings and kerbs. Only the chart
     // already contains the specular lobe seen from straight above.
@@ -285,7 +306,7 @@ void main() {
     radiance += direct * (kPi * current);
     detail.rgb = max(vec3(0.), detail.rgb + direct * (kPi * (current - chart)));
   }
-  radiance = mix(radiance, captured.rgb, pavement ? keep : captured.a);
-  radiance = mix(radiance, detail.rgb, detail.a * (1. - keep));
+  radiance = mix(radiance, captured.rgb, captureWeight);
+  radiance = mix(radiance, detail.rgb, chartWeight);
   colour.rgb = mix(radiance, colour.rgb, fade);
 }

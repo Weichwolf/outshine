@@ -110,7 +110,6 @@ class SkyEnvironmentTest(unittest.TestCase):
                 ("surface", (0.0, 0.0, 0.0, 0.2)),
                 ("veil", 1),
                 ("skySpecularMap", 7),
-                ("skyBrdf", 8),
                 ("waterSky", 10),
             ):
                 program[name].value = value
@@ -119,7 +118,6 @@ class SkyEnvironmentTest(unittest.TestCase):
                 (0, (0, 0, 0)),
                 (1, (1, 1, 1)),
                 (7, (0, 0, 0)),
-                (8, (1, 0)),
             ):
                 texture = ctx.texture(
                     (1, 1), len(rgb), np.array(rgb, dtype="f4").tobytes(), dtype="f4"
@@ -823,12 +821,19 @@ void main() {
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             self.assertIs(ctx.fbo, scene)
             source = glsl.sky_radiance_texture(ctx, np.full((2, 4, 3), .5, "f4"))
-            atlas, brdf = glsl.sky_specular_atlas(ctx, source)
+            atlas = glsl.sky_specular_atlas(ctx, source)
             self.assertIs(ctx.fbo, scene)
+            w, h = atlas.size
+            pixels = np.frombuffer(atlas.read(), "f2").reshape(h, w, 4)
+            brdf = pixels[-w:, :, :2]
+            self.assertTrue(np.isfinite(brdf).all())
+            self.assertGreater(np.ptp(brdf), 0.5)
+            np.testing.assert_array_equal(brdf[[0, -1]], brdf[[1, -2]])
+            np.testing.assert_array_equal(brdf[:, [0, -1]], brdf[:, [1, -2]])
             scene.clear(red=1.)
             self.assertEqual(scene.read(components=3), bytes([255, 0, 0]) * 4)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
-            for obj in (atlas, brdf, source, scene):
+            for obj in (atlas, source, scene):
                 obj.release()
 
     def test_direct_cloud_probe_keeps_attenuation_above_the_receiver_per_band(self):

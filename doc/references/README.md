@@ -13,6 +13,8 @@ and measurements in the relevant issue.
 - **Buildings.** Compare [room layouts](buildings/siggraph/2010-computer-generated-residential-building-layouts.pdf)
   and [roof geometry](buildings/geometry/2016-weighted-skeleton-roofs-and-terrains.pdf)
   with the [construction types](procedural/outshine-generation.md#construction-classification).
+- **Scaling.** Compare [visible detail and residency](engine/visibility-driven-demand.md#aggregation-under-a-memory-budget)
+  and [local light selection](lighting/established-lighting.md) across moving views.
 - **Field comparisons.** Find observations by [terrain](field-observations.md#terrain-and-substrates),
   [vegetation](field-observations.md#vegetation), [water](field-observations.md#water-and-shores)
   and [weather](field-observations.md#weather-and-season).
@@ -37,7 +39,7 @@ replay or experiment document legacy behavior.
 | Demand and assets #1958 / #1968 / #1977 | [Cesium and MapLibre selection](engine/visibility-driven-demand.md), [DDC, Zen, R*Tree and WAL](engine/asset-database.md) |
 | Group impostors and panorama #1975 / #1976 | [Hierarchical Image Caching, LDI and Impostor Baker](geometry/image-based-distance.md) |
 | Terrain #1957, Python relief #2699 | [Geometry Clipmaps 2004](terrain/siggraph/2004-geometry-clipmaps.pdf), [terrain contacts and height reconstruction](procedural/outshine-generation.md#ground-and-material-detail) |
-| Materials and lighting #1962 / #1965 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [sun and contact shadows](lighting/established-lighting.md) |
+| Materials and lighting #2209 / #2372 | [Frostbite PBR](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf), [Surface Gradients](materials/jcgt/2020-surface-gradient-bump-mapping.pdf), [Clustered Shading](lighting/hpg/2012-clustered-shading.pdf), [sun and contact shadows](lighting/established-lighting.md) |
 | Architecture and vegetation #2210 / #1964 / #1963 / #1961 | [Generator methods and research gaps](procedural/outshine-generation.md), [transport references](transport/README.md) |
 | Terrain, substrate and growth #2225 / #2227 / #2228 / #2229 | [Outshine layers and interfaces](procedural/outshine-generation.md#surface-and-vegetation-layers), [surface sampling and growth](papers.md#surface-sampling-and-growth) |
 | Water and weather #1966 / #1967 / #2358 | [Waves and water optics](water/game-water-rendering.md), [atmosphere](atmosphere/egsr/2020-production-ready-atmosphere.pdf), [clouds](clouds/siggraph/2015-horizon-volumetric-cloudscapes.pdf) |

@@ -6,8 +6,6 @@ const float kPi = 3.14159265359;
 #include "archived_sky.glsl"
 
 uniform sampler2D skyRadiance;
-uniform bool integrateBrdf;
-uniform vec2 extent;
 out vec4 colour;
 
 vec2 samplePoint(int index, int count) {
@@ -52,17 +50,17 @@ vec2 integrateReflectance(float roughness, float nv) {
 }
 
 void main() {
-  if (integrateBrdf) {
-    vec2 parameters = gl_FragCoord.xy / extent;
-    colour = vec4(integrateReflectance(parameters.x, parameters.y), 0., 1.);
-    return;
-  }
   int span = kEnvironmentSide + 2 * kEnvironmentBorder;
   int row = int(gl_FragCoord.y);
   int level = row / span;
-  if (level >= kEnvironmentSpecularLevels)
-    discard;
   vec2 uv = (vec2(gl_FragCoord.x, float(row % span) + .5) - float(kEnvironmentBorder)) /
             float(kEnvironmentSide);
+  if (level == kEnvironmentBrdfLevel) {
+    // Match clamp-to-edge filtering of a standalone reflectance table.
+    float edge = .5 / float(kEnvironmentSide);
+    uv = clamp(uv, edge, 1. - edge);
+    colour = vec4(integrateReflectance(uv.x, uv.y), 0., 1.);
+    return;
+  }
   colour = vec4(filteredRadiance(octDirection(uv), level), 1.);
 }

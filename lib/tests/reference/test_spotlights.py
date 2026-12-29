@@ -237,11 +237,14 @@ class SpotlightsTest(unittest.TestCase):
                     (128 * i, 0, 128),
                 )
             expected = depth.read()
-            self.assertTrue((np.frombuffer(expected, dtype="f4") < 1).any())
-            np.testing.assert_array_equal(np.frombuffer(opaque, "f4"), np.frombuffer(expected, "f4"))
-            np.testing.assert_array_equal(
-                np.frombuffer(actual, "f4"), np.frombuffer(expected, "f4")
-            )
+            expected = np.frombuffer(expected, "f4")
+            opaque = np.frombuffer(opaque, "f4")
+            self.assertTrue((expected < 1).any())
+            np.testing.assert_array_equal(np.frombuffer(actual, "f4"), opaque)
+            # The full shader writes gl_FragCoord.z explicitly. Hardware
+            # depth can round once differently at the same covered sample.
+            np.testing.assert_array_equal(opaque < 1, expected < 1)
+            np.testing.assert_array_max_ulp(opaque, expected, maxulp=1)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for obj in (*draws, target, depth, water, *defaults, program):
                 obj.release()
@@ -329,6 +332,12 @@ void main() {
             self.assertAlmostEqual(values[2, 2], expected, delta=1e-8)
             self.assertGreater(values[3, 1], 0)
             np.testing.assert_array_equal(values[3, 2:], 0)
+            for name in ("spotlightGrid", "spotlightCells"):
+                sample[name].value = program[name].value
+            self.assertGreater(sample["spotlightGrid"].value[3], 0)
+            quad.render(vertices=3)
+            indexed = np.frombuffer(target.read(components=4, dtype="f4"), "f4")
+            np.testing.assert_allclose(indexed, values.ravel(), rtol=1e-6)
             self.assertEqual(ctx.error, "GL_NO_ERROR")
             for resource in (quad, target, sample, data, atlas, program, water, *defaults):
                 resource.release()
