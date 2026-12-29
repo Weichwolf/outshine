@@ -6,6 +6,7 @@ import re
 import struct
 import weakref
 from contextlib import ExitStack, contextmanager, nullcontext
+from copy import copy
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import chain, compress
@@ -4170,8 +4171,53 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         surfaces.use(SURFACE_ATLAS_TEXTURE_UNIT)
         layout.bind_to_uniform_block(1)
 
+    def update_shadows(view, volume):
+        nonlocal sky_maps
+        shadow_target.use()
+        window = skylight_capture(volume, view.eye, sky_anchor) if rotating and volume is not None else volume
+        capture = sky_depth_volume(window, sky_anchor) if padded_sky and window is not None else window
+        refresh = ()
+        if capture is not None:
+            if not rotating or sky_maps is None or not sky_maps.matches(capture):
+                sky_maps = SkylightMaps(view, capture, sky_origin_y, padded_sky)
+                if padded_sky:
+                    sky_maps.move_window(window.centre)
+                refresh = tuple(range(len(sky_maps.projections)))
+            elif padded_sky:
+                refresh = sky_maps.move_window(window.centre)
+        reuse_sky = capture is not None and not refresh
+        if direct_tiles is None:
+            shadow_target.clear(depth=1)
+        elif refresh and len(refresh) == len(sky_maps.projections):
+            width, height = sky_columns * sky_side, sky_rows * sky_side
+            shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
+        else:
+            for i in refresh:
+                x, y, size = sky_maps.tile(i)
+                shadow_target.clear(depth=1, viewport=(x, y, size, size))
+        shadow_time = render_shadows(
+            ctx, prog, sun_draws, view, shadow_tiles, shadow_direction,
+            depth=depth, instances=shadow_instances, retained=direct_tiles,
+        )
+        skylight_time = None
+        if volume is not None:
+            if not reuse_sky:
+                skylight_time = render_skylight(
+                    ctx, prog, sky_draws, view, radiance, sky_maps,
+                    depth=depth, groups=groups, instances=shadow_instances, tiles=refresh,
+                )
+            sky_maps.bind(prog, window.centre, volume)
+        elif allow_skylight:
+            sky_maps = None
+            # All nonnegative distances are outside this fade interval.
+            prog["skylightFade"].value = (-2., -1.)
+        shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+        return shadow_time, skylight_time, reuse_sky, refresh
+
+    restore_station = False
+
     def draw_frame(look, *, offset_east_north_m=None, frame=None):
-        nonlocal sky_maps, prepare_turn, rear_probe
+        nonlocal restore_station, prepare_turn, rear_probe
         # A skipped or ineligible rear pass invalidates the capture.
         previous_rear, rear_probe = rear_probe, None
         start = perf_counter()
@@ -4204,6 +4250,17 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
                     station.project(look, world.focal)
             else:
                 representation = "travel"
+                if restore_station:
+                    # A full view can move both shared atlases out of the walking area.
+                    ctx.enable(moderngl.DEPTH_TEST)
+                    direct, sky, _, _ = update_shadows(station_view, sky_volume)
+                    ctx.disable(moderngl.DEPTH_TEST)
+                    travel.bind_shadows(prog, sky_maps)
+                    if direct is not None:
+                        frame.active["shadow"] = direct
+                    if sky is not None:
+                        frame.active["skylight"] = sky
+                    restore_station = False
                 samples, tile_bytes, calls, triangles = travel.project(world, projection(world)[0], delta, measure)
             with measure("display"):
                 display = resolve(frame.index)
@@ -4259,47 +4316,8 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
         right_axis, up_axis = reflection_axes(world.look, world.focal)
         prog["reflectionRight"].value = tuple(right_axis)
         prog["reflectionUp"].value = tuple(up_axis)
-        shadow_target.use()
-        window = skylight_capture(volume, world.eye, sky_anchor) if rotating and volume is not None else volume
-        capture = sky_depth_volume(window, sky_anchor) if padded_sky and window is not None else window
-        refresh = ()
-        if capture is not None:
-            if not rotating or sky_maps is None or not sky_maps.matches(capture):
-                sky_maps = SkylightMaps(world, capture, sky_origin_y, padded_sky)
-                if padded_sky:
-                    sky_maps.move_window(window.centre)
-                refresh = tuple(range(len(sky_maps.projections)))
-            elif padded_sky:
-                refresh = sky_maps.move_window(window.centre)
-        reuse_sky = capture is not None and not refresh
-        if direct_tiles is None:
-            shadow_target.clear(depth=1)
-        elif refresh and len(refresh) == len(sky_maps.projections):
-            width, height = sky_columns * sky_side, sky_rows * sky_side
-            shadow_target.clear(depth=1, viewport=(0, sky_origin_y, width, height))
-        else:
-            for i in refresh:
-                x, y, size = sky_maps.tile(i)
-                shadow_target.clear(depth=1, viewport=(x, y, size, size))
-        shadow_time = render_shadows(
-            ctx, prog, sun_draws, world, shadow_tiles, shadow_direction,
-            depth=depth, instances=shadow_instances, retained=direct_tiles,
-        )
-        skylight_time = None
-        if volume is not None:
-            if not reuse_sky:
-                skylight_time = render_skylight(
-                    ctx, prog, sky_draws, world, radiance, sky_maps,
-                    depth=depth, groups=groups, instances=shadow_instances, tiles=refresh,
-                )
-            sky_maps.bind(prog, window.centre, volume)
-        elif allow_skylight:
-            sky_maps = None
-            # All nonnegative distances are outside this fade interval.
-            prog["skylightFade"].value = (-2., -1.)
-        if station is not None:
-            travel.bind_shadows(prog, sky_maps)
-        shadow_atlas.use(SHADOW_TEXTURE_UNIT)
+        shadow_time, skylight_time, reuse_sky, refresh = update_shadows(world, volume)
+        restore_station = station is not None
         shadow_maps = ()
         if fixed_lights:
             fixed_lights[0].use(SPOTLIGHT_TEXTURE_UNIT)
@@ -4491,6 +4509,7 @@ def _prepare_frames(ctx, world, place, config, sky_dir, street_sky, rotating, re
 
     finish_stage("atlas_and_pass_setup")
     if capturing:
+        station_view = copy(world)
         field.capture(world, draw_frame)
         capturing_backdrop = True
         origin_km = atmospheric_eye_km(world)
