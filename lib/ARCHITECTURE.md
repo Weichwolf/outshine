@@ -1006,6 +1006,11 @@ fragment shader. The pass borrows position, index and instance buffers from
 the colour draws. Its temporary vertex arrays and filtered instance lists
 are local to the atlas. Skylight transmission stays in the skylight pass.
 The spotlight heading fixes the horizontal image axis even at vertical pitch.
+Camera, probe and reflection views share a local 3D light grid in the same
+texture as the light records. Cells list intersecting light spheres in
+atlas order. The shader tests range, beam and shadow exactly for those
+candidates. Coarsen sparse grids or use the full list when storage runs
+out. Selection leaves shadow resolution and allocation independent.
 
 Surface roles select reusable material families. Each family defines default
 reflectance, roughness, relief and detail scales in metres. Mapped finish
