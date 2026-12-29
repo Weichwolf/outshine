@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.buildings.entrances import Frontage
+from outshine.architecture.site_plan import AccessPlan, ArchitecturePlan
 from outshine.geometry.point_grid import PointGrid
 from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.terrain.ground_surface import route_strips
@@ -89,8 +90,8 @@ class WoodlandSitesTest(unittest.TestCase):
         scene = SceneView.__new__(SceneView)
         platform = SimpleNamespace(footprint=shapely.box(-20, -2, 20, 2))
         scene.local = SimpleNamespace(
-            architecture=SimpleNamespace(
-                building_entrances={}, surface_platforms=(platform,)
+            architecture=ArchitecturePlan().with_access(
+                AccessPlan(surface_platforms=(platform,))
             )
         )
         scene.woodland_exclusion = lambda xy, **_: np.zeros(len(xy), dtype=bool)
@@ -141,9 +142,7 @@ class WoodlandSitesTest(unittest.TestCase):
         )
         upper = Frontage(0, 0, 5, shapely.box(4, 0, 6, 2), False, upper=True)
         scene.local = SimpleNamespace(
-            architecture=SimpleNamespace(
-                building_entrances={1: front, 2: upper}, surface_platforms=()
-            )
+            architecture=ArchitecturePlan(building_entrances={1: front, 2: upper})
         )
         scene.woodland_canopy_domain = shapely.box(-10, -10, 10, 10)
         scene.plant_exclusion = None

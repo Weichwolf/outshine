@@ -14,6 +14,10 @@ from shapely.geometry import shape
 from outshine.architecture.buildings.facade_layout import FacadeView
 from outshine.architecture.transport.ground_lane_markings import WheelPolish
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
+from outshine.architecture.transport.walk_clearance import (
+    WALK_FINISH_ALLOWANCE_M,
+    WALK_HEADROOM_M,
+)
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     SurfaceDraw,
@@ -28,6 +32,7 @@ from outshine.geometry.normals import (
 from outshine.geometry.point_grid import PolygonGrid
 from outshine.geometry.polygons import mesh_footprint, obstacle_union
 from outshine.geometry.segment_crossings import line_margin_distance
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.geometry.triangulation import refine_near_surface
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -119,6 +124,7 @@ from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, roc
 from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
     MINERAL_TRAIL_SHOULDER_M,
+    PASSAGE_WIDTH_M,
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -3781,6 +3787,11 @@ class SceneView:
     def pedestrian_clearance(self):
         architecture = self.local.architecture
         areas = [platform.footprint for platform in architecture.surface_platforms]
+        areas.extend(
+            crossing.connected_course.buffer(PASSAGE_WIDTH_M / 2)
+            for crossing in architecture.ground_crosswalks
+            if crossing.connected_course is not None
+        )
         for front in architecture.building_entrances.values():
             if not front.upper:
                 areas.extend(front.access_areas())
@@ -4967,10 +4978,23 @@ class SceneView:
         roads = tuple(self.local.raised_pavement())
         return RoadClearance(roads, DEFAULT_ROAD_CLEARANCE_M) if roads else None
 
+    @cached_property
+    def walk_headroom(self):
+        surfaces = tuple(self.local.linked_walk_surfaces())
+        if surfaces:
+            return RoadClearance(
+                surfaces,
+                WALK_HEADROOM_M + WALK_FINISH_ALLOWANCE_M,
+                edge_overlap_m=CONTACT_TOLERANCE_M,
+            )
+        return None
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         plants = self._woody_batches(seed, eye_route=eye_route, skylight=skylight)
         if self.raised_road_clearance is not None:
             plants = self.raised_road_clearance.prune(plants)
+        if self.walk_headroom is not None:
+            plants = self.walk_headroom.prune(plants)
         yield from plants
 
     def _woody_batches(self, seed, *, eye_route=None, skylight=False):

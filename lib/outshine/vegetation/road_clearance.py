@@ -1,4 +1,4 @@
-"""Prune woody geometry in the clearance above fitted road decks."""
+"""Prune woody geometry in the clearance above fitted transport surfaces."""
 
 from itertools import groupby, pairwise
 from operator import itemgetter
@@ -20,7 +20,7 @@ def _pairs(rows, columns):
 
 
 class RoadClearance:
-    def __init__(self, surfaces, height):
+    def __init__(self, surfaces, height, *, edge_overlap_m=0.0):
         self.triangles = np.concatenate(
             [
                 np.asarray(vertices, dtype=float)[np.asarray(faces)]
@@ -50,7 +50,9 @@ class RoadClearance:
         self.normals = np.concatenate((sides, floor[:, None], -floor[:, None]), axis=1)
         base = -np.einsum("ij,ij->i", self.triangles[:, 0], floor)
         self.offsets = np.c_[
-            -np.einsum("ijk,ijk->ij", self.triangles, sides), base, height - base
+            edge_overlap_m - np.einsum("ijk,ijk->ij", self.triangles, sides),
+            base,
+            height - base,
         ]
 
     def prune(self, batches):
