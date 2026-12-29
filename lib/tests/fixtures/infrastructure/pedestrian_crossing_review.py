@@ -932,7 +932,7 @@ def _ground_passage(features, world, case):
     mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     _branch_sweep(world, case, path, path, (mesh,))
     report["approach"] = _passage_approach(world, case, passage)
-    links = {case["hall_exit_walk"], case["hall_corridor"]}
+    links = {case["hall_exit_walk"], *case["hall_corridors"]}
     axes = [
         part
         for layer, geometry, tags in features
@@ -940,14 +940,14 @@ def _ground_passage(features, world, case):
         for part in shapely.get_parts(geometry)
         if part.geom_type == "LineString"
     ]
-    covered = [
+    # A corridor ID may also label a disconnected passage on a different floor.
+    (approach,) = (
         walk.route for walk in world.architecture.covered_walks
-        if walk.properties.get("id") in links
-    ]
-    assert covered
+        if walk.properties.get("id") == case["hall_exit_walk"]
+    )
     (exit_path,) = (
         part for part in shapely.get_parts(shapely.line_merge(shapely.multilinestrings(axes)))
-        if part.buffer(CONTACT_TOLERANCE_M).covers(shapely.union_all(covered))
+        if part.buffer(CONTACT_TOLERANCE_M).covers(approach)
     )
     assert exit_path.length >= case["minimum_indoor_walk_m"]
     report["indoor_walk_m"] = round(exit_path.length, 3)

@@ -136,9 +136,10 @@ class StairHallGradesTest(unittest.TestCase):
         middle = form(shapely.Polygon([(-11, 10), (-3.9, 10), (-3.6, 32), (-11, 32)]))
         last = shapely.box(-26, 10, -11, 32)
 
-        def fit(*, props=corridor, obstacles=(), height=8, reverse=False):
+        def fit(*, props=corridor, obstacles=(), height=8, reverse=False, continuations=()):
             plan = PassagePlan((form(last, height=height), first, middle), (self.hall,))
             paths = [
+                *continuations,
                 (door.reverse() if reverse else door, props),
                 (walk.reverse() if reverse else walk, tags),
             ]
@@ -158,6 +159,24 @@ class StairHallGradesTest(unittest.TestCase):
             for volume in plan.volumes:
                 if volume.bottom < 4.5 and volume.top > 2.0:
                     self.assertTrue(volume.footprint.disjoint(body))
+        turn = shapely.LineString([(-22, 26), (-24, 26)])
+        tail = shapely.LineString([(-24, 26), (-24, 29)])
+        onward = [(tail, corridor), (turn.reverse(), corridor)]
+        plan, ((_, extended),) = fit(continuations=onward)
+        self.assertEqual(extended.spine.coords[-1], tail.coords[-1])
+        self.assertTrue(extended.indoor_floor.covers(tail.buffer(0.4)))
+        for extra in (
+            [(turn, corridor | {"level": 1})],
+            [(turn, corridor | {"access": "private"})],
+            [*onward, (shapely.LineString([(-22, 26), (-20, 26)]), corridor)],
+        ):
+            _, ((_, stopped),) = fit(continuations=extra)
+            self.assertEqual(stopped.spine, through)
+        _, ((_, stopped),) = fit(
+            continuations=onward, obstacles=(shapely.box(-25, 28, -23, 29),)
+        )
+        self.assertEqual(stopped.spine, through)
+        self.assertFalse(stopped.indoor_floor.intersects(shapely.Point(tail.coords[-1])))
         plan, ((_, low),) = fit(height=2.85)
         self.assertEqual(low.spine, through)
         self.assertLess(low.levels[-1], approach.levels[-1])

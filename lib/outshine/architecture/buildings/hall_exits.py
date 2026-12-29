@@ -1,7 +1,7 @@
-"""Keep the walk from a stair hall to an indoor corridor open through both hosts."""
+"""Fit a public walk from a stair hall through adjoining indoor corridors."""
 
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -19,6 +19,44 @@ from .building_passages import (
 from .hall_concourses import opening_piers
 
 
+def _corridor_chain(doors, point):
+    """Follow only unambiguous continuations, regardless of source direction."""
+    visited = set()
+    previous = None
+    while point not in visited:
+        visited.add(point)
+        onward = [part for part in doors.get(point, ()) if part is not previous]
+        if len(onward) != 1:
+            return
+        previous = onward[0]
+        line, tags = previous
+        if point != line.coords[0]:
+            line = line.reverse()
+        point = line.coords[-1]
+        if point in visited:
+            return
+        yield line, tags
+
+
+@dataclass(frozen=True)
+class _ExitWalk:
+    approach: shapely.LineString
+    tags: dict
+    width: float
+    corridors: tuple
+
+    def alternatives(self):
+        if self.corridors:
+            yield self
+            if len(self.corridors) > 1:
+                yield replace(self, corridors=self.corridors[:1])
+        yield replace(self, corridors=())
+
+    def host_tags(self, footprint):
+        parts = ((self.approach, self.tags), *self.corridors)
+        return max(parts, key=lambda part: part[0].intersection(footprint).length)[1]
+
+
 def _public_links(transport, starts):
     doors = defaultdict(list)
     walks = []
@@ -29,9 +67,12 @@ def _public_links(transport, starts):
             continue
         if public_footway(tags, subclass="corridor"):
             for line in shapely.get_parts(geometry):
-                if line.geom_type == "LineString" and line.is_simple and not line.is_closed and not line.is_empty:
-                    doors[line.coords[0]].append((line, tags))
-                    doors[line.coords[-1]].append((line.reverse(), tags))
+                if line.geom_type != "LineString" or line.is_empty:
+                    continue
+                if line.is_simple and not line.is_closed:
+                    part = line, tags
+                    doors[line.coords[0]].append(part)
+                    doors[line.coords[-1]].append(part)
         elif public_footway(tags) and tags.get("level") is not None:
             width = at_grade_width(tags)
             if not width or width > PORTAL_WIDTH_M:
@@ -44,9 +85,9 @@ def _public_links(transport, starts):
                 if line.coords[0] in starts and line.is_simple and not line.is_closed:
                     walks.append((line, tags, width))
     for line, tags, width in walks:
-        branches = doors.get(line.coords[-1])
-        if branches:
-            yield line, tags, width, branches
+        if line.coords[-1] in doors:
+            chain = tuple(_corridor_chain(doors, line.coords[-1]))
+            yield _ExitWalk(line, tags, width, chain)
 
 
 def _strip(path, width):
@@ -84,15 +125,18 @@ def _open_block(block, strip, profile, tags):
     )
 
 
-def _fit_link(forms, hosts, side, path, tags, width, height, extent, blocked, branch=None):
+def _fit_link(forms, hosts, side, walk, height, extent, blocked):
+    path, width = walk.approach, walk.width
     indoor = None
-    if branch is not None:
-        line, corridor_tags = branch
-        width = min(width, path_width(corridor_tags))
-        path = shapely.LineString([*path.coords, *line.coords[1:]])
+    if walk.corridors:
+        points = [path.coords[-1]]
+        for line, tags in walk.corridors:
+            width = min(width, path_width(tags))
+            points.extend(line.coords[1:])
+        path = shapely.LineString([*path.coords[:-1], *points])
         if not path.is_simple or path.is_closed:
             return
-        indoor = _strip(line, width)
+        indoor = _strip(shapely.LineString(points), width)
     strip = _strip(path, width)
     if not extent.covers(strip) or len(blocked.query(strip, "intersects")):
         return
@@ -123,8 +167,7 @@ def _fit_link(forms, hosts, side, path, tags, width, height, extent, blocked, br
         return
     changes = {}
     for index, block in cuts.items():
-        props = corridor_tags if indoor is not None and indoor.covers(block.polygon.intersection(path)) else tags
-        revised = _open_block(block, strip, profile, props)
+        revised = _open_block(block, strip, profile, walk.host_tags(block.polygon))
         if revised is None:
             return
         changes[index] = revised
@@ -142,14 +185,14 @@ def open_hall_exits(plan, grades, transport, height, extent, obstacles):
     hosts = shapely.STRtree([f.polygon for f in plan.forms])
     blocked = shapely.STRtree(obstacles)
     updates = {}
-    for path, tags, width, branches in paths:
-        start = path.coords[0]
+    for path in paths:
+        start = path.approach.coords[0]
         if start in updates:
             continue
-        args = plan.forms, hosts, starts[start], path, tags, width, height, extent, blocked
-        link = _fit_link(*args, branches[0]) if len(branches) == 1 else None
-        link = link or _fit_link(*args)
-        if link:
+        for walk in path.alternatives():
+            link = _fit_link(plan.forms, hosts, starts[start], walk, height, extent, blocked)
+            if not link:
+                continue
             profile, changes = link
             updates[start] = profile
             plan = replace(
@@ -157,6 +200,7 @@ def open_hall_exits(plan, grades, transport, height, extent, obstacles):
                 walks=(*plan.walks, *(item.passages[-1] for item in changes.values())),
                 forms=tuple(changes.get(i, f) for i, f in enumerate(plan.forms)),
             )
+            break
     return plan, [
         (main, *(updates.get(tuple(side.origin), side) for side in sides))
         for main, *sides in grades
