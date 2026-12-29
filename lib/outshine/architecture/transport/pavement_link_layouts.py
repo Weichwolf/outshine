@@ -350,6 +350,10 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
     def link_layouts(
         origin, opposite, approach, region, target, seats, *, reshape_landing=False
     ):
+        # Cut just inside the snapped crossing end. A cut on its nominal
+        # axis can leave a thin strip of the old, steeper shoulder.
+        lead_in = approach - origin
+        start = origin - CONTACT_TOLERANCE_M * lead_in / np.linalg.norm(lead_in)
         for _, x, y, dx, dy, lead, tail in seats:
             seam = (x, y)
             if reshape_landing:
@@ -368,7 +372,7 @@ def pavement_link_layouts(crossing, surfaces, extent, occupied, *, routes=()):
             )
             if path is None or not (knots := _shortcuts(path, region)):
                 continue
-            course = shapely.LineString([origin, *knots, seam])
+            course = shapely.LineString([start, *knots, seam])
             outline = course.buffer(LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat")
             footprint = outline.intersection(available).buffer(0)
             if (

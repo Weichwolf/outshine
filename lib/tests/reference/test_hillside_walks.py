@@ -1,5 +1,6 @@
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -14,10 +15,16 @@ from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_link_layouts import (
     LINK_WIDTH_M,
     PavementLinkLayout,
+    pavement_link_layouts,
     receiving_walk_turns,
 )
 from outshine.architecture.transport.pavement_links import fit_pavement_link
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    PAVED_WALK_MATERIALS,
+    SOIL_MATERIALS,
+)
+from outshine.world.crossing_contacts import stage_crossing_link
 
 
 def _sloping_receiver(receiver, crossfall):
@@ -37,6 +44,47 @@ def _sloping_receiver(receiver, crossfall):
 
 
 class HillsideWalkTest(unittest.TestCase):
+    def test_link_replaces_the_steep_shoulder_at_a_rounded_crossing_end(self):
+        def panels(*boxes):
+            xy = np.vstack(
+                [shapely.get_coordinates(shapely.box(*b))[:4] for b in boxes]
+            )
+            faces = np.array([[0, 1, 2], [0, 2, 3]])
+            return np.c_[xy, np.zeros(len(xy))], np.vstack(
+                [faces + 4 * i for i in range(len(boxes))]
+            )
+
+        surfaces = {
+            name: (np.empty((0, 3)), np.empty((0, 3), int))
+            for name in (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+        }
+        # The fitted crossing ends a fraction of a micron before the design port.
+        end = 2 - 3e-7
+        surfaces["road"] = panels((-1, -4, 1, 4))
+        walk, faces = panels(
+            (-3, -1, -1, 1), (1, -1, end, 1), (end, -1, 2.1, 1), (7, -1, 10, 1)
+        )
+        walk[8:12, 2] = 0.12 * (walk[8:12, 0] - end)
+        surfaces["sidewalk"] = walk, faces
+        ground, faces = panels((2.1, -1, 7, 1))
+        ground[:, 2] = 0.12 * (2.1 - end) * (7 - ground[:, 0]) / (7 - 2.1)
+        surfaces["ground"] = ground, faces
+        crossing = SimpleNamespace(
+            course=shapely.LineString([(-2, 0), (2, 0)]),
+            span=shapely.LineString([(-1, 0), (1, 0)]),
+            footprint=shapely.box(-2, -1, 2, 1),
+            connected_course=None,
+        )
+        plans = pavement_link_layouts(
+            crossing, surfaces, shapely.box(-4, -4, 11, 4), shapely.Polygon()
+        )
+        self.assertTrue(
+            any(
+                stage_crossing_link(crossing, p, surfaces, lambda *_: True)
+                for p in plans
+            )
+        )
+
     def test_departure_joins_both_sides_of_a_split_crossing_landing(self):
         course = shapely.LineString([(0, 0), (3, 0), (6, -1)])
         site = shapely.box(-2, -2, 8, 2)
