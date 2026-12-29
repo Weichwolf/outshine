@@ -5,7 +5,13 @@ import numpy as np
 import shapely
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.lattice import lattice, terrain_height
-from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography
+from outshine.world.road_terrain import (
+    CELLS_PER_TILE,
+    RoadTerrain,
+    TerrainTile,
+    _geography,
+    _shifted_lattice,
+)
 
 
 class TramTileSeamTest(unittest.TestCase):
@@ -74,6 +80,40 @@ class TramTileSeamTest(unittest.TestCase):
         for vertical in (False, True):
             with self.subTest(vertical=vertical):
                 self.check_midpoint_profile(vertical)
+
+    def test_corner_fit_reads_only_inner_edges_and_preserves_later_full_grades(self):
+        keys = tuple((16, x, y) for y in (40, 41) for x in (20, 21))
+        size = CELLS_PER_TILE + 1
+        patch = np.arange((size // 2 + 1) ** 2).reshape((size // 2 + 1,) * 2)
+        terrain = RoadTerrain(None, {})
+        for key in keys:
+            terrain.raw_grades[key] = TerrainTile(
+                *_geography(key), np.zeros((size, size)), key == keys[0]
+            )
+        terrain._edge_profile = lambda a, b, axis: patch + a[1] + b[2] + axis
+        inner = terrain._seam_grades(keys)
+        self.assertEqual(len(terrain.edge_profiles), 4)
+        for a, b, _ in terrain.edge_profiles:
+            self.assertIn(a, keys)
+            self.assertIn(b, keys)
+        self.assertFalse(terrain.grades)
+        full = tuple(terrain._grade_tile(key) for key in keys)
+        self.assertEqual(len(terrain.edge_profiles), 12)
+        for a, b in zip(inner, full, strict=True):
+            self.assertTrue((a.height != b.height).any())
+
+        def project(x, y):
+            return np.column_stack((x, y))
+
+        np.testing.assert_array_equal(
+            _shifted_lattice(inner, project)[0], _shifted_lattice(full, project)[0]
+        )
+
+    def test_outer_edge_can_be_the_only_street_adjustment(self):
+        terrain, _, (zoom, x, y), _ = self.midpoint_terrain(False)
+        keys = tuple((zoom, x + i, y + j) for j in (0, 1) for i in (0, 1))
+        self.assertFalse(any(terrain._initial_grade(k).street_adjusted for k in keys))
+        self.assertTrue(terrain._seam_grades(keys)[0].street_adjusted)
 
     def test_parallel_tracks_request_grades_only_if_the_bed_reaches_a_seam_cell(self):
         # The last focused cell ends 48 vector units from this seam. One
