@@ -758,8 +758,7 @@ def _lower_landing(world, case):
 def _installed_hall_walk(world, path, surface, case, *, doorway=False):
     """Check the connected walking surface including the turn and both seams."""
     radius = case["width_m"] / 2
-    # End the indoor link at the threshold. The stair sweeps continue
-    # across the apron seams and onto the top treads.
+    # Stop at the end wall of an indoor link. Stair turns include the full landing.
     sweep = path.buffer(radius, quad_segs=32, cap_style="flat" if doorway else "round")
     floor, slopes = _strip_floor(surface, sweep)
     _check_headroom(world, floor, sweep.bounds, case)
@@ -933,18 +932,24 @@ def _ground_passage(features, world, case):
     mesh = world.ground_pavement_mesh(PAVED_WALK_MATERIALS)
     _branch_sweep(world, case, path, path, (mesh,))
     report["approach"] = _passage_approach(world, case, passage)
-    (exit_link,) = (
-        walk
-        for walk in world.architecture.covered_walks
-        if walk.properties.get("id") == case["hall_exit_walk"]
-    )
-    (exit_path,) = (
+    links = {case["hall_exit_walk"], case["hall_corridor"]}
+    axes = [
         part
         for layer, geometry, tags in features
-        if layer == "transportation" and tags.get("id") == case["hall_exit_walk"]
+        if layer == "transportation" and tags.get("id") in links
         for part in shapely.get_parts(geometry)
-        if part.buffer(CONTACT_TOLERANCE_M).covers(exit_link.route)
+        if part.geom_type == "LineString"
+    ]
+    covered = [
+        walk.route for walk in world.architecture.covered_walks
+        if walk.properties.get("id") in links
+    ]
+    assert covered
+    (exit_path,) = (
+        part for part in shapely.get_parts(shapely.line_merge(shapely.multilinestrings(axes)))
+        if part.buffer(CONTACT_TOLERANCE_M).covers(shapely.union_all(covered))
     )
+    assert exit_path.length >= case["minimum_indoor_walk_m"]
     report["indoor_walk_m"] = round(exit_path.length, 3)
     report["indoor_peak_slope"] = _installed_hall_walk(
         world, exit_path, _upper_pavement(world), case, doorway=True
